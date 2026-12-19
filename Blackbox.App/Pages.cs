@@ -297,7 +297,7 @@ public sealed class OverlaysPage : ScrollViewer
         {
             ["Crosshair"] = Ui.Stack(Ui.Card(CrosshairEditor.Build(settings, crosshair))),
             ["FPS"] = Ui.Stack(Ui.Card(overlay)),
-            ["Music"] = Ui.Stack(Ui.Card(player), Ui.Card(musicKeys.Editor()), Ui.Card(Ui.Stack(VolumeKey(true), VolumeKey(false))), Ui.Card(spotify)),
+            ["Music"] = Ui.Stack(Ui.Card(player), Ui.Card(musicKeys.Editor()), Ui.Card(Ui.Stack(VolumeKey(true), VolumeKey(false))), Account.IsAdmin ? Ui.Card(spotify) : new Grid()),
             ["Hide key"] = Ui.Stack(Ui.Card(Hotkeys.Editor("Hide all overlays", "Press this at any time, also in a game, to hide or show every overlay.",
                 () => (service.Settings.HideModifiers, service.Settings.HideKey), (3, 'H'),
                 (m, k) => Shortcut.Problem(m, k) ?? (UsedKeys.Taken(service.Settings, m, k, "hide") ? "Something else in STXCORE already uses that key." : null),

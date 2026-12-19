@@ -287,6 +287,8 @@ public sealed class MusicCard : Border
             Cursor = System.Windows.Input.Cursors.Hand, ToolTip = "Search for a song"
         };
         glass.MouseLeftButtonUp += (_, _) => ToggleSearch();
+        // song search is kept for the owner's account
+        if (!Account.IsAdmin) glass.Visibility = Visibility.Collapsed;
         buttons.Children.Add(glass);
         buttons.Children.Add(Control("⏮", () => Previous?.Invoke(), "Previous", false));
         buttons.Children.Add(_play);

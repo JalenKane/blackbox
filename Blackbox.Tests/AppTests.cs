@@ -205,6 +205,8 @@ static class AppTests
         Check("colour curves never fall", Display.Presets.All(p => { var r = Display.Ramp(p.Colors); return Enumerable.Range(1, 255).All(i => r[i] >= r[i - 1]); }));
         var same = Display.Matrix(1);
         Check("normal colour strength changes nothing", same[0] == 1 && same[1] == 0 && same[6] == 1 && same[18] == 1 && same[24] == 1);
+        var k = Account.Key("Sam", "correct horse");
+        Check("the password is not what gets sent", k.Length == 64 && !k.Contains("horse") && k == Account.Key("sam", "correct horse") && k != Account.Key("sam", "correct horses") && k != Account.Key("pat", "correct horse"));
         Directory.Delete(dir, true);
     }
 }

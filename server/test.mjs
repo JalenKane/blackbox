@@ -1,0 +1,56 @@
+// Runs the worker against an in-memory copy of the database: node server/test.mjs
+import { DatabaseSync } from "node:sqlite";
+import { readFileSync } from "node:fs";
+import worker from "./worker.js";
+
+const sql = new DatabaseSync(":memory:");
+sql.exec(readFileSync(new URL("./schema.sql", import.meta.url), "utf8"));
+const DB = {
+  prepare(text) {
+    let values = [];
+    const q = {
+      bind: (...v) => ((values = v), q),
+      first: async () => sql.prepare(text).get(...values) ?? null,
+      all: async () => ({ results: sql.prepare(text).all(...values) }),
+      run: async () => ({ meta: { changes: Number(sql.prepare(text).run(...values).changes) } }),
+    };
+    return q;
+  },
+};
+const env = { DB, ADMIN_NAME: "Owner" };
+
+let address = 0;
+async function call(method, path, body, token, from) {
+  const headers = { "cf-connecting-ip": from ?? "a" + address++ };
+  if (token) headers.authorization = "Bearer " + token;
+  const response = await worker.fetch(new Request("https://x" + path, { method, headers, body: body && JSON.stringify(body) }), env);
+  return { status: response.status, ...(await response.json()) };
+}
+
+let failed = 0;
+const check = (name, ok) => { console.log((ok ? "PASS  " : "FAIL  ") + name); if (!ok) failed++; };
+
+const key = "a".repeat(64), other = "b".repeat(64), pc1 = "1".repeat(32), pc2 = "2".repeat(32), version = "4.0.0";
+const owner = await call("POST", "/register", { name: "Owner", key, device: pc1, version });
+check("the owner's username is the admin", owner.status === 200 && owner.admin === true);
+const sam = await call("POST", "/register", { name: "sam", key, device: pc2, version });
+check("others are not admin", sam.status === 200 && sam.admin === false);
+check("a username can only be taken once", (await call("POST", "/register", { name: "SAM", key, device: pc1, version })).status === 409);
+check("wrong password refused", (await call("POST", "/login", { name: "sam", key: other, device: pc2, version })).status === 401);
+check("same PC can sign in again", (await call("POST", "/login", { name: "sam", key, device: pc2, version })).status === 200);
+check("an account works on one PC only", (await call("POST", "/login", { name: "sam", key, device: pc1, version })).status === 403);
+check("the owner can sign in anywhere", (await call("POST", "/login", { name: "owner", key, device: pc2, version })).admin === true);
+check("stats are the owner's only", (await call("GET", "/admin/stats", null, sam.token)).status === 403 && (await call("GET", "/admin/stats")).status === 401);
+const stats = await call("GET", "/admin/stats", null, owner.token);
+check("installs and accounts are counted", stats.installs === 2 && stats.accounts === 2 && stats.activeToday === 2 && stats.users.length === 2);
+check("stored hash is not what the app sent", !JSON.stringify(sql.prepare("SELECT * FROM users").all()).includes(key));
+await call("POST", "/admin/reset", { name: "sam" }, owner.token);
+check("reset signs the account out", (await call("POST", "/ping", { device: pc2, version }, sam.token)).status === 401);
+check("after a reset it works on a new PC", (await call("POST", "/login", { name: "sam", key, device: pc1, version })).status === 200);
+await call("POST", "/admin/delete", { name: "sam" }, owner.token);
+check("a deleted account cannot sign in", (await call("POST", "/login", { name: "sam", key, device: pc1, version })).status === 401);
+check("bad usernames refused", (await call("POST", "/register", { name: "a b", key, device: pc1, version })).status === 400);
+let last;
+for (let i = 0; i < 25; i++) last = await call("POST", "/login", { name: "owner", key: other, device: pc1, version }, null, "guesser");
+check("password guessing is slowed", last.status === 429);
+process.exit(failed ? 1 : 0);

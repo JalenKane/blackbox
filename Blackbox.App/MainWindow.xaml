@@ -118,6 +118,7 @@
             <Button x:Name="DisplayNav" Style="{StaticResource Nav}" Click="DisplayNav_Click" Margin="0,0,0,3"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7F4;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Display" VerticalAlignment="Center"/></StackPanel></Button>
             <Button x:Name="StorageNav" Style="{StaticResource Nav}" Click="StorageNav_Click" Margin="0,0,0,3"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xEDA2;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Storage" VerticalAlignment="Center"/></StackPanel></Button>
             <Button x:Name="BigScreenNav" Style="{StaticResource Nav}" Click="BigScreen_Click" Margin="0,0,0,3"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE740;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Big Screen" VerticalAlignment="Center"/></StackPanel></Button>
+            <Button x:Name="AdminNav" Visibility="Collapsed" Style="{StaticResource Nav}" Click="AdminNav_Click" Margin="0,0,0,3"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7EF;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Admin" VerticalAlignment="Center"/></StackPanel></Button>
             <Button x:Name="SystemNav" Style="{StaticResource Nav}" Click="SystemNav_Click" Margin="0,0,0,14"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE713;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="System" VerticalAlignment="Center"/></StackPanel></Button>
             <StackPanel x:Name="Filters"/>
             <TextBlock Text="LAUNCHERS" Foreground="#596076" FontSize="10" FontWeight="Bold" Margin="6,22,0,8"/>
@@ -161,6 +162,7 @@
     <ContentControl x:Name="CapturesHost" Grid.Column="1" Visibility="Collapsed"/>
     <ContentControl x:Name="SoundHost" Grid.Column="1" Visibility="Collapsed"/>
     <ContentControl x:Name="DisplayHost" Grid.Column="1" Visibility="Collapsed"/>
+    <ContentControl x:Name="AdminHost" Grid.Column="1" Visibility="Collapsed"/>
     <ContentControl x:Name="StorageHost" Grid.Column="1" Visibility="Collapsed"/>
   </Grid>
 </Window>

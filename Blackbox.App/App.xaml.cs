@@ -124,6 +124,13 @@ public partial class App : Application
             args.Handled = true;
         };
 
+        // Sign in once. Does nothing while no accounts service is set.
+        if (shot == null && Account.Required && !Account.SignedIn)
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown; // closing the sign-in window must not close the app yet
+            if (new SignInWindow().ShowDialog() != true) { Shutdown(); return; }
+        }
+
         var window = new MainWindow(shot, tab);
         MainWindow = window;
         ShutdownMode = ShutdownMode.OnMainWindowClose;
@@ -138,6 +145,17 @@ public partial class App : Application
             SessionEnding += (_, _) => window.ExitRequested = true;
         }
         window.Start(background: e.Args.Contains("--background"));
+        if (shot == null && Account.Required) _ = CheckAccount(window);
+    }
+
+    /// <summary>Counts this install as in use, and asks again if the account was deleted or moved.</summary>
+    private async Task CheckAccount(MainWindow window)
+    {
+        if (await Account.StillValid()) return;
+        Account.Forget();
+        if (new SignInWindow().ShowDialog() == true) return;
+        window.ExitRequested = true;
+        window.Close();
     }
 
     /// <summary>Unhide the controller, record the fault and start again, at most three times in ten minutes.</summary>

@@ -1,0 +1,139 @@
+// STXCORE accounts: a Cloudflare Worker with a D1 database bound as DB.
+// The owner's username is the variable ADMIN_NAME: whoever registers that name is the admin, so register it first.
+// The app never sends a password: it sends a slow hash of it ("key"), which is hashed again here.
+
+const DAY = 86400;
+const TRIES = 20; // per address, per ten minutes
+
+const reply = (status, body) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+const fail = (status, message) => reply(status, { error: message });
+const now = () => Math.floor(Date.now() / 1000);
+
+const hex = (bytes) => [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
+const sha = async (text) => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
+const random = (size) => hex(crypto.getRandomValues(new Uint8Array(size)));
+
+function same(a, b) {
+  if (a.length !== b.length) return false;
+  let different = 0;
+  for (let i = 0; i < a.length; i++) different |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return different === 0;
+}
+
+const validName = (v) => typeof v === "string" && /^[A-Za-z0-9_.-]{3,24}$/.test(v);
+const validKey = (v) => typeof v === "string" && /^[0-9a-f]{64}$/.test(v);
+const validDevice = (v) => typeof v === "string" && /^[0-9a-f]{32}$/.test(v);
+const validVersion = (v) => typeof v === "string" && /^[0-9.]{1,20}$/.test(v);
+
+async function limited(db, who) {
+  const since = now() - 600;
+  await db.prepare("DELETE FROM tries WHERE at < ?").bind(since).run();
+  const row = await db.prepare("SELECT COUNT(*) AS n FROM tries WHERE who = ? AND at >= ?").bind(who, since).first();
+  if (row.n >= TRIES) return true;
+  await db.prepare("INSERT INTO tries (who, at) VALUES (?, ?)").bind(who, now()).run();
+  return false;
+}
+
+async function seen(db, device, version) {
+  if (!validDevice(device) || !validVersion(version)) return;
+  await db
+    .prepare("INSERT INTO installs (device, version, first, seen) VALUES (?, ?, ?, ?) ON CONFLICT(device) DO UPDATE SET version = excluded.version, seen = excluded.seen")
+    .bind(device, version, now(), now())
+    .run();
+}
+
+async function session(db, name, admin) {
+  const token = random(32);
+  await db.prepare("INSERT INTO sessions (token, name, admin, created) VALUES (?, ?, ?, ?)").bind(await sha(token), name, admin ? 1 : 0, now()).run();
+  return reply(200, { token, name, admin });
+}
+
+async function who(db, request) {
+  const token = (request.headers.get("authorization") || "").replace(/^Bearer /, "");
+  if (!validKey(token)) return null;
+  return db.prepare("SELECT token, name, admin FROM sessions WHERE token = ?").bind(await sha(token)).first();
+}
+
+export default {
+  async fetch(request, env) {
+    const db = env.DB;
+    const path = new URL(request.url).pathname;
+    const address = request.headers.get("cf-connecting-ip") || "local";
+    let body = {};
+    if (request.method === "POST") {
+      const text = await request.text();
+      if (text.length > 2000) return fail(413, "Too much data.");
+      try { body = JSON.parse(text || "{}") || {}; } catch { return fail(400, "Bad request."); }
+    }
+
+    const adminName = (env.ADMIN_NAME || "").toLowerCase();
+
+    if (request.method === "POST" && path === "/register") {
+      const { name, key, device, version } = body;
+      if (!validName(name)) return fail(400, "Usernames are 3 to 24 letters, numbers, dots, dashes or underscores.");
+      if (!validKey(key) || !validDevice(device)) return fail(400, "Bad request.");
+      if (await limited(db, address)) return fail(429, "Too many tries. Wait ten minutes.");
+      const salt = random(16);
+      const made = await db
+        .prepare("INSERT INTO users (name, salt, hash, device, created, seen) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(name) DO NOTHING")
+        .bind(name, salt, await sha(salt + key), device, now(), now())
+        .run();
+      if (!made.meta.changes) return fail(409, "That username is taken.");
+      await seen(db, device, version);
+      return session(db, name, name.toLowerCase() === adminName);
+    }
+
+    if (request.method === "POST" && path === "/login") {
+      const { name, key, device, version } = body;
+      if (!validName(name) || !validKey(key) || !validDevice(device)) return fail(401, "Wrong username or password.");
+      if (await limited(db, address)) return fail(429, "Too many tries. Wait ten minutes.");
+
+      const user = await db.prepare("SELECT name, salt, hash, device FROM users WHERE name = ?").bind(name).first();
+      if (!user || !same(user.hash, await sha(user.salt + key))) return fail(401, "Wrong username or password.");
+      const admin = user.name.toLowerCase() === adminName;
+      if (!admin && user.device && user.device !== device) return fail(403, "This account is already used on another PC. Ask the owner to reset it.");
+      await db.prepare("UPDATE users SET device = ?, seen = ? WHERE name = ?").bind(device, now(), user.name).run();
+      await seen(db, device, version);
+      return session(db, user.name, admin);
+    }
+
+    const me = await who(db, request);
+    if (!me) return fail(401, "Please sign in again.");
+
+    if (request.method === "POST" && path === "/ping") {
+      await seen(db, body.device, body.version);
+      if (!me.admin) await db.prepare("UPDATE users SET seen = ? WHERE name = ?").bind(now(), me.name).run();
+      return reply(200, { name: me.name, admin: !!me.admin });
+    }
+
+    if (request.method === "POST" && path === "/logout") {
+      await db.prepare("DELETE FROM sessions WHERE token = ?").bind(me.token).run();
+      return reply(200, {});
+    }
+
+    if (!me.admin) return fail(403, "Only the owner can do that.");
+
+    if (request.method === "GET" && path === "/admin/stats") {
+      const one = async (sql, ...values) => (await db.prepare(sql).bind(...values).first()).n;
+      const users = await db.prepare("SELECT name, created, seen, device != '' AS linked FROM users ORDER BY created DESC LIMIT 500").all();
+      return reply(200, {
+        installs: await one("SELECT COUNT(*) AS n FROM installs"),
+        activeToday: await one("SELECT COUNT(*) AS n FROM installs WHERE seen >= ?", now() - DAY),
+        activeWeek: await one("SELECT COUNT(*) AS n FROM installs WHERE seen >= ?", now() - 7 * DAY),
+        accounts: await one("SELECT COUNT(*) AS n FROM users"),
+        users: users.results,
+      });
+    }
+
+    if (request.method === "POST" && (path === "/admin/reset" || path === "/admin/delete")) {
+      if (!validName(body.name)) return fail(400, "Bad request.");
+      if (path === "/admin/delete") await db.prepare("DELETE FROM users WHERE name = ?").bind(body.name).run();
+      else await db.prepare("UPDATE users SET device = '' WHERE name = ?").bind(body.name).run();
+      await db.prepare("DELETE FROM sessions WHERE name = ? AND admin = 0").bind(body.name).run();
+      return reply(200, {});
+    }
+
+    return fail(404, "Not found.");
+  },
+};

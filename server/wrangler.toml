@@ -1,0 +1,11 @@
+name = "stxcore-accounts"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+ADMIN_NAME = "stxtic"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "stxcore"
+database_id = "7d3e1d32-5ecf-4da5-8142-f256039fc1f8"

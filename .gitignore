@@ -7,3 +7,5 @@ payload.zip
 scan.json
 ui*.png
 !docs/*.png
+
+.wrangler/

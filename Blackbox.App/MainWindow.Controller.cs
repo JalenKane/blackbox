@@ -69,6 +69,7 @@ public partial class MainWindow
             _performance.SetRunning(running, processes);
             _captures.SetGame(running.Count > 0 ? running[0].Title : null);
             _crosshair.SetRunning(running.Count > 0);
+            RequireUpdate();
         };
         BuildQuickSwitch();
     }
@@ -157,7 +158,12 @@ public partial class MainWindow
         {
             try
             {
-                if (await Updater.Check(_settings.UpdateRepo) is { } found && _updateButton == null) OfferUpdate(found);
+                if (await Updater.Check(_settings.UpdateRepo) is { } found)
+                {
+                    if (_updateButton == null) OfferUpdate(found);
+                    _pendingUpdate = found;
+                    RequireUpdate();
+                }
             }
             catch (Exception e) { Log.Warn("Update check: " + e.Message); }
             await Task.Delay(TimeSpan.FromHours(6));
@@ -165,6 +171,25 @@ public partial class MainWindow
     }
 
     private Button? _updateButton;
+    private UpdateInfo? _pendingUpdate;
+    private UpdateScreen? _updateScreen;
+
+    /// <summary>Covers the app and downloads the update. Waits while a game is running, because installing closes STXCORE.</summary>
+    private void RequireUpdate()
+    {
+        if (_preview || _pendingUpdate is not { } update || _updateScreen != null || _runningKeys.Count > 0) return;
+        _updateScreen = new UpdateScreen(update, progress => Updater.Install(update, progress), Exit, () =>
+        {
+            Root.Children.Remove(_updateScreen);
+            _updateScreen = null;
+            _pendingUpdate = null; // until the next check
+        });
+        Grid.SetColumnSpan(_updateScreen, 2);
+        Panel.SetZIndex(_updateScreen, 100);
+        Root.Children.Add(_updateScreen);
+        ShowFromTray();
+        _ = _updateScreen.Run();
+    }
 
     private void OfferUpdate(UpdateInfo found)
     {

@@ -270,16 +270,44 @@ public static class Updater
     }
 
     /// <summary>Only runs a download whose checksum matches the one GitHub published.</summary>
-    public static async Task Install(UpdateInfo update)
+    public static async Task Install(UpdateInfo update, IProgress<double>? progress = null)
     {
         if (update.Sha256 == null) throw new InvalidDataException("The release has no checksum, so it was not installed.");
         using var http = Client();
-        var bytes = await http.GetByteArrayAsync(update.Url);
+        using var response = await http.GetAsync(update.Url, HttpCompletionOption.ResponseHeadersRead);
+        response.EnsureSuccessStatusCode();
+        using var memory = new MemoryStream();
+        await using (var from = await response.Content.ReadAsStreamAsync())
+            await Copy(from, memory, response.Content.Headers.ContentLength, progress);
+        var bytes = memory.ToArray();
         if (!Convert.ToHexString(SHA256.HashData(bytes)).Equals(update.Sha256, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("The download did not match its checksum.");
         var file = Path.Combine(Directory.CreateTempSubdirectory("blackbox-update-").FullName, "BLACKBOX-Setup.exe");
         await File.WriteAllBytesAsync(file, bytes);
         Process.Start(new ProcessStartInfo(file) { UseShellExecute = true })?.Dispose();
+    }
+
+    /// <summary>Copies a download, reporting how much of it has arrived, from 0 to 1.</summary>
+    public static async Task Copy(Stream from, Stream to, long? total, IProgress<double>? progress)
+    {
+        var buffer = new byte[128 * 1024];
+        long done = 0;
+        var reported = -1;
+        int read;
+        while (true)
+        {
+            // a connection that goes quiet counts as failed, rather than sitting at one number for ever
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+            if ((read = await from.ReadAsync(buffer, limit.Token)) == 0) break;
+            await to.WriteAsync(buffer.AsMemory(0, read));
+            done += read;
+            if (total is not > 0) continue;
+            var percent = (int)(done * 100 / total.Value);
+            if (percent == reported) continue;
+            reported = percent;
+            progress?.Report(Math.Min(1.0, (double)done / total.Value));
+        }
+        if (total is > 0 && done < total) throw new IOException("The download stopped early.");
     }
 
     private static HttpClient Client()

@@ -207,6 +207,17 @@ static class AppTests
         Check("normal colour strength changes nothing", same[0] == 1 && same[1] == 0 && same[6] == 1 && same[18] == 1 && same[24] == 1);
         var k = Account.Key("Sam", "correct horse");
         Check("the password is not what gets sent", k.Length == 64 && !k.Contains("horse") && k == Account.Key("sam", "correct horse") && k != Account.Key("sam", "correct horses") && k != Account.Key("pat", "correct horse"));
+        var seen = new List<double>();
+        var copied = new MemoryStream();
+        Updater.Copy(new MemoryStream(new byte[1_000_000]), copied, 1_000_000, new Now(seen.Add)).GetAwaiter().GetResult();
+        Check("download progress climbs to 100%", copied.Length == 1_000_000 && seen.Count > 3 && seen.SequenceEqual(seen.OrderBy(v => v)) && seen[^1] == 1.0);
+        var cut = false;
+        try { Updater.Copy(new MemoryStream(new byte[10]), new MemoryStream(), 100, null).GetAwaiter().GetResult(); }
+        catch (IOException) { cut = true; }
+        Check("a download that stops early is an error", cut);
         Directory.Delete(dir, true);
     }
 }
+
+/// <summary>Progress reported at once, on this thread.</summary>
+sealed class Now(Action<double> report) : IProgress<double> { public void Report(double value) => report(value); }

@@ -109,6 +109,7 @@ public sealed class AppSettings
     public uint ClipModifiers { get; set; } = 3;
     public uint ClipKey { get; set; } = 'C';
     public bool VoiceClip { get; set; }
+    public bool ClipChime { get; set; } = true;
     public bool MusicLyrics { get; set; }
     public int ClipSeconds { get; set; } = 30;
     public int ClipFps { get; set; } = 60;

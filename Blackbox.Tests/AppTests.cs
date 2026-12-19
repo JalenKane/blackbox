@@ -165,6 +165,9 @@ static class AppTests
             Console.WriteLine($"      said \"{spoken}\": heard \"{result?.Text}\" at {result?.Confidence:0.00}");
             Check($"speech recognizer {(expected ? "hears the command" : "ignores other talk")}", (result != null && VoiceClip.Accepts(result.Text, result.Confidence)) == expected);
         }
+        var chime = Chime.Wave();
+        var peak = Enumerable.Range(0, (chime.Length - 44) / 2).Max(i => Math.Abs((int)BitConverter.ToInt16(chime, 44 + i * 2)));
+        Check("chime is a valid, soft sound", chime.Length is > 40000 and < 70000 && peak is > 1000 and < 9000);
         Directory.Delete(dir, true);
     }
 }

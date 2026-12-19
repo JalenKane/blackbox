@@ -104,12 +104,21 @@ public sealed class CaptureService : IDisposable
             var name = Safe(_game ?? "Desktop");
             await _recorder.Save(Path.Combine(Folder, "Clips"), name);
             Studio.Toast.Show("Clip saved", $"The last {Length(_settings.ClipSeconds)} of {name}");
+            if (_settings.ClipChime) PlayChime();
             Changed?.Invoke();
         }
         catch (Exception e) when (e is IOException or InvalidOperationException or UnauthorizedAccessException)
         {
             Studio.Toast.Show("Clip not saved", e.Message);
         }
+    }
+
+    private static readonly byte[] ChimeSound = Chime.Wave();
+
+    private static void PlayChime()
+    {
+        try { new System.Media.SoundPlayer(new MemoryStream(ChimeSound)).Play(); }
+        catch (Exception e) { Log.Warn("Chime: " + e.Message); }
     }
 
     public void Screenshot()
@@ -263,6 +272,7 @@ public sealed class CapturesPage : ScrollViewer
                         settings.Save();
                         return true;
                     }, Status),
+                Ui.Check("Play a soft chime when a clip is saved", settings.ClipChime, v => { settings.ClipChime = v; settings.Save(); }),
                 Ui.Heading("Voice command"),
                 Ui.Check("Clip when I say “core clip that”", settings.VoiceClip, v => { settings.VoiceClip = v; settings.Save(); captures.Listen(); Status(); }),
                 voiceNote)),

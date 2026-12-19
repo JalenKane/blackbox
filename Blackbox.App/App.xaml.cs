@@ -35,6 +35,32 @@ public partial class App : Application
             _ = Task.Run(() => ElevatedFrames.RunHelper(pipe)).ContinueWith(_ => Dispatcher.BeginInvoke(() => Shutdown()));
             return;
         }
+        if (e.Args is ["--media-check", var report2])
+        {
+            // Off the UI thread, so waiting on the Windows call cannot deadlock.
+            string result;
+            try { result = Task.Run(MusicOverlay.Probe).GetAwaiter().GetResult(); }
+            catch (Exception ex) { result = "failed: " + ex.Message; }
+            File.WriteAllText(report2, result);
+            Shutdown();
+            return;
+        }
+        // Design check: draw the music card with sample text.
+        if (e.Args is ["--music-shot", var picture])
+        {
+            var card = new MusicCard();
+            card.Show("Song title goes here", "Artist name", TimeSpan.FromSeconds(83), TimeSpan.FromSeconds(214), true);
+            card.Measure(new Size(360, 400));
+            card.Arrange(new Rect(card.DesiredSize));
+            card.UpdateLayout();
+            var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap((int)card.DesiredSize.Width, (int)card.DesiredSize.Height, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+            bitmap.Render(card);
+            var png = new System.Windows.Media.Imaging.PngBitmapEncoder();
+            png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+            using (var stream = File.Create(picture)) png.Save(stream);
+            Shutdown();
+            return;
+        }
         // Used by the uninstaller so a controller is never left hidden.
         if (e.Args is ["--restore-devices"]) { HidHide.Restore(); Shutdown(); return; }
 

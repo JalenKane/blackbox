@@ -112,7 +112,7 @@ public sealed class FrameGraph : FrameworkElement
 
 public sealed class PerformancePage : ScrollViewer
 {
-    public PerformancePage(PerformanceService service, StatsStore stats)
+    public PerformancePage(PerformanceService service, StatsStore stats, MusicOverlay music)
     {
         VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
         Margin = new Thickness(26, 18, 8, 12);
@@ -172,6 +172,18 @@ public sealed class PerformancePage : ScrollViewer
                 ("Center left", OverlayPosition.CenterLeft), ("Center right", OverlayPosition.CenterRight),
                 ("Bottom left", OverlayPosition.BottomLeft), ("Bottom middle", OverlayPosition.BottomCenter), ("Bottom right", OverlayPosition.BottomRight)
             }, settings.OverlayPosition, v => { settings.OverlayPosition = v; Apply(); })));
+        void MusicChanged() { settings.Save(); music.Apply(); }
+        var player = Ui.Stack(Ui.Heading("Music overlay"),
+            Ui.Check("Show what's playing, with skip and pause buttons", settings.MusicOverlay, v => { settings.MusicOverlay = v; MusicChanged(); }),
+            Ui.Label("Position"),
+            Ui.Row(Ui.Combo(new[]
+            {
+                ("Top left", OverlayPosition.TopLeft), ("Top middle", OverlayPosition.TopCenter), ("Top right", OverlayPosition.TopRight),
+                ("Center left", OverlayPosition.CenterLeft), ("Center right", OverlayPosition.CenterRight),
+                ("Bottom left", OverlayPosition.BottomLeft), ("Bottom middle", OverlayPosition.BottomCenter), ("Bottom right", OverlayPosition.BottomRight)
+            }, settings.MusicPosition, v => { settings.MusicPosition = v; MusicChanged(); })),
+            Ui.Label("Shows while something is playing in Spotify, Apple Music, a browser or another player. In a game: Ctrl+Alt+P pause, Ctrl+Alt+N next, Ctrl+Alt+B back.", 11, Ui.Dim));
+
         var history = new StackPanel();
         void BuildHistory()
         {
@@ -184,6 +196,7 @@ public sealed class PerformancePage : ScrollViewer
         Content = Ui.Stack(Ui.Label("Performance", 22, bold: true), permission, tiles,
             Ui.Card(Ui.Stack(Ui.Heading("Frame time (lines at 60 and 30 FPS)"), graph, frameText)),
             Ui.Card(overlay),
+            Ui.Card(player),
             Ui.Card(Ui.Stack(Ui.Heading("Recent sessions"), history)),
             Ui.Label("CPU temperature is not shown: Windows provides no safe way to read it without a low-level driver.", 11, Ui.Dim));
 

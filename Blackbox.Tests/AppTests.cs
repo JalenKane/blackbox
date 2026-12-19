@@ -85,6 +85,8 @@ static class AppTests
         Check("eight overlay positions, all on screen", spots.Distinct().Count() == 8 && spots.All(s => s.X >= 0 && s.X <= 1720 && s.Y >= 0 && s.Y <= 1050)
             && OverlayLayout.Place(OverlayPosition.TopCenter, 1920, 1080, 200, 30) == (860, 12)
             && OverlayLayout.Place(OverlayPosition.BottomRight, 1920, 1080, 200, 30) == (1708, 1038));
+        Check("song times", MusicTime.Format(TimeSpan.FromSeconds(83)) == "1:23" && MusicTime.Format(TimeSpan.FromSeconds(-5)) == "0:00"
+            && MusicTime.Format(TimeSpan.FromSeconds(3725)) == "1:02:05");
         Directory.Delete(dir, true);
     }
 }

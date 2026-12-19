@@ -16,6 +16,7 @@ public partial class MainWindow
     private readonly StatsStore _stats = new();
     private readonly AppSettings _settings = AppSettings.Load();
     private PerformanceService _performance = null!;
+    private MusicOverlay _music = null!;
     private Tray? _tray;
     private bool _preview, _toldAboutTray, _restarting;
     private readonly ContentControl _quick = new();
@@ -29,7 +30,8 @@ public partial class MainWindow
         _studio = new StudioPage(_controllers);
         _performance = new PerformanceService(_stats, _settings);
         StudioHost.Content = _studio;
-        PerformanceHost.Content = new PerformancePage(_performance, _stats);
+        _music = new MusicOverlay(_settings);
+        PerformanceHost.Content = new PerformancePage(_performance, _stats, _music);
         SystemHost.Content = new SystemPage(_settings, () => _controllers.Engine.Devices, Restart, Exit);
 
         // Quick profile switcher in the sidebar.
@@ -53,6 +55,7 @@ public partial class MainWindow
                 (p.Name, p.Id == _controllers.Session.Active?.Id, (Action)(() => Pick(p.Id)))));
             _controllers.Start();
             _performance.Start();
+            _music.Apply();
             _monitor.Start();
         }
         if (!background) Show();
@@ -103,6 +106,7 @@ public partial class MainWindow
         }
         _monitor.Dispose();
         _performance.Dispose();
+        _music.Dispose();
         if (!_preview) _controllers.Dispose();
         _tray?.Dispose();
         base.OnClosed(e);

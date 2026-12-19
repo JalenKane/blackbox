@@ -59,10 +59,21 @@ public static class OverlayLayout
     }
 }
 
+public static class MusicTime
+{
+    public static string Format(TimeSpan t)
+    {
+        if (t < TimeSpan.Zero) t = TimeSpan.Zero;
+        return t.TotalHours >= 1 ? $"{(int)t.TotalHours}:{t.Minutes:00}:{t.Seconds:00}" : $"{t.Minutes}:{t.Seconds:00}";
+    }
+}
+
 public sealed class AppSettings
 {
     public bool BackgroundOnClose { get; set; } = true;
     public bool Overlay { get; set; }
+    public bool MusicOverlay { get; set; }
+    public OverlayPosition MusicPosition { get; set; } = OverlayPosition.TopRight;
     public OverlayPosition OverlayPosition { get; set; } = OverlayPosition.TopLeft;
     public OverlayDetail OverlayDetail { get; set; } = OverlayDetail.Everything;
     public const string OfficialRepo = "JalenKane/blackbox";

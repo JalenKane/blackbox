@@ -1,0 +1,212 @@
+﻿using System.Collections.ObjectModel;
+using System.IO;
+using System.Net.Http;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
+using Blackbox.Core;
+
+namespace Blackbox.App;
+
+public partial class MainWindow : Window
+{
+    private readonly GameLibrary _library = new();
+    private readonly LibraryMonitor _monitor;
+    private readonly Dictionary<string, Card> _cards = [];
+    private readonly ObservableCollection<Card> _visible = [];
+    private readonly Dictionary<Platform, ImageSource?> _logos;
+    private List<Game> _games = [];
+    private List<Game> _results = [];
+    private string _filter = "All games";
+
+    public MainWindow(string? screenshot, string? studioTab = null)
+    {
+        InitializeComponent();
+        Studio.Ui.DarkTitle(this);
+        Cards.ItemsSource = _visible;
+        _logos = _library.Providers.ToDictionary(p => p.Platform, p => Card.ExeIcon(p.Find().ExePath));
+        BuildFilters();
+        InitControllers(screenshot != null);
+
+        _monitor = new LibraryMonitor(_library);
+        _monitor.Refreshed += (games, running) => Dispatcher.BeginInvoke(() => Apply(games, running));
+        Loaded += (_, _) =>
+        {
+            if (screenshot != null) _monitor.Start();
+            Root.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(350)));
+            if (screenshot != null)
+            {
+                if (studioTab is "Performance" or "System") ShowPage(studioTab);
+                else if (studioTab?.Split('/') is [var tab, var section]) { ShowPage("Studio"); _studio.Open(tab, section); }
+                CaptureAndExit(screenshot);
+            }
+        };
+        Activated += (_, _) => _monitor.RefreshSoon(300);
+    }
+
+    private void BuildFilters()
+    {
+        var names = new[] { "All games", "Installed", "Updates", "Recently played" }
+            .Concat(StatsStore.AllCategories)
+            .Concat(_library.Providers.Select(p => Game.PlatformName(p.Platform)));
+        foreach (var name in names)
+        {
+            var radio = new RadioButton
+            {
+                Content = name, GroupName = "filter", IsChecked = name == _filter,
+                Foreground = Brushes.White, Margin = new Thickness(6, 5, 0, 5), Cursor = Cursors.Hand
+            };
+            radio.Checked += (_, _) => { _filter = name; Render(); };
+            Filters.Children.Add(radio);
+        }
+    }
+
+    private void Apply(List<Game> games, HashSet<Platform> running)
+    {
+        var finished = games.Where(g => g.Install == InstallState.Installed && _games.Any(o => o.Key == g.Key && o.Install != InstallState.Installed))
+            .Select(g => g.Title).ToList();
+        _games = games;
+        _controllers.SetGames(games);
+        Launchers.Children.Clear();
+        foreach (var p in _library.Providers)
+        {
+            var found = p.Find().Installed;
+            var open = running.Contains(p.Platform);
+            Launchers.Children.Add(new TextBlock
+            {
+                Text = $"{(open ? "●" : "○")}  {Game.PlatformName(p.Platform)}",
+                Foreground = new SolidColorBrush(open ? Color.FromRgb(61, 220, 151) : found ? Color.FromRgb(201, 207, 221) : Color.FromRgb(89, 96, 118)),
+                ToolTip = open ? "Running" : found ? "Installed, not running" : "Not found on this PC",
+                FontSize = 12, Margin = new Thickness(6, 3, 0, 3)
+            });
+        }
+        Render();
+        if (finished.Count > 0) Status.Text = $"Installed: {string.Join(", ", finished)}.";
+        else if (_library.Errors.Count > 0) Status.Text = "Some launchers could not be read. " + string.Join("  ", _library.Errors);
+        else if (Status.Text.StartsWith("Scanning"))
+            Status.Text = $"{games.Count(g => g.Install == InstallState.Installed)} installed games found. BLACKBOX opens official launchers; it never downloads games itself.";
+    }
+
+    private void Render()
+    {
+        var term = Game.Normalize(Search.Text);
+        var all = _games.Concat(_results.Where(r => _games.All(g => g.Key != r.Key)));
+        var wanted = all.Where(g => term.Length == 0 || Game.Normalize(g.Title).Contains(term) || _results.Any(r => r.Key == g.Key))
+            .Where(g => _filter switch
+            {
+                "All games" => true,
+                "Installed" => g.Install != InstallState.NotInstalled,
+                "Updates" => g.Update is UpdateState.UpdateAvailable or UpdateState.Updating,
+                "Recently played" => _stats.Games.GetValueOrDefault(g.Key)?.LastPlayed != null,
+                _ when StatsStore.AllCategories.Contains(_filter) => g.Install != InstallState.NotInstalled && _stats.Categories(g.Key, g.Title).Contains(_filter),
+                _ => Game.PlatformName(g.Platform) == _filter
+            }).ToList();
+        if (_filter == "Recently played") wanted = wanted.OrderByDescending(g => _stats.Games[g.Key].LastPlayed).ToList();
+
+        // Update cards in place so hover and animations survive background refreshes.
+        var cards = wanted.Select(g =>
+        {
+            if (_cards.TryGetValue(g.Key, out var card)) card.Update(g);
+            else _cards[g.Key] = card = new Card(g, _logos[g.Platform]);
+            card.SetPlayed(_stats.Games.GetValueOrDefault(g.Key) is { LastPlayed: { } at } s ? $"{StatsStore.Format(s.TotalSeconds)} played · last {at:MMM d}" : " ");
+            return card;
+        }).ToList();
+        for (var i = _visible.Count - 1; i >= 0; i--)
+            if (!cards.Contains(_visible[i])) _visible.RemoveAt(i);
+        for (var i = 0; i < cards.Count; i++)
+        {
+            var at = _visible.IndexOf(cards[i]);
+            if (at < 0) _visible.Insert(i, cards[i]);
+            else if (at != i) _visible.Move(at, i);
+        }
+        Empty.Visibility = cards.Count == 0 && _games.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void Primary_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is Card card) Act(card.Game, card.Primary);
+    }
+
+    private void Secondary_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not Card card) return;
+        if (card.Game.Install != InstallState.NotInstalled) Act(card.Game, GameAction.Update);
+        else if (card.Game.Platform == Platform.Steam && _library.For(Platform.Steam).Find().Installed)
+            Status.Text = SteamProvider.OpenStorePage(card.Game.Id).Message;
+        else Status.Text = "Steam was not found on this PC.";
+    }
+
+    private void Act(Game game, GameAction action)
+    {
+        // Apply the profile first so the game finds the virtual controller when it starts.
+        if (action == GameAction.Play && game.Install == InstallState.Installed) _controllers.Launching(game);
+        var result = _library.For(game.Platform).Run(game, action);
+        Status.Text = result.Message;
+        if (!result.Opened) return;
+        // Remember searched games so their install is tracked after a restart. State still comes only from scans.
+        if (game.Install == InstallState.NotInstalled)
+        {
+            try { _library.Save(new CatalogEntry(game.Platform, game.Id, game.Title, game.StoreData)); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+        _monitor.Boost();
+    }
+
+    private void Search_Changed(object sender, TextChangedEventArgs e)
+    {
+        Hint.Visibility = Search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        _results = [];
+        Render();
+    }
+
+    private void Search_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter) SteamSearch_Click(sender, e);
+    }
+
+    private async void SteamSearch_Click(object sender, RoutedEventArgs e)
+    {
+        var term = Search.Text.Trim();
+        if (term.Length < 2) { Status.Text = "Type at least two characters to search the Steam store."; return; }
+        Status.Text = $"Searching Steam for “{term}”…";
+        try
+        {
+            var found = await Catalog.SearchSteam(term);
+            if (term != Search.Text.Trim()) return;
+            _results = found.Select(GameLibrary.FromCatalog).ToList();
+            Render();
+            Status.Text = $"{found.Count} Steam results. Other stores have no public search, so only listed titles can be shown for them.";
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+        {
+            Status.Text = "Steam store search failed. Check your internet connection and try again.";
+        }
+    }
+
+    private void Refresh_Click(object sender, RoutedEventArgs e)
+    {
+        Status.Text = "Scanning your launchers…";
+        _monitor.RefreshSoon(0);
+    }
+
+    private async void CaptureAndExit(string path)
+    {
+        await Task.Delay(5000);
+        var bitmap = new RenderTargetBitmap((int)Root.ActualWidth, (int)Root.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+        var backdrop = new DrawingVisual();
+        using (var dc = backdrop.RenderOpen())
+        {
+            var area = new Rect(0, 0, Root.ActualWidth, Root.ActualHeight);
+            dc.DrawRectangle(Background, null, area);
+            dc.DrawRectangle(new VisualBrush(Root), null, area);
+        }
+        bitmap.Render(backdrop);
+        var png = new PngBitmapEncoder();
+        png.Frames.Add(BitmapFrame.Create(bitmap));
+        using (var file = File.Create(path)) png.Save(file);
+        Close();
+    }
+}

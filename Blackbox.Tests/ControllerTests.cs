@@ -1,0 +1,221 @@
+﻿using System.Diagnostics;
+using Blackbox.Core;
+using Blackbox.Core.Controllers;
+
+sealed class FakeSink : IKeyboardMouse
+{
+    public readonly List<string> Log = [];
+    public void Key(int vk, bool down) => Log.Add($"k{vk}{(down ? "+" : "-")}");
+    public void Button(int b, bool down) => Log.Add($"m{b}{(down ? "+" : "-")}");
+    public void Move(int dx, int dy) => Log.Add($"move {dx},{dy}");
+}
+
+static class Hardware
+{
+    /// <summary>Reads whatever is plugged in for two seconds. Read-only.</summary>
+    public static int Run()
+    {
+        using var signal = new AutoResetEvent(false);
+        using var manager = new DeviceManager(signal);
+        manager.Scan(new HashSet<int>());
+        Thread.Sleep(2000);
+        foreach (var d in manager.Devices)
+        {
+            var s = d.Read();
+            var reports = d is SonyDevice sony ? sony.Reports : -1;
+            Console.WriteLine($"{d.Name} | {d.Kind} | {d.Connection} | battery {d.Battery} charging {d.Charging} | reports/2s {reports}");
+            Console.WriteLine($"  sticks {s.LX:0.000},{s.LY:0.000} {s.RX:0.000},{s.RY:0.000} triggers {s.LT:0.00},{s.RT:0.00} buttons {s.Buttons}");
+            Console.WriteLine($"  gyro {s.HasGyro} {s.GyroPitch:0.0},{s.GyroYaw:0.0},{s.GyroRoll:0.0} hide ids {string.Join(';', d.InstanceIds)}");
+        }
+        Console.WriteLine($"{manager.Devices.Count} controller(s). ViGEm: {new VigemBackend().Available}. HidHide: {HidHide.Cli() != null}");
+        return 0;
+    }
+}
+
+static class ControllerTests
+{
+    public static void Run(Action<string, bool> Check)
+    {
+        static bool Near(double a, double b) => Math.Abs(a - b) < 0.01;
+        var s = new StickSettings { Inner = 0.2, Outer = 0.1, Curve = CurveType.Linear };
+        Check("inside inner deadzone = 0", Transform.Magnitude(0.19, s) == 0);
+        Check("outer deadzone reaches 100%", Near(Transform.Magnitude(0.9, s), 1));
+        Check("linear midpoint rescaled", Near(Transform.Magnitude(0.55, s), 0.5));
+        s.AntiDeadzone = 0.25;
+        Check("anti-deadzone lifts output", Near(Transform.Magnitude(0.55, s), 0.625) && Transform.Magnitude(0.1, s) == 0);
+        s.AntiDeadzone = 0;
+        var aggressive = new StickSettings { Inner = 0, Outer = 0, Curve = CurveType.Aggressive };
+        var relaxed = new StickSettings { Inner = 0, Outer = 0, Curve = CurveType.Relaxed };
+        Check("curves bend the right way", Transform.Magnitude(0.5, aggressive) > 0.5 && Transform.Magnitude(0.5, relaxed) < 0.5);
+        var (x, y) = Transform.Stick(0.707f, 0.707f, new StickSettings { Inner = 0.1, Outer = 0 });
+        Check("radial deadzone keeps direction", Near(x, y) && x > 0.69);
+        var circle = new StickSettings { Inner = 0.2, Outer = 0 };
+        var square = new StickSettings { Inner = 0.2, Outer = 0, Shape = DeadzoneShape.Square };
+        var cross = new StickSettings { Inner = 0.2, Outer = 0, Shape = DeadzoneShape.Cross };
+        Check("square swallows its corners, circle does not", Transform.Stick(0.18f, 0.18f, square) == (0, 0) && Transform.Stick(0.18f, 0.18f, circle).X > 0);
+        var (sx, sy) = Transform.Stick(0.6f, 0.3f, square);
+        Check("square keeps direction", Near(sx, 0.5) && Near(sy, 0.25));
+        var (cx, cy) = Transform.Stick(0.6f, -0.15f, cross);
+        Check("cross snaps drift off the other axis", Near(cx, 0.5) && cy == 0);
+        var steam = new StickSettings { Inner = 0.12, Outer = 0.53, Shape = DeadzoneShape.Cross };
+        Check("Steam 12-47 cross: dead, ramp, max", Transform.Stick(0.11f, 0, steam).X == 0 && Near(Transform.Stick(0.295f, 0, steam).X, 0.5)
+            && Near(Transform.Stick(0.47f, 0, steam).X, 1) && Transform.Stick(0.11f, 0.8f, steam) == (0, 1));
+        Check("trigger deadzone and sensitivity", Transform.Trigger(0.1f, new() { Deadzone = 0.2 }) == 0
+            && Near(Transform.Trigger(0.6f, new() { Deadzone = 0.2 }), 0.5) && Transform.Trigger(0.6f, new() { Deadzone = 0.2, Sensitivity = 3 }) == 1);
+
+        var p = new Profile();
+        var o = new Output();
+        p.Map[Pad.South] = [new(BindKind.Pad, (int)Pad.East), new(BindKind.Key, 32)];
+        p.Map[Pad.North] = [];
+        p.Map[Pad.LB] = [new(BindKind.Pad, (int)Pad.RT)];
+        Transform.Apply(new PadState { Buttons = Pad.South | Pad.North | Pad.LB | Pad.West }, p, o);
+        Check("remap replaces, adds keys, disables", o.Pad.Buttons == (Pad.East | Pad.West) && o.Keys.SetEquals([32]) && o.Pad.RT == 1);
+        p = new Profile();
+        p.Map[Pad.LT] = [new(BindKind.Pad, (int)Pad.RT)];
+        Transform.Apply(new PadState { LT = 0.5f }, p, o);
+        Check("trigger to trigger stays analog", o.Pad.LT == 0 && o.Pad.RT > 0.4f && o.Pad.RT < 0.6f);
+        p = new Profile { SwapSticks = true };
+        Transform.Apply(new PadState { LX = 1 }, p, o);
+        Check("stick swap", o.Pad.RX > 0.99f && o.Pad.LX == 0);
+
+        var turboProfile = new Profile();
+        turboProfile.Turbo[Pad.South] = 80;
+        turboProfile.Turbo[Pad.RT] = 80;
+        var gate = new TurboGate();
+        var holding = new PadState { Buttons = Pad.South | Pad.East, RT = 1 };
+        PadState At(double s) => gate.Step(holding, turboProfile, s);
+        Check("turbo presses at once, releases, presses again", At(10).Buttons == (Pad.South | Pad.East)
+            && At(10.05) is { Buttons: Pad.East, RT: 0 } && At(10.085).RT == 1);
+        gate.Step(default, turboProfile, 11);
+        Check("turbo restarts pressed after release", At(11.05).Buttons == (Pad.South | Pad.East) || At(11.05).RT == 1);
+
+        var sink = new FakeSink();
+        var keys = new KeyState(sink);
+        var held = new HashSet<int> { 65 };
+        keys.Update(held, new HashSet<int>(), 0, 0);
+        keys.Update(held, new HashSet<int>(), 0, 0);
+        keys.ReleaseAll();
+        keys.ReleaseAll();
+        Check("no duplicate or stuck keys", sink.Log.SequenceEqual(["k65+", "k65-"]));
+
+        var gyro = new GyroAim();
+        var moving = new PadState { HasGyro = true, GyroYaw = 100 };
+        var held2 = new GyroSettings { Mode = GyroMode.WhileHeld, Activator = Pad.LB };
+        Check("gyro only while held", gyro.Step(moving, held2, 0.01) == (0, 0)
+            && gyro.Step(moving with { Buttons = Pad.LB }, held2, 0.01).DX < 0);
+
+        var usb = new byte[64];
+        usb[0] = 1; usb[1] = 255; usb[2] = 0; usb[3] = 128; usb[4] = 128; usb[5] = 255; usb[8] = 0x28; usb[9] = 0x21; usb[10] = 0x04; usb[53] = 0x15; usb[33] = 0x80;
+        Check("DualSense USB report", SonyReport.Parse(usb, ControllerKind.DualSense, false, out var st, out var bat, out var chg)
+            && st.LX > 0.99f && st.LY > 0.99f && st.LT == 1 && st.Buttons == (Pad.South | Pad.LB | Pad.Start | Pad.Mute) && bat == 55 && chg && !st.TouchActive);
+        var ds4 = new byte[64];
+        ds4[0] = 1; ds4[1] = ds4[2] = ds4[3] = ds4[4] = 128; ds4[5] = 0x82; ds4[6] = 0x40; ds4[9] = 255; ds4[30] = 0x08;
+        Check("DualShock 4 USB report", SonyReport.Parse(ds4, ControllerKind.DualShock4, false, out st, out _, out _)
+            && st.Buttons == (Pad.Right | Pad.North | Pad.L3) && st.RT == 1 && st.HasGyro);
+        Check("short or unknown report rejected", !SonyReport.Parse(new byte[5], ControllerKind.DualSense, false, out _, out _, out _));
+        var xi = XInputDevice.FromRaw(0x1000, 255, 0, short.MinValue, 32767, 0, 0);
+        Check("XInput mapping", xi.Buttons == (Pad.South | Pad.LT) && xi.LX == -1 && xi.LY == 1);
+
+        var file = Path.Combine(Path.GetTempPath(), $"bbx-c-{Guid.NewGuid():N}.json");
+        var export = file + ".export";
+        var store = new ProfileStore(file);
+        var rl = store.Add(new Profile { Name = "Rocket League" });
+        rl.Tuning.RightStick.Inner = 0.03;
+        rl.Map[Pad.South] = [new(BindKind.Pad, (int)Pad.West)];
+        store.Assign("epic:sugar", rl.Id);
+        var reloaded = new ProfileStore(file);
+        Check("profiles and assignment survive restart", reloaded.ForGame("epic:sugar") is { Name: "Rocket League" } r
+            && r.Tuning.RightStick.Inner == 0.03 && r.Map[Pad.South][0].Code == (int)Pad.West);
+        store.Export(rl, export);
+        var imported = store.Import(export);
+        Check("import/export round trip", imported.Id != rl.Id && imported.Name == "Rocket League 2" && imported.Tuning.RightStick.Inner == 0.03);
+        File.WriteAllText(export, "{\"Name\":\"x\",\"Tuning\":{\"LeftStick\":{\"Inner\":99,\"Sensitivity\":-4}},\"Map\":{\"South\":[{\"Kind\":\"Mouse\",\"Code\":50}]}}");
+        var bad = store.Import(export);
+        Check("imported values are clamped", bad.Tuning.LeftStick is { Inner: 0.6, Sensitivity: 0.25 } && bad.Map[Pad.South].Count == 0);
+        File.WriteAllText(export, "not json");
+        var rejected = false;
+        try { store.Import(export); } catch (InvalidDataException) { rejected = true; }
+        Check("garbage import rejected", rejected);
+        store.Delete(rl);
+        Check("delete falls back to default", store.ForGame("epic:sugar").Id == store.Default.Id);
+        File.WriteAllText(file, "{broken");
+        Check("corrupt settings recovered", new ProfileStore(file) is { LoadWarning: not null, Config.Profiles.Count: 1 });
+
+        // automatic switching
+        var fresh = new ProfileStore(file + ".2");
+        var game = fresh.Add(new Profile { Name = "Game" });
+        var manual = fresh.Add(new Profile { Name = "Desk" });
+        fresh.Assign("epic:sugar", game.Id);
+        fresh.Config.KeepConnected = false;
+        Profile? applied = null;
+        var session = new ProfileSession(fresh, x => applied = x);
+        var now = DateTime.UtcNow;
+        var running = new List<(string, string)> { ("epic:sugar", "Rocket League") };
+        session.SetManual(manual.Id);
+        session.Launching("epic:sugar", "Rocket League", now);
+        Check("launch applies game profile", applied?.Id == game.Id);
+        session.Tick([], now.AddSeconds(30));
+        Check("waits for slow launch", applied?.Id == game.Id);
+        session.Tick(running, now.AddSeconds(60));
+        session.Tick([], now.AddSeconds(90));
+        Check("closing game restores previous", applied?.Id == manual.Id);
+        session.Tick(running, now);
+        Check("game started outside BLACKBOX detected", applied?.Id == game.Id);
+        session.Tick([], now);
+        session.SetManual(null);
+        session.Launching("epic:sugar", "Rocket League", now);
+        session.Tick([], now + ProfileSession.LaunchGrace + TimeSpan.FromSeconds(1));
+        Check("failed launch is reverted", applied == null);
+        fresh.Config.KeepConnected = true;
+        session.Launching("epic:sugar", "Rocket League", now);
+        session.Tick(running, now);
+        session.Tick([], now);
+        Check("keep-connected falls back to the default profile, so the pad stays", applied?.Id == fresh.Default.Id);
+
+        var games = new List<Game> { new() { Platform = Platform.Epic, Id = "Sugar", Title = "Rocket League", Install = InstallState.Installed, InstallDir = @"E:\Games\rl" } };
+        Check("process matched to game folder", RunningGames.Find(games, [@"E:\Games\rl\Binaries\RocketLeague.exe"]).Count == 1
+            && RunningGames.Find(games, [@"E:\Games\rl2\x.exe", @"E:\Games\rl\CrashReporter.exe"]).Count == 0);
+
+        // engine lifecycle against a fake driver: no real devices are written to
+        var backend = new FakeBackend();
+        var engine = new ControllerEngine(backend, new FakeSink());
+        backend.Present = false;
+        engine.Start();
+        engine.Activate(new Profile { Name = "E" }, false);
+        var wait = Stopwatch.StartNew();
+        while (engine.Status.ProfileName == null && wait.ElapsedMilliseconds < 3000) Thread.Sleep(20);
+        Check("missing driver is reported, not faked", !engine.Status.VirtualActive && engine.Status.Message.Contains("NOT applied"));
+        engine.Dispose();
+
+        backend = new FakeBackend { Present = true };
+        engine = new ControllerEngine(backend, new FakeSink());
+        engine.Start();
+        Thread.Sleep(600);
+        var count = Math.Min(engine.Devices.Count, 4);
+        engine.Activate(new Profile { Name = "E" }, false);
+        Thread.Sleep(600);
+        var made = backend.Created;
+        var edited = new Profile { Name = "Edited" };
+        edited.Tuning.LeftStick.Inner = 0.2;
+        engine.Activate(edited, false);
+        Thread.Sleep(600);
+        Check("editing a live profile keeps the same virtual pad", backend.Created == made && (count == 0 || engine.Status.ProfileName == "Edited"));
+        engine.Dispose();
+        Check($"virtual pads created and released ({count} controller(s))", made >= count && backend.Disposed == made);
+        foreach (var f in new[] { file, file + ".bad", file + ".2", export }) File.Delete(f);
+    }
+
+    private sealed class FakeBackend : IOutputBackend
+    {
+        public bool Present;
+        public int Created, Disposed;
+        public bool Available => Present;
+        public IVirtualPad Create(Action<byte, byte> rumble, bool playStation) { Created++; return new FakePad(this); }
+        private sealed class FakePad(FakeBackend owner) : IVirtualPad
+        {
+            public int? Slot => null;
+            public void Send(in PadState state) { }
+            public void Dispose() => owner.Disposed++;
+        }
+    }
+}

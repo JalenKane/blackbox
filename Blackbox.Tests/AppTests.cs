@@ -1,0 +1,62 @@
+﻿using System.Text.Json;
+using Blackbox.Core;
+
+static class AppTests
+{
+    public static void Run(Action<string, bool> Check)
+    {
+        var dir = Directory.CreateTempSubdirectory("bbx-app-").FullName;
+        var file = Path.Combine(dir, "stats.json");
+        var stats = new StatsStore(file);
+        var running = new List<(string, string)> { ("epic:sugar", "Rocket League") };
+        var t = new DateTime(2026, 1, 1, 12, 0, 0);
+        for (var i = 0; i <= 30; i++) stats.Tick(running, t.AddSeconds(i * 2));
+        Check("playtime accumulates", stats.For("epic:sugar").TotalSeconds == 60);
+        stats.Tick(running, t.AddHours(3));
+        Check("sleep gap is not counted", stats.For("epic:sugar").TotalSeconds == 60);
+        stats.Sample("epic:sugar", 100, 60, 20, 50, 70);
+        stats.Sample("epic:sugar", 200, 80, 40, 70, 75);
+        stats.Tick([], t.AddHours(3).AddSeconds(2));
+        var saved = new StatsStore(file).For("epic:sugar");
+        Check("session history persists", saved is { TotalSeconds: 60, Sessions: [{ AvgFps: 150, LowFps: 70, MaxGpuTemp: 75 }] });
+        Check("categories suggested", stats.Categories("epic:sugar", "Rocket League®").Contains("Competitive"));
+        stats.SetCategory("epic:sugar", "Rocket League", "Competitive", false);
+        Check("categories editable", !new StatsStore(file).Categories("epic:sugar", "Rocket League").Contains("Competitive"));
+
+        var frames = FrameMonitor.Summarize(Enumerable.Repeat(10f, 198).Append(50f).Append(10f).ToArray());
+        Check("fps and 1% low from frame times", frames.Fps is > 90 and < 100 && frames.LowFps is > 30 and < 40);
+
+        var hardware = new Sensors();
+        hardware.Read();
+        Thread.Sleep(300);
+        var s = hardware.Read();
+        Console.WriteLine($"      sensors: CPU {s.Cpu:0}% RAM {s.RamUsedGb:0.0}/{s.RamTotalGb:0.0} GB GPU {s.GpuName} {s.Gpu}% {s.GpuTemp}C");
+        Check("CPU and memory readable", s.Cpu is >= 0 and <= 100 && s.RamTotalGb > 1 && s.RamUsedGb < s.RamTotalGb);
+
+        var zip = Path.Combine(dir, "b.zip");
+        Backup.Create(zip, dir);
+        File.WriteAllText(file, "{}");
+        Check("backup restores", Backup.Restore(zip, dir) == 1 && new StatsStore(file).For("epic:sugar").TotalSeconds == 60);
+        var bad = Path.Combine(dir, "bad.zip");
+        using (var z = System.IO.Compression.ZipFile.Open(bad, System.IO.Compression.ZipArchiveMode.Create))
+            using (var w = new StreamWriter(z.CreateEntry("..\\evil.json").Open())) w.Write("{}");
+        var rejected = false;
+        try { Backup.Restore(bad, dir); } catch (InvalidDataException) { rejected = true; }
+        Check("foreign archive rejected", rejected);
+
+        using var doc = JsonDocument.Parse("""{"tag_name":"v3.0.0","assets":[{"name":"BLACKBOX-Setup.exe","browser_download_url":"https://github.com/a/b/releases/download/v3/BLACKBOX-Setup.exe","digest":"sha256:ab"}]}""");
+        Check("update detected only when newer and from the repo",
+            Updater.Parse(doc.RootElement, "a/b", new Version(2, 0)) is { Sha256: "ab" }
+            && Updater.Parse(doc.RootElement, "a/b", new Version(3, 1)) == null
+            && Updater.Parse(doc.RootElement, "other/repo", new Version(2, 0)) == null);
+        Check("repo name validated", Updater.ValidRepo("me/blackbox") && !Updater.ValidRepo("https://x/y") && !Updater.ValidRepo("../x"));
+        var fake = Path.Combine(dir, "Binaries", "Win64");
+        Directory.CreateDirectory(fake);
+        File.WriteAllText(Path.Combine(fake, "Launcher.exe"), "x -noeac y");
+        Game RL(string id, Platform p = Platform.Epic) => new() { Platform = p, Id = id, Title = "t", InstallDir = dir, Install = InstallState.Installed };
+        Check("no-anti-cheat option only where the launcher supports it",
+            LaunchOptions.For(RL("Sugar")) is [{ Argument: "-noeac" }] && LaunchOptions.For(RL("Fortnite")).Count == 0);
+        Check("steam games open Steam's option dialog", LaunchOptions.For(RL("252950", Platform.Steam)) is [{ Target: "steam://launch/252950/dialog" }]);
+        Directory.Delete(dir, true);
+    }
+}

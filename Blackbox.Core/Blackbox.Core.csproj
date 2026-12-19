@@ -1,0 +1,14 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Official client for the ViGEmBus virtual gamepad driver (MIT, nuget.org). -->
+    <PackageReference Include="Nefarius.ViGEm.Client" Version="1.21.256" />
+    <!-- Microsoft's ETW library, for frame timing. -->
+    <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="3.1.21" />
+    <InternalsVisibleTo Include="Blackbox.Tests" />
+  </ItemGroup>
+</Project>

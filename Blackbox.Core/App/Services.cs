@@ -1,0 +1,231 @@
+﻿using System.Diagnostics;
+using System.IO.Compression;
+using System.Net.Http;
+using System.Security.Cryptography;
+using System.Text.Json;
+using Microsoft.Win32;
+
+namespace Blackbox.Core;
+
+public static class AppPaths
+{
+    public static string Data => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "BLACKBOX");
+    public static string Logs => Path.Combine(Data, "logs");
+    public static string LogFile => Path.Combine(Logs, "blackbox.log");
+}
+
+public static class Log
+{
+    private static readonly object Gate = new();
+    public static void Info(string m) => Write("INFO ", m);
+    public static void Warn(string m) => Write("WARN ", m);
+    public static void Error(string m) => Write("ERROR", m);
+
+    private static void Write(string level, string message)
+    {
+        lock (Gate)
+        {
+            try
+            {
+                Directory.CreateDirectory(AppPaths.Logs);
+                var file = AppPaths.LogFile;
+                if (File.Exists(file) && new FileInfo(file).Length > 1_000_000) File.Move(file, file + ".1", true);
+                File.AppendAllText(file, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} {level} {message}{Environment.NewLine}");
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
+    public static string Tail(int lines)
+    {
+        var text = Win.ReadShared(AppPaths.LogFile) ?? "";
+        return string.Join(Environment.NewLine, text.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Length > 0).TakeLast(lines));
+    }
+}
+
+public sealed class AppSettings
+{
+    public bool BackgroundOnClose { get; set; } = true;
+    public bool Overlay { get; set; }
+    /// <summary>GitHub "owner/name" that publishes BLACKBOX releases. Empty disables update checks.</summary>
+    public string UpdateRepo { get; set; } = "";
+
+    private static string FilePath => Path.Combine(AppPaths.Data, "app.json");
+
+    public static AppSettings Load()
+    {
+        try { if (File.Exists(FilePath)) return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath)) ?? new(); }
+        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { Log.Warn("Settings unreadable: " + e.Message); }
+        return new();
+    }
+
+    public void Save()
+    {
+        try
+        {
+            Directory.CreateDirectory(AppPaths.Data);
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(this));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Warn("Settings not saved: " + e.Message); }
+    }
+}
+
+public static class Startup
+{
+    private const string Run = @"Software\Microsoft\Windows\CurrentVersion\Run";
+
+    public static bool Enabled
+    {
+        get { using var k = Registry.CurrentUser.OpenSubKey(Run); return k?.GetValue("BLACKBOX") != null; }
+        set
+        {
+            using var k = Registry.CurrentUser.CreateSubKey(Run);
+            if (value) k.SetValue("BLACKBOX", $"\"{Environment.ProcessPath}\" --background");
+            else k.DeleteValue("BLACKBOX", false);
+        }
+    }
+}
+
+public static class Backup
+{
+    private static readonly string[] Files = ["app.json", "controller.json", "stats.json", "saved-games.json"];
+
+    public static void Create(string zip, string? data = null)
+    {
+        data ??= AppPaths.Data;
+        File.Delete(zip);
+        using var archive = ZipFile.Open(zip, ZipArchiveMode.Create);
+        foreach (var name in Files)
+            if (File.Exists(Path.Combine(data, name))) archive.CreateEntryFromFile(Path.Combine(data, name), name);
+    }
+
+    /// <summary>Validates everything before changing anything, and keeps what it replaces.</summary>
+    public static int Restore(string zip, string? data = null)
+    {
+        data ??= AppPaths.Data;
+        var pending = new List<(string Name, byte[] Bytes)>();
+        using (var archive = ZipFile.OpenRead(zip))
+            foreach (var entry in archive.Entries)
+            {
+                if (!Files.Contains(entry.FullName)) continue; // never write anything else
+                if (entry.Length > 5_000_000) throw new InvalidDataException("The backup contains an unexpectedly large file.");
+                using var memory = new MemoryStream();
+                using (var s = entry.Open()) s.CopyTo(memory);
+                var bytes = memory.ToArray();
+                try { using var _ = JsonDocument.Parse(bytes); }
+                catch (JsonException) { throw new InvalidDataException($"{entry.FullName} in the backup is damaged."); }
+                pending.Add((entry.FullName, bytes));
+            }
+        if (pending.Count == 0) throw new InvalidDataException("That file is not a BLACKBOX backup.");
+        Directory.CreateDirectory(data);
+        foreach (var (name, bytes) in pending)
+        {
+            var target = Path.Combine(data, name);
+            if (File.Exists(target)) File.Copy(target, target + ".before-restore", true);
+            File.WriteAllBytes(target, bytes);
+        }
+        return pending.Count;
+    }
+}
+
+public sealed record UpdateInfo(Version Version, string Url, string? Sha256);
+
+public static class Updater
+{
+    public static Version Current => System.Reflection.Assembly.GetEntryAssembly()?.GetName().Version ?? new Version(0, 0);
+
+    public static bool ValidRepo(string repo) => System.Text.RegularExpressions.Regex.IsMatch(repo, @"^[\w.-]+/[\w.-]+$") && !repo.Contains("..");
+
+    public static async Task<UpdateInfo?> Check(string repo)
+    {
+        if (!ValidRepo(repo)) return null;
+        using var http = Client();
+        using var doc = JsonDocument.Parse(await http.GetStringAsync($"https://api.github.com/repos/{repo}/releases/latest"));
+        return Parse(doc.RootElement, repo, Current);
+    }
+
+    public static UpdateInfo? Parse(JsonElement release, string repo, Version current)
+    {
+        if (!Version.TryParse(release.GetProperty("tag_name").GetString()?.TrimStart('v'), out var version) || version <= current) return null;
+        foreach (var a in release.GetProperty("assets").EnumerateArray())
+        {
+            if (a.GetProperty("name").GetString() != "BLACKBOX-Setup.exe") continue;
+            var url = a.GetProperty("browser_download_url").GetString()!;
+            var digest = a.TryGetProperty("digest", out var d) ? d.GetString() : null;
+            if (!url.StartsWith($"https://github.com/{repo}/releases/download/", StringComparison.OrdinalIgnoreCase)) return null;
+            return new(version, url, digest?.StartsWith("sha256:") == true ? digest[7..] : null);
+        }
+        return null;
+    }
+
+    /// <summary>Only runs a download whose checksum matches the one GitHub published.</summary>
+    public static async Task Install(UpdateInfo update)
+    {
+        if (update.Sha256 == null) throw new InvalidDataException("The release has no checksum, so it was not installed.");
+        using var http = Client();
+        var bytes = await http.GetByteArrayAsync(update.Url);
+        if (!Convert.ToHexString(SHA256.HashData(bytes)).Equals(update.Sha256, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("The download did not match its checksum.");
+        var file = Path.Combine(Directory.CreateTempSubdirectory("blackbox-update-").FullName, "BLACKBOX-Setup.exe");
+        await File.WriteAllBytesAsync(file, bytes);
+        Process.Start(new ProcessStartInfo(file) { UseShellExecute = true })?.Dispose();
+    }
+
+    private static HttpClient Client()
+    {
+        var http = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("BLACKBOX-App");
+        return http;
+    }
+}
+
+public enum CheckState { Good, Warning, Problem }
+public sealed record Check(string Name, CheckState State, string Detail);
+
+public static class SystemChecks
+{
+    public static List<Check> Run(IReadOnlyList<Controllers.Device> devices)
+    {
+        var list = new List<Check>();
+        void Add(string n, CheckState s, string d) => list.Add(new(n, s, d));
+
+        Add("Windows", Environment.OSVersion.Version.Build >= 19041 ? CheckState.Good : CheckState.Warning, $"Build {Environment.OSVersion.Version.Build}");
+        Add(".NET runtime", CheckState.Good, Environment.Version.ToString());
+        using (var vigem = new Controllers.VigemBackend())
+            Add("Virtual controller driver (ViGEmBus)", vigem.Available ? CheckState.Good : CheckState.Problem,
+                vigem.Available ? "Installed" : "Missing. Set it up in Controller Studio → Settings.");
+        Add("Device hiding driver (HidHide)", Controllers.HidHide.Cli() != null ? CheckState.Good : CheckState.Warning,
+            Controllers.HidHide.Cli() != null ? "Installed" : "Missing. Games may receive double input.");
+        if (devices.Count == 0) Add("Controller", CheckState.Warning, "None connected");
+        foreach (var d in devices)
+        {
+            var attached = Controllers.HidHide.Cli() == null || d.InstanceIds.All(Controllers.HidHide.IsAttached);
+            Add(d.Name, attached ? CheckState.Good : CheckState.Warning,
+                attached ? $"{d.Connection}" : "Unplug and reconnect it once so HidHide can hide it.");
+        }
+        var gpu = new Sensors().Read();
+        Add("GPU sensors", gpu.GpuName != null ? CheckState.Good : CheckState.Warning, gpu.GpuName ?? "Only NVIDIA cards are supported.");
+        using (var frames = new FrameMonitor())
+        {
+            var ok = frames.Start();
+            Add("Frame timing (FPS)", ok ? CheckState.Good : CheckState.Warning, ok ? "Available" : frames.Problem);
+        }
+        Add("CPU temperature", CheckState.Warning, "Not available: it needs a low-level driver that anti-cheat software can block.");
+        foreach (var warning in Controllers.Compatibility.Warnings()) Add("Possible conflict", CheckState.Warning, warning);
+        foreach (var p in new GameLibrary().Providers)
+        {
+            var l = p.Find();
+            Add(Game.PlatformName(p.Platform), l.Installed ? CheckState.Good : CheckState.Warning, l.Installed ? "Found" : "Not installed");
+        }
+        return list;
+    }
+
+    /// <summary>Plain-text report. User folder names are removed so it is safe to share.</summary>
+    public static string Report(IEnumerable<Check> checks)
+    {
+        var text = "BLACKBOX diagnostics " + DateTime.Now.ToString("g") + "\n\n"
+                   + string.Join("\n", checks.Select(c => $"[{c.State}] {c.Name}: {c.Detail}")) + "\n\nRecent log:\n" + Log.Tail(100);
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        return text.Replace(home, "%USERPROFILE%", StringComparison.OrdinalIgnoreCase);
+    }
+}

@@ -1,0 +1,8 @@
+bin/
+obj/
+dist*/
+installer/
+payload.zip
+# local diagnostics and screenshots contain paths from this PC
+scan.json
+ui*.png

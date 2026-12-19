@@ -1,0 +1,255 @@
+﻿using System.Diagnostics;
+
+namespace Blackbox.Core.Controllers;
+
+public sealed record EngineStatus(string? ProfileName, bool VirtualActive, bool PhysicalHidden, string Message);
+
+/// <summary>
+/// The translation pipeline: physical controller → profile → virtual controller / keyboard / mouse.
+/// One dedicated thread owns all output, so activation, updates and release cannot race.
+/// </summary>
+public sealed class ControllerEngine : IDisposable
+{
+    private readonly IOutputBackend _backend;
+    private readonly KeyState _keys;
+    private readonly AutoResetEvent _signal = new(false);
+    private readonly DeviceManager _devices;
+    private readonly Dictionary<string, (IVirtualPad? Pad, Output Output, GyroAim Gyro)> _routes = [];
+    private readonly Dictionary<string, TurboGate> _turbo = [];
+    private readonly Stopwatch _time = Stopwatch.StartNew();
+    private readonly Thread _thread;
+    private volatile bool _stop;
+    private Profile? _requested;
+    private bool _changed;
+    private Profile? _active;
+    private bool _hidden, _hidePhysical;
+    private readonly object _gate = new();
+    private readonly HashSet<int> _virtualSlots = [];
+    private bool _activeHide;
+    private VirtualType _activeType;
+    /// <summary>Set before Activate.</summary>
+    public VirtualType OutputType { get; set; } = VirtualType.Auto;
+
+    public EngineStatus Status { get; private set; } = new(null, false, false, "Controller translation is off.");
+    public IReadOnlyList<Device> Devices => _devices.Devices;
+    public bool ViGEmAvailable => _backend.Available;
+    /// <summary>Set while a controller page is visible so the UI stays responsive.</summary>
+    public bool Watching { get; set; }
+
+    public event Action<Device, bool>? DeviceChanged;
+    public event Action<EngineStatus>? StatusChanged;
+
+    public ControllerEngine(IOutputBackend? backend = null, IKeyboardMouse? keyboard = null)
+    {
+        _backend = backend ?? new VigemBackend();
+        _keys = new KeyState(keyboard ?? new SendInputKeyboardMouse());
+        _devices = new DeviceManager(_signal);
+        _thread = new Thread(Loop) { IsBackground = true, Name = "Controller engine", Priority = ThreadPriority.AboveNormal };
+    }
+
+    public void Start()
+    {
+        if (_backend is VigemBackend) HidHide.Restore(); // never from tests: it would unhide a running app's controller
+        _thread.Start();
+    }
+
+    /// <summary>Pass null to stop translating. The profile is copied, so later edits need another call.</summary>
+    public void Activate(Profile? profile, bool hidePhysical)
+    {
+        lock (_gate)
+        {
+            _requested = profile == null ? null : ProfileStore.Clone(profile);
+            _hidePhysical = hidePhysical;
+            _changed = true;
+        }
+        _signal.Set();
+    }
+
+    /// <summary>Does this profile need a virtual controller, or only keyboard/mouse output?</summary>
+    public static bool NeedsVirtualPad(Profile p) => !(
+        p.Map.Values.All(v => v.All(b => b.Kind != BindKind.Pad)) && !p.SwapSticks && IsNeutral(p.Tuning));
+
+    private static bool IsNeutral(Tuning t) =>
+        new[] { t.LeftStick, t.RightStick }.All(s => s.Inner == 0 && s.Outer == 0 && s.Sensitivity == 1 && s.AntiDeadzone == 0 && s.Curve == CurveType.Linear)
+        && new[] { t.LeftTrigger, t.RightTrigger }.All(x => x.Deadzone == 0 && x.Sensitivity == 1);
+
+    private void Loop()
+    {
+        Native.timeBeginPeriod(1);
+        var clock = Stopwatch.StartNew();
+        double lastScan = -10, last = 0;
+        try
+        {
+            while (!_stop)
+            {
+                var idle = _active == null && !Watching;
+                _signal.WaitOne(idle ? 100 : 4);
+                var now = clock.Elapsed.TotalSeconds;
+                var dt = now - last;
+                last = now;
+
+                bool apply;
+                Profile? next;
+                lock (_gate) { apply = _changed; next = _requested; _changed = false; }
+                if (apply) Update(next);
+
+                if (now - lastScan >= 1 || _devices.Devices.Any(d => !d.Connected))
+                {
+                    lastScan = now;
+                    Rescan();
+                }
+                if (_active != null) Pump(_active, dt);
+            }
+        }
+        catch (Exception e) { Publish(new(null, false, false, "Controller engine stopped: " + e.Message)); }
+        finally
+        {
+            Teardown();
+            Native.timeEndPeriod(1);
+        }
+    }
+
+    private void Rescan()
+    {
+        var slots = _routes.Values.Select(r => r.Pad?.Slot).Where(s => s != null).Select(s => s!.Value).Concat(_virtualSlots).ToHashSet();
+        var (added, removed) = _devices.Scan(slots);
+        foreach (var d in removed)
+        {
+            if (_routes.Remove(d.Id, out var route)) { route.Pad?.Send(default); route.Pad?.Dispose(); }
+            _keys.ReleaseAll();
+            DeviceChanged?.Invoke(d, false);
+        }
+        foreach (var d in added) DeviceChanged?.Invoke(d, true);
+        foreach (var d in removed) Log($"removed {d.Name} ({d.Id})");
+        foreach (var d in added) Log($"added {d.Name} ({d.Id})");
+        // A newly connected pad must be hidden and routed like the others.
+        if ((added.Count > 0 || removed.Count > 0) && _active != null) Switch(_active);
+    }
+
+    /// <summary>Edits to a live profile swap in place, so games never see the controller unplug.</summary>
+    private void Update(Profile? profile)
+    {
+        if (profile != null && _active != null && _routes.Count > 0 && _activeHide == _hidePhysical && _activeType == OutputType
+            && NeedsVirtualPad(profile) == NeedsVirtualPad(_active) && _backend.Available == _routes.Values.Any(r => r.Pad != null))
+        {
+            _active = profile;
+            _keys.ReleaseAll();
+            Publish(Status with { ProfileName = profile.Name });
+            return;
+        }
+        Switch(profile);
+    }
+
+    private static HashSet<int> OccupiedSlots() => Enumerable.Range(0, 4).Where(i => Native.XInputGetState(i, out _) == 0).ToHashSet();
+
+    private void Switch(Profile? profile)
+    {
+        Teardown();
+        _activeHide = _hidePhysical;
+        _activeType = OutputType;
+        _active = profile;
+        if (profile == null) { Publish(new(null, false, false, "Controller translation is off.")); return; }
+
+        var devices = _devices.Devices;
+        var needPad = NeedsVirtualPad(profile);
+        if (needPad && !_backend.Available)
+        {
+            var extra = profile.Map.Values.Any(v => v.Any(b => b.Kind != BindKind.Pad)) || profile.Gyro.Mode != GyroMode.Off
+                ? " Keyboard, mouse and gyro bindings are still applied." : "";
+            foreach (var d in devices) _routes[d.Id] = (null, new Output(), new GyroAim());
+            Publish(new(profile.Name, false, false,
+                "Stick, trigger and button changes are NOT applied: the ViGEmBus virtual controller driver is not installed." + extra));
+            return;
+        }
+
+        var message = "";
+        var reconnect = false;
+        if (needPad && _hidePhysical && devices.Count > 0)
+        {
+            var ids = devices.SelectMany(d => d.InstanceIds).ToList();
+            reconnect = HidHide.Cli() != null && !ids.All(HidHide.IsAttached);
+            if (!reconnect) _hidden = HidHide.Hide(ids);
+        }
+        foreach (var d in devices.Take(4))
+        {
+            var device = d;
+            var before = needPad ? OccupiedSlots() : [];
+            var playStation = _activeType == VirtualType.PlayStation
+                || (_activeType == VirtualType.Auto && device.Kind is ControllerKind.DualSense or ControllerKind.DualShock4);
+            var pad = needPad ? _backend.Create((l, s) => device.Rumble(l, s), playStation) : null;
+            if (pad != null) Log($"virtual {(playStation ? "DualShock 4" : "Xbox 360")} for {device.Name}");
+            // Note which XInput slot the new pad takes, so it is never mistaken for a physical controller.
+            for (var i = 0; pad != null && !playStation && i < 25; i++)
+            {
+                var appeared = OccupiedSlots().Except(before).ToList();
+                if (appeared.Count > 0) { _virtualSlots.UnionWith(appeared); break; }
+                Thread.Sleep(20);
+            }
+            if (needPad && pad == null) message = "Windows refused to create a virtual controller. ";
+            _routes[d.Id] = (pad, new Output(), new GyroAim());
+        }
+        var virtualActive = _routes.Values.Any(r => r.Pad != null);
+        if (devices.Count == 0) message += "Waiting for a controller.";
+        else if (virtualActive && reconnect) message += "Unplug and reconnect your controller (or restart Windows) once so HidHide can hide it. Until then games may get double input.";
+        else if (virtualActive && !_hidden) message += "Warning: the physical controller is still visible to games (HidHide not in use), so input may be doubled.";
+        else message += "Profile is applied.";
+        Publish(new(profile.Name, virtualActive, _hidden, message.Trim()));
+    }
+
+    private void Pump(Profile profile, double dt)
+    {
+        var keys = new HashSet<int>();
+        var mouse = new HashSet<int>();
+        double dx = 0, dy = 0;
+        foreach (var d in _devices.Devices)
+        {
+            if (!_routes.TryGetValue(d.Id, out var route)) continue;
+            var input = d.Read();
+            if (!_turbo.TryGetValue(d.Id, out var turbo)) _turbo[d.Id] = turbo = new TurboGate();
+            Transform.Apply(turbo.Step(input, profile, _time.Elapsed.TotalSeconds), profile, route.Output);
+            route.Pad?.Send(route.Output.Pad);
+            keys.UnionWith(route.Output.Keys);
+            mouse.UnionWith(route.Output.Mouse);
+            var (x, y) = route.Gyro.Step(input, profile.Gyro, dt);
+            dx += x; dy += y;
+        }
+        _keys.Update(keys, mouse, dx, dy);
+    }
+
+    private void Teardown()
+    {
+        _keys.ReleaseAll();
+        foreach (var (pad, _, _) in _routes.Values)
+        {
+            pad?.Send(default);
+            pad?.Dispose();
+        }
+        if (_routes.Values.Any(r => r.Pad != null)) Thread.Sleep(250); // let Windows remove the virtual pads
+        _routes.Clear();
+        _virtualSlots.Clear();
+        if (_hidden) HidHide.Restore();
+        _hidden = false;
+    }
+
+    /// <summary>Short history of connects and virtual pad changes, for diagnosing games that miss the controller.</summary>
+    private void Log(string line)
+    {
+        if (_backend is VigemBackend) Blackbox.Core.Log.Info("Controller: " + line);
+    }
+
+    private void Publish(EngineStatus status)
+    {
+        Log($"{status.ProfileName ?? "off"} | virtual={status.VirtualActive} hidden={status.PhysicalHidden} | {status.Message}");
+        Status = status;
+        StatusChanged?.Invoke(status);
+    }
+
+    public void Dispose()
+    {
+        _stop = true;
+        _signal.Set();
+        if (_thread.IsAlive) _thread.Join(3000);
+        _devices.Dispose();
+        (_backend as IDisposable)?.Dispose();
+    }
+}

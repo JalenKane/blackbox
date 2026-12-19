@@ -158,6 +158,44 @@ public sealed class MusicCard : Border
     public event Action<float>? VolumeChanged;
     private readonly VolumeBar _volume = new();
     public LyricsView Lyrics { get; } = new();
+    public event Action<string>? Search;
+    public event Action? SearchClicked, SearchDone;
+    private readonly TextBox _search = new()
+    {
+        Height = 30, FontSize = 12, Padding = new Thickness(8, 0, 8, 0), VerticalContentAlignment = VerticalAlignment.Center,
+        Background = Ui.Brush("#1C2234"), Foreground = Ui.Brush("#FFFFFF"), CaretBrush = Ui.Brush("#FFFFFF"), BorderBrush = Ui.Brush("#2C354C"),
+        ToolTip = "Type a song and press Enter. Esc cancels."
+    };
+
+    private UIElement SearchBox()
+    {
+        var hint = Line(12, "#6C7590", FontWeights.Normal);
+        hint.Text = "Search for a songâ€¦";
+        hint.IsHitTestVisible = false;
+        hint.Margin = new Thickness(11, 0, 0, 0);
+        hint.VerticalAlignment = VerticalAlignment.Center;
+        _search.TextChanged += (_, _) => hint.Visibility = _search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        _search.PreviewMouseLeftButtonDown += (_, _) => SearchClicked?.Invoke();
+        _search.KeyDown += (_, e) =>
+        {
+            if (e.Key is not (System.Windows.Input.Key.Enter or System.Windows.Input.Key.Escape)) return;
+            e.Handled = true;
+            var query = _search.Text;
+            _search.Clear();
+            SearchDone?.Invoke();
+            if (e.Key == System.Windows.Input.Key.Enter) Search?.Invoke(query);
+        };
+        var box = new Grid { Margin = new Thickness(0, 10, 0, 0) };
+        box.Children.Add(_search);
+        box.Children.Add(hint);
+        return box;
+    }
+
+    public void FocusSearch()
+    {
+        _search.Focus();
+        System.Windows.Input.Keyboard.Focus(_search);
+    }
 
     public MusicCard()
     {
@@ -213,7 +251,10 @@ public sealed class MusicCard : Border
         words.MaxWidth = 240;
         Lyrics.Changed += () => words.MaxWidth = Lyrics.Has ? 104 : 240; // a long title gives up room to the lyrics
         DockPanel.SetDock(words, Dock.Left);
-        Child = layers;
+        var whole = new StackPanel { Width = 314 };
+        whole.Children.Add(layers);
+        whole.Children.Add(SearchBox()); // below the layers, so the volume bar stays beside Skip
+        Child = whole;
     }
 
     public void ShowVolume(float level, bool appOnly) => _volume.Set(level, appOnly);
@@ -274,6 +315,14 @@ public sealed class MusicOverlay : IDisposable
         _settings = settings;
         _timer.Tick += async (_, _) => await Refresh();
         _card.VolumeChanged += level => Volume.Set(_app, level);
+        _card.SearchClicked += () => Typing(true);
+        _card.SearchDone += () => Typing(false);
+        _card.Search += query =>
+        {
+            if (MusicSearch.Url(_app, query) is not { } url) return;
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }); }
+            catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { Log.Warn("Song search: " + e.Message); }
+        };
         // Lines change between the half-second refreshes, so keep time in smaller steps.
         _lyricTimer.Tick += (_, _) => _card.Lyrics.At(_playing ? _position + (DateTime.UtcNow - _positionAt) : _position);
         _card.Previous += () => _ = Send(s => s.TrySkipPreviousAsync().AsTask());
@@ -411,6 +460,8 @@ public sealed class MusicOverlay : IDisposable
                 var handle = new WindowInteropHelper(_window).Handle;
                 SetWindowLong(handle, -20, GetWindowLong(handle, -20) | 0x80 | 0x08000000); // clickable, never focused
                 HwndSource.FromHwnd(handle)!.AddHook(Hotkey);
+                // Clicking away from the box leaves the card unfocusable again.
+                _window.Deactivated += (_, _) => SetWindowLong(handle, -20, GetWindowLong(handle, -20) | 0x08000000);
                 // Ctrl+Alt+B / P / N work while a game has the mouse.
                 foreach (var (id, key) in new[] { (1, Key.B), (2, Key.P), (3, Key.N) })
                     if (!RegisterHotKey(handle, id, 0x0001 | 0x0002 | 0x4000, (uint)KeyInterop.VirtualKeyFromKey(key)))
@@ -421,6 +472,29 @@ public sealed class MusicOverlay : IDisposable
         }
         ApplyHidden();
         Move();
+    }
+
+    private IntPtr _before;
+
+    /// <summary>The card takes the keyboard only while the search box is in use, then hands it back.</summary>
+    private void Typing(bool on)
+    {
+        if (_window == null) return;
+        var handle = new WindowInteropHelper(_window).Handle;
+        var style = GetWindowLong(handle, -20);
+        if (on)
+        {
+            var front = GetForegroundWindow();
+            if (front != handle) _before = front;
+            SetWindowLong(handle, -20, style & ~0x08000000);
+            _window.Activate();
+            _window.Dispatcher.BeginInvoke(_card.FocusSearch);
+        }
+        else
+        {
+            SetWindowLong(handle, -20, style | 0x08000000);
+            if (_before != IntPtr.Zero && GetForegroundWindow() == handle) SetForegroundWindow(_before);
+        }
     }
 
     /// <summary>Hidden rather than closed, so the playback shortcuts keep working.</summary>
@@ -467,6 +541,8 @@ public sealed class MusicOverlay : IDisposable
         Close();
     }
 
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr window);
     [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr window, int index);
     [DllImport("user32.dll")] private static extern int SetWindowLong(IntPtr window, int index, int value);
     [DllImport("user32.dll")] private static extern bool RegisterHotKey(IntPtr window, int id, uint modifiers, uint key);

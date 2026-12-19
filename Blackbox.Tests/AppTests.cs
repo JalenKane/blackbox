@@ -168,6 +168,8 @@ static class AppTests
         var chime = Chime.Wave();
         var peak = Enumerable.Range(0, (chime.Length - 44) / 2).Max(i => Math.Abs((int)BitConverter.ToInt16(chime, 44 + i * 2)));
         Check("chime is a valid, soft sound", chime.Length is > 40000 and < 70000 && peak is > 1000 and < 9000);
+        Check("song search opens in the current player", MusicSearch.Url("Spotify.exe", " a & b ") == "spotify:search:a%20%26%20b"
+            && MusicSearch.Url("chrome.exe", "x")!.StartsWith("https://music.youtube.com/search?q=x") && MusicSearch.Url("Spotify.exe", "  ") == null);
         Directory.Delete(dir, true);
     }
 }

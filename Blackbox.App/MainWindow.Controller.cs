@@ -42,7 +42,7 @@ public partial class MainWindow
         _musicKeys = new MusicKeys(_settings, _music);
         OverlaysHost.Content = new OverlaysPage(_performance, _music, _crosshair, SetHideKey, SetVolumeKey, _musicKeys);
         _captures = new CaptureService(_settings);
-        CapturesHost.Content = new CapturesPage(_captures, _settings, SetClipKey);
+        CapturesHost.Content = new CapturesPage(_captures, _settings, SetClipKey, SetShotKey);
         var storage = new StoragePage(() => _games);
         StorageHost.Content = storage;
         if (Account.IsAdmin)
@@ -118,7 +118,7 @@ public partial class MainWindow
         });
         if (!SetHideKey(_settings.HideModifiers, _settings.HideKey)) Log.Warn("The hide-overlays shortcut is already used by another program.");
         if (!SetClipKey(_settings.ClipModifiers, _settings.ClipKey)) Log.Warn("The clip shortcut is already used by another program.");
-        if (!RegisterHotKey(handle, ShotKeyId, 0x0001 | 0x0002 | 0x4000, 'S')) Log.Warn("Ctrl+Alt+S is already used by another program.");
+        if (!SetShotKey(_settings.ShotModifiers, _settings.ShotKey)) Log.Warn("The screenshot shortcut is already used by another program.");
         // no "no repeat" flag on these two, so holding the keys keeps changing the volume
         if (!SetVolumeKey(true, _settings.VolumeUpModifiers, _settings.VolumeUpKey)) Log.Warn("The volume up shortcut is already used by another program.");
         if (!SetVolumeKey(false, _settings.VolumeDownModifiers, _settings.VolumeDownKey)) Log.Warn("The volume down shortcut is already used by another program.");
@@ -127,6 +127,8 @@ public partial class MainWindow
     /// <summary>Takes the new shortcut; if another program owns it, the previous one stays.</summary>
     private bool SetHideKey(uint modifiers, uint key) => SetKey(HideKeyId, modifiers, key, _settings.HideModifiers, _settings.HideKey);
     private bool SetClipKey(uint modifiers, uint key) => SetKey(ClipKeyId, modifiers, key, _settings.ClipModifiers, _settings.ClipKey);
+
+    private bool SetShotKey(uint modifiers, uint key) => SetKey(ShotKeyId, modifiers, key, _settings.ShotModifiers, _settings.ShotKey);
 
     private bool SetVolumeKey(bool up, uint modifiers, uint key) => up
         ? SetKey(LouderKeyId, modifiers, key, _settings.VolumeUpModifiers, _settings.VolumeUpKey, 0)

@@ -1,4 +1,4 @@
-using System.Runtime.InteropServices;
+﻿using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -97,7 +97,7 @@ public sealed class MusicKeys : IDisposable
                 if (pressed != Key.Escape)
                 {
                     (modifiers, key) = ((uint)Keyboard.Modifiers, (uint)KeyInterop.VirtualKeyFromKey(pressed));
-                    var problem = Shortcut.Problem(modifiers, key, "S") ?? (UsedKeys.Taken(_settings, modifiers, key, owner) ? "Something else in STXCORE already uses that key." : null);
+                    var problem = Shortcut.Problem(modifiers, key) ?? (UsedKeys.Taken(_settings, modifiers, key, owner) ? "Something else in STXCORE already uses that key." : null);
                     if (problem != null) { note.Text = problem; return; } // keep listening
                 }
                 listening = false;

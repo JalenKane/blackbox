@@ -69,12 +69,14 @@ public static class OverlayState
 public static class Shortcut
 {
     /// <returns>Why the combination cannot be used, or null if it can.</returns>
-    public static string? Problem(uint modifiers, uint key, string reserved = "CSPNB")
+    /// <summary>Any key or combination is allowed, apart from the ones Windows needs.</summary>
+    public static string? Problem(uint modifiers, uint key)
     {
-        if (key is 0 or 0x10 or 0x11 or 0x12 or 0x5B or 0x5C or >= 0xA0 and <= 0xA5) return "Hold the modifiers and press another key.";
-        var function = key is >= 0x70 and <= 0x87;
-        if (!function && (modifiers & (1 | 2 | 8)) == 0) return "Add Ctrl, Alt or the Windows key, so typing does not trigger it. F1–F24 work on their own.";
-        if (modifiers == 3 && key < 128 && reserved.Contains((char)key)) return "STXCORE already uses that one for something else.";
+        if (key is 0 or 0x10 or 0x11 or 0x12 or 0x5B or 0x5C or >= 0xA0 and <= 0xA5) return "Press a key as well.";
+        var (alt, ctrl, win) = ((modifiers & 1) != 0, (modifiers & 2) != 0, (modifiers & 8) != 0);
+        if (key == 0x1B && modifiers == 0) return "Esc is used to cancel.";
+        if (alt && key is 0x73 or 0x09 or 0x1B || ctrl && key == 0x1B || ctrl && alt && key == 0x2E || win && key == 'L')
+            return "Windows needs that one.";
         return null;
     }
 
@@ -129,6 +131,10 @@ public sealed class AppSettings
     public int CrosshairSelected { get; set; }
     public uint HideModifiers { get; set; } = 3;
     public uint HideKey { get; set; } = 'H';
+    public uint ShotModifiers { get; set; } = 3;
+    public uint ShotKey { get; set; } = 'S';
+    public uint StopModifiers { get; set; } = 3;
+    public uint StopKey { get; set; } = 0x23;
     public uint ClipModifiers { get; set; } = 3;
     public uint ClipKey { get; set; } = 'C';
     public bool VoiceClip { get; set; }

@@ -144,8 +144,9 @@ static class AppTests
             }
         Check("game folder found above Unreal binaries", FolderSize.GameRoot(@"E:\Fortnite\FortniteGame\Binaries\Win64") == @"E:\Fortnite"
             && FolderSize.GameRoot(@"E:\Games\rl\Binaries\Win64") == @"E:\Games\rl" && FolderSize.GameRoot(@"E:\Steam\common\Game") == @"E:\Steam\common\Game");
-        Check("shortcut rules", Shortcut.Problem(3, 'H') == null && Shortcut.Problem(0, 0x78) == null && Shortcut.Problem(0, 'H') != null
-            && Shortcut.Problem(4, 'H') != null && Shortcut.Problem(3, 'C') != null && Shortcut.Problem(2, 0xA2) != null);
+        Check("any key can be a shortcut", Shortcut.Problem(0, 0x26) == null && Shortcut.Problem(0, 'H') == null && Shortcut.Problem(4, 0x25) == null && Shortcut.Problem(2, 'C') == null);
+        Check("keys Windows needs are refused", Shortcut.Problem(1, 0x73) != null && Shortcut.Problem(1, 0x09) != null && Shortcut.Problem(3, 0x2E) != null
+            && Shortcut.Problem(8, 'L') != null && Shortcut.Problem(2, 0xA2) != null && Shortcut.Problem(0, 0x1B) != null);
         Check("shortcut described", Shortcut.Describe(3, "H") == "Ctrl+Alt+H" && Shortcut.Describe(0, "F9") == "F9");
         Check("recorder download addresses", Ffmpeg.IsOfficialUrl("https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/latest/a.zip")
             && !Ffmpeg.IsOfficialUrl("https://github.com/someone/FFmpeg-Builds/releases/download/latest/a.zip"));
@@ -154,7 +155,6 @@ static class AppTests
             && Recorder.EstimateMegabytes(clip with { Fps = 120, Resolution = ClipResolution.P2160 }) is > 300 and < 380
             && Recorder.EstimateMegabytes(clip with { Seconds = 60 }) is > 130 and < 160);
         Check("voice phrase rules", VoiceClip.Accepts("core clip that", 0.9f) && !VoiceClip.Accepts("core clip that", 0.4f) && !VoiceClip.Accepts("clip", 0.99f));
-        Check("clip shortcut may be Ctrl+Alt+C", Shortcut.Problem(3, 'C', "SPNB") == null && Shortcut.Problem(3, 'S', "SPNB") != null);
         foreach (var (spoken, expected) in new[] { ("core clip that", true), ("that was a great game", false) })
         {
             var wav = Path.Combine(dir, "say.wav");

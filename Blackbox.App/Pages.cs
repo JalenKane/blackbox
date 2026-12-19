@@ -282,8 +282,7 @@ public sealed class OverlaysPage : ScrollViewer
             (uint, uint) Mine() => up ? (settings.VolumeUpModifiers, settings.VolumeUpKey) : (settings.VolumeDownModifiers, settings.VolumeDownKey);
             return Hotkeys.Editor(up ? "Volume up" : "Volume down", "Hold it to keep going. Changes the music player's volume, or Windows' if nothing is playing.",
                 Mine, (3, up ? 0x21u : 0x22u),
-                (m, k) => Shortcut.Problem(m, k) ?? ((m, k) == (up ? (settings.VolumeDownModifiers, settings.VolumeDownKey) : (settings.VolumeUpModifiers, settings.VolumeUpKey))
-                    || (m, k) == (settings.HideModifiers, settings.HideKey) || (m, k) == (settings.ClipModifiers, settings.ClipKey) ? "Another STXCORE shortcut uses that." : null),
+                (m, k) => Shortcut.Problem(m, k) ?? (UsedKeys.Taken(settings, m, k, up ? "louder" : "quieter") ? "Something else in STXCORE already uses that key." : null),
                 (m, k) =>
                 {
                     if (!setVolumeKey(up, m, k)) return false;
@@ -305,7 +304,7 @@ public sealed class OverlaysPage : ScrollViewer
             Ui.Card(spotify),
             Ui.Card(Hotkeys.Editor("Hide all overlays", "Press this at any time, also in a game, to hide or show every overlay.",
                 () => (service.Settings.HideModifiers, service.Settings.HideKey), (3, 'H'),
-                (m, k) => Shortcut.Problem(m, k) ?? ((m, k) == (service.Settings.ClipModifiers, service.Settings.ClipKey) ? "That is your clip shortcut." : null),
+                (m, k) => Shortcut.Problem(m, k) ?? (UsedKeys.Taken(service.Settings, m, k, "hide") ? "Something else in STXCORE already uses that key." : null),
                 (m, k) =>
                 {
                     if (!setHideKey(m, k)) return false;

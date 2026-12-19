@@ -175,7 +175,7 @@ public sealed class CapturesPage : ScrollViewer
         return Ui.Stack(note, Ui.Row(add));
     }
 
-    public CapturesPage(CaptureService captures, AppSettings settings, Func<uint, uint, bool> setClipKey)
+    public CapturesPage(CaptureService captures, AppSettings settings, Func<uint, uint, bool> setClipKey, Func<uint, uint, bool> setShotKey)
     {
         VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
         Margin = new Thickness(26, 18, 8, 12);
@@ -201,7 +201,7 @@ public sealed class CapturesPage : ScrollViewer
             var options = new ClipOptions(settings.ClipSeconds, settings.ClipFps, settings.ClipResolution, settings.ClipQuality, settings.ClipAudio);
             size.Text = $"About {Recorder.EstimateMegabytes(options):N0} MB per {CaptureService.Length(settings.ClipSeconds)} clip";
             var clipKey = Hotkeys.Name(settings.ClipModifiers, settings.ClipKey);
-            shortcuts.Text = $"{clipKey} saves a clip. Ctrl+Alt+S takes a screenshot.";
+            shortcuts.Text = $"{clipKey} saves a clip. {Hotkeys.Name(settings.ShotModifiers, settings.ShotKey)} takes a screenshot.";
             voiceNote.Text = captures.VoiceProblem.Length > 0 ? captures.VoiceProblem
                 : "Say “core clip that” while recording. Uses your microphone and Windows' offline speech recognition; nothing is sent anywhere.";
             record.Content = captures.Recording ? "■  Stop recording" : "●  Start recording";
@@ -284,7 +284,7 @@ public sealed class CapturesPage : ScrollViewer
             Ui.Card(Ui.Stack(
                 Hotkeys.Editor("Clip shortcut", "Saves the last part of your recording, also while you are in a game.",
                     () => (settings.ClipModifiers, settings.ClipKey), (3, 'C'),
-                    (m, k) => Shortcut.Problem(m, k, "SPNB") ?? ((m, k) == (settings.HideModifiers, settings.HideKey) ? "That hides your overlays." : null),
+                    (m, k) => Shortcut.Problem(m, k) ?? (UsedKeys.Taken(settings, m, k, "clip") ? "Something else in STXCORE already uses that key." : null),
                     (m, k) =>
                     {
                         if (!setClipKey(m, k)) return false;
@@ -293,6 +293,16 @@ public sealed class CapturesPage : ScrollViewer
                         return true;
                     }, Status),
                 Ui.Check("Play a soft chime when a clip is saved", settings.ClipChime, v => { settings.ClipChime = v; settings.Save(); }),
+                Hotkeys.Editor("Screenshot shortcut", "Takes a picture of your screen, also while you are in a game.",
+                    () => (settings.ShotModifiers, settings.ShotKey), (3, 'S'),
+                    (m, k) => Shortcut.Problem(m, k) ?? (UsedKeys.Taken(settings, m, k, "shot") ? "Something else in STXCORE already uses that key." : null),
+                    (m, k) =>
+                    {
+                        if (!setShotKey(m, k)) return false;
+                        (settings.ShotModifiers, settings.ShotKey) = (m, k);
+                        settings.Save();
+                        return true;
+                    }, Status),
                 Ui.Heading("Voice command"),
                 Ui.Check("Clip when I say “core clip that”", settings.VoiceClip, v => { settings.VoiceClip = v; settings.Save(); captures.Listen(); Status(); }),
                 voiceNote,

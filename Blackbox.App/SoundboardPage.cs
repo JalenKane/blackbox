@@ -34,8 +34,18 @@ public sealed class SoundService : IDisposable
             handled = true;
             return IntPtr.Zero;
         });
-        if (!RegisterHotKey(_window, StopId, 3 | 0x4000, 0x23)) Log.Warn("Ctrl+Alt+End is already used by another program.");
+        if (!SetStopKey(_settings.StopModifiers, _settings.StopKey)) Log.Warn("The stop-sounds shortcut is already used by another program.");
         Register();
+    }
+
+    /// <summary>Takes the new shortcut; if another program owns it, the previous one stays.</summary>
+    public bool SetStopKey(uint modifiers, uint key)
+    {
+        if (_window == IntPtr.Zero) return true;
+        UnregisterHotKey(_window, StopId);
+        if (RegisterHotKey(_window, StopId, modifiers | 0x4000, key)) return true;
+        RegisterHotKey(_window, StopId, _settings.StopModifiers | 0x4000, _settings.StopKey);
+        return false;
     }
 
     /// <summary>Call after the board or a key changes.</summary>
@@ -100,11 +110,21 @@ public sealed class SoundboardPage : ScrollViewer
         _search.KeyDown += (_, e) => { if (e.Key == Key.Enter) _ = Search(); };
 
         Content = Ui.Stack(Ui.Label("Soundboard", 22, bold: true),
-            Ui.Label("Give a sound a key and press it any time, also in a game. Ctrl+Alt+End stops everything.", 12, Ui.Dim, margin: new Thickness(0, 0, 0, 12)),
+            Ui.Label("Give a sound a key and press it any time, also in a game.", 12, Ui.Dim, margin: new Thickness(0, 0, 0, 12)),
             Ui.Card(Ui.Stack(Ui.Heading("Your sounds"), _board,
                 Ui.Row(Ui.Button("Add a file from this PC", AddFile), Ui.Button("Stop all", sounds.StopAll)),
                 Ui.Slider("Sound volume", settings.SoundVolume, 0, 1, v => { settings.SoundVolume = v; settings.Save(); }),
                 _note,
+                Hotkeys.Editor("Stop all sounds", "Press this at any time to silence the board.",
+                    () => (settings.StopModifiers, settings.StopKey), (3, 0x23),
+                    (m, k) => Shortcut.Problem(m, k) ?? (UsedKeys.Taken(settings, m, k, "stop") ? "Something else in STXCORE already uses that key." : null),
+                    (m, k) =>
+                    {
+                        if (!sounds.SetStopKey(m, k)) return false;
+                        (settings.StopModifiers, settings.StopKey) = (m, k);
+                        settings.Save();
+                        return true;
+                    }),
                 Ui.Label("Sounds play through your speakers. For friends in voice chat to hear them you need a virtual microphone program, which STXCORE doesn't install.", 11, Ui.Dim))),
             Ui.Card(Ui.Stack(Ui.Heading("Find sounds on MyInstants"),
                 Ui.Row(_search, Ui.Button("Search", () => _ = Search(), true, 36)),

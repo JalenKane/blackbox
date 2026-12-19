@@ -1,4 +1,4 @@
-namespace Blackbox.Core;
+﻿namespace Blackbox.Core;
 
 /// <summary>A key that moves the music volume to a chosen level.</summary>
 public sealed class VolumePreset
@@ -27,7 +27,7 @@ public static class UsedKeys
         if (key == 0) return false;
         var used = new List<(object Owner, uint Modifiers, uint Key)>
         {
-            ("hide", s.HideModifiers, s.HideKey), ("clip", s.ClipModifiers, s.ClipKey), ("shot", 3, 'S'), ("stop", 3, 0x23),
+            ("hide", s.HideModifiers, s.HideKey), ("clip", s.ClipModifiers, s.ClipKey), ("shot", s.ShotModifiers, s.ShotKey), ("stop", s.StopModifiers, s.StopKey),
             ("louder", s.VolumeUpModifiers, s.VolumeUpKey), ("quieter", s.VolumeDownModifiers, s.VolumeDownKey),
             ("play", s.PlayModifiers, s.PlayKey), ("next", s.NextModifiers, s.NextKey), ("previous", s.PreviousModifiers, s.PreviousKey)
         };

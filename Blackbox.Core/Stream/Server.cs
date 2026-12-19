@@ -23,7 +23,7 @@ public sealed class OverlayServer : IDisposable
     public string Problem { get; private set; } = "";
     public int Watchers => _watchers.Count;
     public int Port { get; private set; }
-    public string OverlayUrl => $"http://localhost:{(Running ? Port : _engine.Data.Port)}/overlay";
+    public string OverlayUrl => $"http://127.0.0.1:{(Running ? Port : _engine.Data.Port)}/overlay";
     public string WebhookUrl => $"http://localhost:{(Running ? Port : _engine.Data.Port)}/hook/{_engine.Data.Connections.WebhookToken}";
 
     public OverlayServer(StreamEngine engine)
@@ -39,6 +39,7 @@ public sealed class OverlayServer : IDisposable
         var port = _engine.Data.Port;
         var listener = new HttpListener();
         listener.Prefixes.Add($"http://localhost:{port}/");
+        listener.Prefixes.Add($"http://127.0.0.1:{port}/"); // some programs refuse an address without dots
         try { listener.Start(); }
         catch (HttpListenerException e)
         {

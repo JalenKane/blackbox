@@ -65,6 +65,7 @@ public static class StreamTests
         Check("overlay server starts", server.Start());
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
         var page = await http.GetStringAsync(server.OverlayUrl);
+        Check("overlay answers by number and by name", server.OverlayUrl.StartsWith("http://127.0.0.1:") && (await http.GetAsync("http://localhost:8931/overlay")).IsSuccessStatusCode);
         Check("overlay page is transparent and served", page.Contains("background:transparent") && page.Contains("EventSource"));
 
         using var stream = await http.GetStreamAsync("http://localhost:8931/events");

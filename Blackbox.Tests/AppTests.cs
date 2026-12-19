@@ -81,6 +81,10 @@ static class AppTests
         var answered = remote is { Connected: true, Latest: null };
         remote?.Dispose();
         Check("frame helper connects, answers and exits with the app", answered && helper!.Wait(5000));
+        var spots = Enum.GetValues<OverlayPosition>().Select(x => OverlayLayout.Place(x, 1920, 1080, 200, 30)).ToList();
+        Check("eight overlay positions, all on screen", spots.Distinct().Count() == 8 && spots.All(s => s.X >= 0 && s.X <= 1720 && s.Y >= 0 && s.Y <= 1050)
+            && OverlayLayout.Place(OverlayPosition.TopCenter, 1920, 1080, 200, 30) == (860, 12)
+            && OverlayLayout.Place(OverlayPosition.BottomRight, 1920, 1080, 200, 30) == (1708, 1038));
         Directory.Delete(dir, true);
     }
 }

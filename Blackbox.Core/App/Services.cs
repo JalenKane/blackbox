@@ -43,10 +43,28 @@ public static class Log
     }
 }
 
+public enum OverlayPosition { TopLeft, TopCenter, TopRight, CenterLeft, CenterRight, BottomLeft, BottomCenter, BottomRight }
+public enum OverlayDetail { FpsOnly, Everything }
+
+public static class OverlayLayout
+{
+    /// <summary>Top-left corner for a readout of the given size, kept just inside the screen edges.</summary>
+    public static (double X, double Y) Place(OverlayPosition p, double screenW, double screenH, double w, double h, double margin = 12)
+    {
+        var x = p is OverlayPosition.TopLeft or OverlayPosition.CenterLeft or OverlayPosition.BottomLeft ? margin
+            : p is OverlayPosition.TopCenter or OverlayPosition.BottomCenter ? (screenW - w) / 2 : screenW - w - margin;
+        var y = p is OverlayPosition.TopLeft or OverlayPosition.TopCenter or OverlayPosition.TopRight ? margin
+            : p is OverlayPosition.CenterLeft or OverlayPosition.CenterRight ? (screenH - h) / 2 : screenH - h - margin;
+        return (x, y);
+    }
+}
+
 public sealed class AppSettings
 {
     public bool BackgroundOnClose { get; set; } = true;
     public bool Overlay { get; set; }
+    public OverlayPosition OverlayPosition { get; set; } = OverlayPosition.TopLeft;
+    public OverlayDetail OverlayDetail { get; set; } = OverlayDetail.Everything;
     public const string OfficialRepo = "JalenKane/blackbox";
     /// <summary>GitHub "owner/name" that publishes BLACKBOX releases. Checked only when the button is pressed.</summary>
     public string UpdateRepo { get; set; } = OfficialRepo;

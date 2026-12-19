@@ -1,4 +1,4 @@
-using System.Runtime.InteropServices;
+﻿using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
@@ -71,7 +71,6 @@ public sealed class Overlay : Window
         ShowActivated = false;
         Topmost = true;
         SizeToContent = SizeToContent.WidthAndHeight;
-        Left = Top = 12;
         Content = new Border { Background = Ui.Brush("#C0090B11"), CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 6, 10, 6), Child = _text };
         SourceInitialized += (_, _) =>
         {
@@ -80,7 +79,25 @@ public sealed class Overlay : Window
         };
     }
 
-    public void Set(string text) => _text.Text = text;
+    private Blackbox.Core.OverlayPosition _position;
+
+    public void Set(string text, Blackbox.Core.OverlayPosition position)
+    {
+        _text.Text = text;
+        _position = position;
+        UpdateLayout();
+        Move();
+    }
+
+    // The primary screen, including the taskbar area, since games cover it.
+    private void Move() => (Left, Top) = Blackbox.Core.OverlayLayout.Place(
+        _position, SystemParameters.PrimaryScreenWidth, SystemParameters.PrimaryScreenHeight, ActualWidth, ActualHeight);
+
+    protected override void OnRenderSizeChanged(SizeChangedInfo info)
+    {
+        base.OnRenderSizeChanged(info);
+        Move();
+    }
 
     [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr window, int index);
     [DllImport("user32.dll")] private static extern int SetWindowLong(IntPtr window, int index, int value);

@@ -48,20 +48,39 @@ public sealed class PerformanceService : IDisposable
     private void Tick()
     {
         var needed = PageVisible || _running.Count > 0;
-        if (!needed) { _overlay?.Close(); _overlay = null; return; }
+        if (!needed)
+        {
+            if (DateTime.UtcNow >= _previewUntil) { _overlay?.Close(); _overlay = null; }
+            return;
+        }
         Sample = _hardware.Read();
         Helper?.Watch(_processIds);
         Frame = Helper is { Connected: true } ? Helper.Latest : Frames.Read();
         foreach (var (key, _) in _running)
             _stats.Sample(key, Frame?.Fps, Frame?.LowFps, Sample.Cpu, Sample.Gpu, Sample.GpuTemp);
 
-        if (Settings.Overlay && _running.Count > 0)
-        {
-            if (_overlay == null) { _overlay = new Overlay(); _overlay.Show(); }
-            _overlay.Set($"FPS {Frame?.Fps.ToString("0") ?? "–"}  CPU {Sample.Cpu:0}%  GPU {Sample.Gpu?.ToString("0") ?? "–"}% {Sample.GpuTemp?.ToString("0") ?? "–"}°C  RAM {Sample.RamUsedGb:0.0} GB");
-        }
-        else { _overlay?.Close(); _overlay = null; }
+        if (Settings.Overlay && _running.Count > 0) ShowOverlay();
+        else if (DateTime.UtcNow >= _previewUntil) { _overlay?.Close(); _overlay = null; }
         Updated?.Invoke();
+    }
+
+    private DateTime _previewUntil;
+
+    private void ShowOverlay()
+    {
+        if (_overlay == null) { _overlay = new Overlay(); _overlay.Show(); }
+        var fps = $"FPS {Frame?.Fps.ToString("0") ?? "–"}";
+        _overlay.Set(Settings.OverlayDetail == OverlayDetail.FpsOnly ? fps
+            : $"{fps}  CPU {Sample?.Cpu?.ToString("0") ?? "–"}%  GPU {Sample?.Gpu?.ToString("0") ?? "–"}% {Sample?.GpuTemp?.ToString("0") ?? "–"}°C  RAM {Sample?.RamUsedGb.ToString("0.0") ?? "–"} GB",
+            Settings.OverlayPosition);
+    }
+
+    /// <summary>Shows the readout for a few seconds so a choice can be seen without starting a game.</summary>
+    public void PreviewOverlay()
+    {
+        _previewUntil = DateTime.UtcNow.AddSeconds(4);
+        Sample ??= _hardware.Read();
+        ShowOverlay();
     }
 
     public void Dispose()
@@ -139,7 +158,20 @@ public sealed class PerformancePage : ScrollViewer
                 Ui.Row(start)));
         }
 
-        var overlay = Ui.Check("Show overlay while playing (windowed or borderless games)", service.Settings.Overlay, v => { service.Settings.Overlay = v; service.Settings.Save(); });
+        var settings = service.Settings;
+        void Apply() { settings.Save(); service.PreviewOverlay(); }
+        var overlay = Ui.Stack(Ui.Heading("FPS overlay"),
+            Ui.Check("Show while playing (windowed or borderless games)", settings.Overlay, v => { settings.Overlay = v; if (v) Apply(); else settings.Save(); }),
+            Ui.Label("Show"),
+            Ui.Row(Ui.Combo(new[] { ("FPS only", OverlayDetail.FpsOnly), ("Everything (FPS, CPU, GPU, RAM)", OverlayDetail.Everything) },
+                settings.OverlayDetail, v => { settings.OverlayDetail = v; Apply(); })),
+            Ui.Label("Position"),
+            Ui.Row(Ui.Combo(new[]
+            {
+                ("Top left", OverlayPosition.TopLeft), ("Top middle", OverlayPosition.TopCenter), ("Top right", OverlayPosition.TopRight),
+                ("Center left", OverlayPosition.CenterLeft), ("Center right", OverlayPosition.CenterRight),
+                ("Bottom left", OverlayPosition.BottomLeft), ("Bottom middle", OverlayPosition.BottomCenter), ("Bottom right", OverlayPosition.BottomRight)
+            }, settings.OverlayPosition, v => { settings.OverlayPosition = v; Apply(); })));
         var history = new StackPanel();
         void BuildHistory()
         {

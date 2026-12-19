@@ -28,6 +28,13 @@ public partial class App : Application
             Shutdown();
             return;
         }
+        // The elevated frame-timing helper: no window, no controller handling.
+        if (e.Args is ["--fps-helper", var pipe])
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            _ = Task.Run(() => ElevatedFrames.RunHelper(pipe)).ContinueWith(_ => Dispatcher.BeginInvoke(() => Shutdown()));
+            return;
+        }
         // Used by the uninstaller so a controller is never left hidden.
         if (e.Args is ["--restore-devices"]) { HidHide.Restore(); Shutdown(); return; }
 
@@ -40,7 +47,7 @@ public partial class App : Application
             {
                 // Ask the running copy (possibly in the tray) to show itself.
                 if (EventWaitHandle.TryOpenExisting(ShowSignal, out var running)) running.Set();
-                else MessageBox.Show("An older BLACKBOX is already running. Close it first.", "BLACKBOX");
+                else Dialog.Info("An older BLACKBOX is already running. Close it first.");
                 Shutdown();
                 return;
             }
@@ -50,7 +57,7 @@ public partial class App : Application
         DispatcherUnhandledException += (_, args) =>
         {
             Log.Error(args.Exception.ToString());
-            MessageBox.Show("Something went wrong: " + args.Exception.Message + "\nDetails are in System → Diagnostics.", "BLACKBOX");
+            Dialog.Info(args.Exception.Message + "\n\nDetails are in System → Diagnostics.", "Something went wrong");
             args.Handled = true;
         };
 

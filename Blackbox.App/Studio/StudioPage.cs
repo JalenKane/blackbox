@@ -469,7 +469,7 @@ public sealed class StudioPage : DockPanel
                 var dialog = new OpenFileDialog { Filter = "Controller profile|*.json" };
                 if (dialog.ShowDialog() != true) return;
                 try { _profileId = Store.Import(dialog.FileName).Id; _hub.Save(); Render(); }
-                catch (Exception e) when (e is System.IO.IOException or System.IO.InvalidDataException or UnauthorizedAccessException) { MessageBox.Show(e.Message, "BLACKBOX"); }
+                catch (Exception e) when (e is System.IO.IOException or System.IO.InvalidDataException or UnauthorizedAccessException) { Dialog.Info(e.Message, "Import failed"); }
             })));
 
         foreach (var p in Store.Config.Profiles)
@@ -496,14 +496,14 @@ public sealed class StudioPage : DockPanel
                         var dialog = new SaveFileDialog { Filter = "Controller profile|*.json", FileName = safe + ".json" };
                         if (dialog.ShowDialog() != true) return;
                         try { Store.Export(profile, dialog.FileName); }
-                        catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException) { MessageBox.Show(e.Message, "BLACKBOX"); }
+                        catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException) { Dialog.Info(e.Message, "Export failed"); }
                     }),
                     Ui.Button("Set default", () => { Store.Config.DefaultProfileId = profile.Id; _hub.Save(); Render(); }),
                     Ui.Button("Delete", () =>
                     {
-                        if (MessageBox.Show($"Delete “{profile.Name}”?", "BLACKBOX", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+                        if (!Dialog.Ask("Delete profile?", $"“{profile.Name}” will be removed. This can't be undone.", "Delete", "Keep", careful: true)) return;
                         if (_hub.Session.ManualId == profile.Id) _hub.Session.SetManual(null);
-                        if (!Store.Delete(profile)) MessageBox.Show("At least one profile is needed.", "BLACKBOX");
+                        if (!Store.Delete(profile)) Dialog.Info("At least one profile is needed.");
                         _hub.Save();
                         Render();
                     })))));
@@ -567,20 +567,18 @@ public sealed class StudioPage : DockPanel
             Button? button = null;
             button = Ui.Button("Set up…", async () =>
             {
-                var answer = MessageBox.Show(
-                    $"BLACKBOX will download the latest installer from github.com/{repo}, check its signature, and run it.\n\n" +
-                    "It installs a system driver: Windows will ask for administrator approval and may require a restart.\n\nContinue?",
-                    "Install driver", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
-                if (answer != MessageBoxResult.Yes) return;
+                if (!Dialog.Ask("Install driver?",
+                        $"BLACKBOX will download the latest installer from github.com/{repo}, check its signature and run it.\n\nIt installs a system driver, so Windows asks for administrator approval and may need a restart.",
+                        "Install", "Cancel", careful: true)) return;
                 button!.IsEnabled = false;
                 status.Text = "Downloading and verifying…";
                 try
                 {
                     var message = await DriverSetup.Install(repo);
-                    MessageBox.Show(message, "BLACKBOX");
+                    Dialog.Info(message, "Driver setup");
                     _hub.Session.Reapply();
                 }
-                catch (Exception e) { MessageBox.Show("Setup did not complete: " + e.Message, "BLACKBOX"); }
+                catch (Exception e) { Dialog.Info(e.Message, "Setup did not complete"); }
                 Render();
             }, true);
             body.Children.Add(button);

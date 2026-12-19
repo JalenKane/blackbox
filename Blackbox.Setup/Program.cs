@@ -1,9 +1,10 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Reflection;
 using System.Windows;
 using Microsoft.Win32;
+using Blackbox.App;
 
 namespace Blackbox.Setup;
 
@@ -27,12 +28,18 @@ public static class Program
             // "--extract <folder>" unpacks only: no shortcuts, registry or prompts.
             if (args is ["--extract", var folder]) { Extract(folder); return 0; }
             if (args is ["--uninstall"]) { Uninstall(); return 0; }
+            // "--preview <png>" draws the first-install dialog, for checking the design.
+            if (args is ["--preview", var png])
+            {
+                Dialog.Capture(Dialog.Build("Install BLACKBOX?", "It installs for your account only and needs no administrator rights.", "Install", "Cancel", false), png);
+                return 0;
+            }
             Install();
             return 0;
         }
         catch (Exception e)
         {
-            MessageBox.Show("Setup could not finish: " + e.Message, "BLACKBOX Setup");
+            Dialog.Info(e.Message, "Setup could not finish");
             return 1;
         }
     }
@@ -49,9 +56,14 @@ public static class Program
 
     private static void Install()
     {
-        if (MessageBox.Show($"Install BLACKBOX for your account?\n\n{DefaultDir}", "BLACKBOX Setup", MessageBoxButton.OKCancel) != MessageBoxResult.OK) return;
+        // An update asks nothing: the choices made at first install stay as they are.
+        var updating = File.Exists(Path.Combine(DefaultDir, "BLACKBOX.exe"));
+        if (!updating && !Dialog.Ask("Install BLACKBOX?", "It installs for your account only and needs no administrator rights.", "Install", "Cancel")) return;
+
+        // The app closes itself just after starting an update, so give it time.
+        for (var i = 0; i < 40 && Running(); i++) Thread.Sleep(500);
         while (Running())
-            if (MessageBox.Show("Close BLACKBOX first (right-click its tray icon → Exit), then press OK.", "BLACKBOX Setup", MessageBoxButton.OKCancel) != MessageBoxResult.OK) return;
+            if (!Dialog.Ask("BLACKBOX is still open", "Right-click its tray icon and choose Exit, then continue.", "Continue", "Cancel")) return;
 
         Extract(DefaultDir);
         var app = Path.Combine(DefaultDir, "BLACKBOX.exe");
@@ -75,9 +87,10 @@ public static class Program
             key.SetValue("UninstallString", $"\"{setup}\" --uninstall");
             key.SetValue("NoModify", 1);
         }
-        var startup = MessageBox.Show("Start BLACKBOX in the background when Windows starts?", "BLACKBOX Setup", MessageBoxButton.YesNo) == MessageBoxResult.Yes;
         using (var run = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run"))
         {
+            var startup = updating ? run.GetValue("BLACKBOX") != null
+                : Dialog.Ask("Start with Windows?", "BLACKBOX can start quietly in the background when you sign in. You can change this later under System.", "Yes, start it", "No");
             if (startup) run.SetValue("BLACKBOX", $"\"{app}\" --background");
             else run.DeleteValue("BLACKBOX", false);
         }
@@ -86,8 +99,8 @@ public static class Program
 
     private static void Uninstall()
     {
-        if (MessageBox.Show("Remove BLACKBOX? Your profiles and play history are kept.", "BLACKBOX Setup", MessageBoxButton.OKCancel) != MessageBoxResult.OK) return;
-        if (Running()) { MessageBox.Show("Close BLACKBOX first (right-click its tray icon → Exit).", "BLACKBOX Setup"); return; }
+        if (!Dialog.Ask("Remove BLACKBOX?", "Your profiles and play history are kept.", "Remove", "Cancel", careful: true)) return;
+        if (Running()) { Dialog.Info("Right-click the tray icon and choose Exit, then uninstall again.", "BLACKBOX is still open"); return; }
 
         var dir = DefaultDir;
         var app = Path.Combine(dir, "BLACKBOX.exe");

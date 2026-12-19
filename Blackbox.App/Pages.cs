@@ -19,6 +19,8 @@ public sealed class PerformanceService : IDisposable
     private IReadOnlyList<(string Key, string Title)> _running = [];
 
     public FrameMonitor Frames { get; } = new();
+    public ElevatedFrames? Helper { get; set; }
+    private IReadOnlyList<int> _processIds = [];
     public HardwareSample? Sample { get; private set; }
     public FrameStats? Frame { get; private set; }
     public bool PageVisible { get; set; }
@@ -36,6 +38,8 @@ public sealed class PerformanceService : IDisposable
     public void SetRunning(IReadOnlyList<(string Key, string Title)> running, IReadOnlyList<int> processIds)
     {
         _running = running;
+        _processIds = processIds;
+        Helper?.Watch(processIds);
         // Listen for frames only while a game is running.
         if (running.Count > 0) { Frames.Start(); Frames.Watch(processIds); }
         else Frames.Stop();
@@ -46,7 +50,8 @@ public sealed class PerformanceService : IDisposable
         var needed = PageVisible || _running.Count > 0;
         if (!needed) { _overlay?.Close(); _overlay = null; return; }
         Sample = _hardware.Read();
-        Frame = Frames.Read();
+        Helper?.Watch(_processIds);
+        Frame = Helper is { Connected: true } ? Helper.Latest : Frames.Read();
         foreach (var (key, _) in _running)
             _stats.Sample(key, Frame?.Fps, Frame?.LowFps, Sample.Cpu, Sample.Gpu, Sample.GpuTemp);
 
@@ -63,6 +68,7 @@ public sealed class PerformanceService : IDisposable
     {
         _timer.Stop();
         _overlay?.Close();
+        Helper?.Dispose();
         Frames.Dispose();
     }
 }
@@ -114,20 +120,23 @@ public sealed class PerformancePage : ScrollViewer
 
         void BuildPermission()
         {
-            var probe = service.Frames.Running;
-            if (!probe) { using var test = new FrameMonitor(); probe = test.Start(); }
-            if (probe) { permission.Content = null; return; }
-            var waiting = FrameMonitor.Permission() != FramePermission.NotGranted;
-            permission.Content = Ui.Card(waiting
-                ? Ui.Stack(Ui.Label("FPS counter: one step left", 14, bold: true),
-                    Ui.Label("Permission is granted. Restart your PC (or sign out and back in) to switch it on.", 12, Ui.Warn))
-                : Ui.Stack(Ui.Label("FPS counter needs a one-time permission", 14, bold: true),
-                    Ui.Label("Windows asks for administrator approval, then you restart once. Nothing is injected into games.", 11, Ui.Dim),
-                    Ui.Row(Ui.Button("Allow FPS counter…", () =>
-                    {
-                        if (!FrameMonitor.RequestPermission()) MessageBox.Show("Windows didn't grant it. The administrator prompt may have been closed.", "BLACKBOX");
-                        BuildPermission();
-                    }, true))));
+            var ready = service.Frames.Running || service.Helper is { Connected: true };
+            if (!ready) { using var test = new FrameMonitor(); ready = test.Start(); }
+            if (ready) { permission.Content = null; return; }
+            Button start = null!;
+            start = Ui.Button("Turn on FPS counter", async () =>
+            {
+                start.IsEnabled = false;
+                start.Content = "Starting…";
+                service.Helper?.Dispose();
+                service.Helper = await ElevatedFrames.Start();
+                if (service.Helper != null) { permission.Content = null; return; }
+                start.Content = "Turn on FPS counter";
+                start.IsEnabled = true;
+            }, true);
+            permission.Content = Ui.Card(Ui.Stack(Ui.Label("FPS counter", 14, bold: true),
+                Ui.Label("Starts straight away, no restart. Windows shows its administrator prompt; nothing is injected into games.", 11, Ui.Dim),
+                Ui.Row(start)));
         }
 
         var overlay = Ui.Check("Show overlay while playing (windowed or borderless games)", service.Settings.Overlay, v => { service.Settings.Overlay = v; service.Settings.Save(); });
@@ -207,7 +216,7 @@ public sealed class SystemPage : ScrollViewer
         var startup = Ui.Check("Launch BLACKBOX when Windows starts (in the background)", SafeStartup(), v =>
         {
             try { Startup.Enabled = v; }
-            catch (Exception e) when (e is UnauthorizedAccessException or System.Security.SecurityException) { MessageBox.Show(e.Message, "BLACKBOX"); }
+            catch (Exception e) when (e is UnauthorizedAccessException or System.Security.SecurityException) { Dialog.Info(e.Message); }
         });
         var background = Ui.Check("Keep running in the background when the window is closed", settings.BackgroundOnClose,
             v => { settings.BackgroundOnClose = v; settings.Save(); });
@@ -223,7 +232,7 @@ public sealed class SystemPage : ScrollViewer
             {
                 var found = await Updater.Check(settings.UpdateRepo);
                 if (found == null) result = $"✓ Up to date ({Updater.Current.ToString(3)})";
-                else if (MessageBox.Show($"BLACKBOX {found.Version} is available. Install it now?", "BLACKBOX", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
+                else if (Dialog.Ask($"Version {found.Version} is ready", "BLACKBOX will close, update and reopen. Your profiles and settings are kept.", "Update now", "Later"))
                 {
                     updateButton.Content = $"Downloading {found.Version}…";
                     await Updater.Install(found);
@@ -247,16 +256,16 @@ public sealed class SystemPage : ScrollViewer
             {
                 var d = new SaveFileDialog { Filter = "BLACKBOX backup|*.zip", FileName = $"BLACKBOX-backup-{DateTime.Now:yyyy-MM-dd}.zip" };
                 if (d.ShowDialog() != true) return;
-                try { Backup.Create(d.FileName); MessageBox.Show("Backup saved.", "BLACKBOX"); }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { MessageBox.Show(e.Message, "BLACKBOX"); }
+                try { Backup.Create(d.FileName); Dialog.Info("Your settings were saved.", "Backup complete"); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Dialog.Info(e.Message, "Backup failed"); }
             }, true),
             Ui.Button("Restore…", () =>
             {
                 var d = new OpenFileDialog { Filter = "BLACKBOX backup|*.zip" };
                 if (d.ShowDialog() != true) return;
-                if (MessageBox.Show("Replace current settings with this backup? BLACKBOX will restart.", "BLACKBOX", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+                if (!Dialog.Ask("Restore backup?", "This replaces your current settings, then BLACKBOX restarts.", "Restore", "Cancel", careful: true)) return;
                 try { Backup.Restore(d.FileName); restart(); }
-                catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException) { MessageBox.Show(e.Message, "BLACKBOX"); }
+                catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException) { Dialog.Info(e.Message, "Restore failed"); }
             }));
 
         Content = Ui.Stack(Ui.Label("System", 22, bold: true),
@@ -269,7 +278,7 @@ public sealed class SystemPage : ScrollViewer
                     var d = new SaveFileDialog { Filter = "Text|*.txt", FileName = "BLACKBOX-diagnostics.txt" };
                     if (d.ShowDialog() != true) return;
                     try { File.WriteAllText(d.FileName, SystemChecks.Report(last)); }
-                    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { MessageBox.Show(e.Message, "BLACKBOX"); }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Dialog.Info(e.Message, "Report not saved"); }
                 })))),
             Ui.Card(Ui.Stack(Ui.Heading("Log"), log)));
         IsVisibleChanged += (_, _) => { if (IsVisible) RunChecks(); };

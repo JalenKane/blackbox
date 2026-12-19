@@ -73,6 +73,14 @@ static class AppTests
         var listing = "Alias name x\r\nMembers\r\n\r\n-------\r\nsam\r\nPC\\alex\r\nThe command completed successfully.\r\n";
         Check("group membership detected", FrameMonitor.IsMember(listing, "PC\\sam") && FrameMonitor.IsMember(listing, "PC\\alex") && !FrameMonitor.IsMember(listing, "PC\\kim"));
         Console.WriteLine($"      FPS permission on this PC: {FrameMonitor.Permission()}");
+        // The helper protocol, run unelevated: it must connect, answer and end with the app.
+        Task? helper = null;
+        var remote = ElevatedFrames.Start(name => helper = Task.Run(() => ElevatedFrames.RunHelper(name))).GetAwaiter().GetResult();
+        remote?.Watch([1234]);
+        Thread.Sleep(1500);
+        var answered = remote is { Connected: true, Latest: null };
+        remote?.Dispose();
+        Check("frame helper connects, answers and exits with the app", answered && helper!.Wait(5000));
         Directory.Delete(dir, true);
     }
 }

@@ -224,6 +224,17 @@ static class AppTests
             && drift.Right.Verdict == "Noticeable drift" && Math.Abs(drift.Right.Deadzone - 0.11) < 1e-6);
         drift.Add(0.8f, 0, 0, 0);
         Check("drift test notices a touched stick", drift.Moved && drift.Samples == 100);
+        var watch = new SessionWatch();
+        var t0 = new DateTime(2026, 1, 1, 12, 0, 0);
+        watch.Update([("k", "Game")], t0);
+        watch.Update([("k", "Game")], t0.AddMinutes(30));
+        var blink = watch.Update([], t0.AddMinutes(30).AddSeconds(4));
+        watch.Update([("k", "Game")], t0.AddMinutes(31));
+        var over = watch.Update([], t0.AddMinutes(31).AddSeconds(15));
+        Check("a session ends once, after the game is really gone", blink.Count == 0 && over is [{ Title: "Game", Played.TotalMinutes: 31 }] && watch.Update([], t0.AddHours(2)).Count == 0);
+        var releases = """[{"tag_name":"v2.0.0","body":"Two.\n\nDownload STXCORE-Setup.exe. (BLACKBOX-Setup.exe is the same file, kept so older versions can update.)"},{"tag_name":"v1.5.0","body":"Mid."},{"tag_name":"v1.0.0","body":"One."},{"tag_name":"v3.0.0","body":"Future."}]""";
+        Check("what's new lists only what changed since last time", ReleaseNotes.Since(releases, "1.0.0", new Version(2, 0, 0, 0)).Select(r => r.Notes).SequenceEqual(["Two.", "Mid."])
+            && ReleaseNotes.Since(releases, "", new Version(2, 0, 0, 0)) is [{ Notes: "Two." }]);
         Directory.Delete(dir, true);
     }
 }

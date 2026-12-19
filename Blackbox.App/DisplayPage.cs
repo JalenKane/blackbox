@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using Blackbox.App.Studio;
 using Blackbox.Core;
@@ -25,10 +25,21 @@ public sealed class DisplayPage : ScrollViewer
     }
 
     /// <summary>Puts the screen in the state the settings ask for.</summary>
+    private DisplayColors? _forGame;
+
+    /// <summary>Colours a running game asks for; null goes back to the person's own.</summary>
+    public void UseForGame(DisplayColors? colors)
+    {
+        if (ReferenceEquals(colors, _forGame)) return;
+        _forGame = colors;
+        Apply();
+    }
+
     public void Apply()
     {
         _note.Text = "";
-        if (!_settings.DisplayOn) Display.Restore();
+        if (_forGame != null) Display.Apply(_forGame);
+        else if (!_settings.DisplayOn) Display.Restore();
         else if (!Display.Apply(_settings.Display))
             _note.Text = "Windows didn't accept all of these changes. HDR screens and some drivers block them.";
     }

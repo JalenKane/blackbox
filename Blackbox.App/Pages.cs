@@ -440,6 +440,7 @@ public sealed class SystemPage : ScrollViewer
         }, true);
         updateButton.MinWidth = 220;
 
+        var summary = Ui.Check("Show time played and saved clips after a game", settings.GameSummary, v => { settings.GameSummary = v; settings.Save(); });
         var backup = Ui.Row(
             Ui.Button("Back up settings…", () =>
             {
@@ -459,7 +460,7 @@ public sealed class SystemPage : ScrollViewer
 
         Content = Ui.Stack(Ui.Label("System", 22, bold: true),
             Ui.Card(Ui.Stack(Ui.Heading("Startup and background"), startup, background)),
-            Ui.Card(Ui.Stack(Ui.Heading("Settings backup"), backup)),
+            Ui.Card(Ui.Stack(Ui.Heading("Settings backup"), summary, backup)),
             Ui.Card(Ui.Stack(Ui.Heading("Updates"), Ui.Row(updateButton))),
             Ui.Card(Ui.Stack(Ui.Heading("Compatibility and diagnostics"), checks,
                 Ui.Row(Ui.Button("Run checks again", RunChecks), Ui.Button("Save report…", () =>

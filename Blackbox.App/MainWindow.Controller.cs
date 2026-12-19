@@ -69,6 +69,7 @@ public partial class MainWindow
             _performance.SetRunning(running, processes);
             _captures.SetGame(running.Count > 0 ? running[0].Title : null);
             _crosshair.SetRunning(running.Count > 0);
+            GameChanged(running.Select(r => (r.Key, r.Title)).ToList());
             RequireUpdate();
         };
         BuildQuickSwitch();
@@ -94,6 +95,7 @@ public partial class MainWindow
             _monitor.Start();
         }
         if (!background) Show();
+        _ = ShowWhatsNew();
     }
 
     private void RegisterHideKey()
@@ -219,6 +221,7 @@ public partial class MainWindow
     public void ShowFromTray()
     {
         Show();
+        _ = ShowWhatsNew();
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         Activate();
     }
@@ -386,6 +389,7 @@ public partial class MainWindow
         var sessions = stats.Sessions.AsEnumerable().Reverse().Take(8)
             .Select(s => (UIElement)Studio.Ui.Label(PerformancePage.Describe(game.Title, s), 11, Studio.Ui.Dim)).ToArray();
 
+        var mine = GameSettingsCard(game);
         var panel = Studio.Ui.Stack(
             Studio.Ui.Label(game.Title, 22, bold: true),
             Studio.Ui.Label($"{Game.PlatformName(game.Platform)}  ·  {StatsStore.Format(stats.TotalSeconds)} played"
@@ -419,7 +423,7 @@ public partial class MainWindow
                         window.Close();
                         if (!_runningKeys.Contains(game.Key)) Act(game, GameAction.Play);
                     }, true)))),
-            LaunchCard(game, window),
+            mine, LaunchCard(game, window),
             Studio.Ui.Card(Studio.Ui.Stack(Studio.Ui.Heading("Categories"), categories)),
             Studio.Ui.Card(Studio.Ui.Stack(new UIElement[] { Studio.Ui.Heading("Performance history") }
                 .Concat(sessions.Length > 0 ? sessions : [Studio.Ui.Label("No sessions recorded yet.", color: Studio.Ui.Dim)]).ToArray())));

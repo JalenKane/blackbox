@@ -1,4 +1,4 @@
-using System.Runtime.InteropServices;
+﻿using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -99,13 +99,23 @@ public sealed class CrosshairOverlay : IDisposable
         Apply();
     }
 
+    /// <summary>A running game's own choice: a saved crosshair's number, -1 for none, or null to follow the settings.</summary>
+    public int? Override { get; set; }
+
+    private CrosshairStyle Shown => Override is >= 0 and var i && i < _settings.Crosshairs.Count ? _settings.Crosshairs[i] : Current;
+
     public void Apply()
     {
-        var show = _settings.CrosshairOn && !OverlayState.Hidden && (_inGame || !_settings.CrosshairOnlyInGame);
-        if (!show) { Close(); return; }
+        var wanted = Override switch
+        {
+            GameSetting.NoCrosshair => false,
+            >= 0 when _inGame => true,
+            _ => _settings.CrosshairOn && (_inGame || !_settings.CrosshairOnlyInGame)
+        };
+        if (!wanted || OverlayState.Hidden) { Close(); return; }
         if (_window == null)
         {
-            _view = new CrosshairView(Current, Side);
+            _view = new CrosshairView(Shown, Side);
             _window = new Window
             {
                 WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = Brushes.Transparent, ShowInTaskbar = false,
@@ -119,7 +129,7 @@ public sealed class CrosshairOverlay : IDisposable
             };
             _window.Show();
         }
-        _view!.Show(Current);
+        _view!.Show(Shown);
         _window.Topmost = true;
     }
 

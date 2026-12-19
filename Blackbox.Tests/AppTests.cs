@@ -149,6 +149,22 @@ static class AppTests
         Check("shortcut described", Shortcut.Describe(3, "H") == "Ctrl+Alt+H" && Shortcut.Describe(0, "F9") == "F9");
         Check("recorder download addresses", Ffmpeg.IsOfficialUrl("https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/latest/a.zip")
             && !Ffmpeg.IsOfficialUrl("https://github.com/someone/FFmpeg-Builds/releases/download/latest/a.zip"));
+        var clip = new ClipOptions(30, 60, ClipResolution.P1080, ClipQuality.High, true);
+        Check("size estimate grows with settings", Recorder.EstimateMegabytes(clip) is > 60 and < 85
+            && Recorder.EstimateMegabytes(clip with { Fps = 120, Resolution = ClipResolution.P2160 }) is > 300 and < 380
+            && Recorder.EstimateMegabytes(clip with { Seconds = 60 }) is > 130 and < 160);
+        Check("voice phrase rules", VoiceClip.Accepts("core clip that", 0.9f) && !VoiceClip.Accepts("core clip that", 0.4f) && !VoiceClip.Accepts("clip", 0.99f));
+        Check("clip shortcut may be Ctrl+Alt+C", Shortcut.Problem(3, 'C', "SPNB") == null && Shortcut.Problem(3, 'S', "SPNB") != null);
+        foreach (var (spoken, expected) in new[] { ("core clip that", true), ("that was a great game", false) })
+        {
+            var wav = Path.Combine(dir, "say.wav");
+            using (var voice = new System.Speech.Synthesis.SpeechSynthesizer()) { voice.SetOutputToWaveFile(wav); voice.Speak(spoken); }
+            using var engine = VoiceClip.CreateEngine();
+            engine.SetInputToWaveFile(wav);
+            var result = engine.Recognize();
+            Console.WriteLine($"      said \"{spoken}\": heard \"{result?.Text}\" at {result?.Confidence:0.00}");
+            Check($"speech recognizer {(expected ? "hears the command" : "ignores other talk")}", (result != null && VoiceClip.Accepts(result.Text, result.Confidence)) == expected);
+        }
         Directory.Delete(dir, true);
     }
 }

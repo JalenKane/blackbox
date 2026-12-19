@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -205,58 +205,7 @@ public sealed class PerformancePage : ScrollViewer
 /// <summary>Everything that draws over a game, in one place.</summary>
 public sealed class OverlaysPage : ScrollViewer
 {
-    private static string Name(uint modifiers, uint key)
-    {
-        var k = System.Windows.Input.KeyInterop.KeyFromVirtualKey((int)key);
-        var text = k is >= System.Windows.Input.Key.D0 and <= System.Windows.Input.Key.D9 ? k.ToString()[1..] : k.ToString();
-        return Shortcut.Describe(modifiers, text);
-    }
 
-    private static UIElement HideKeyEditor(AppSettings settings, Func<uint, uint, bool> set)
-    {
-        var note = Ui.Label("Press this at any time, also in a game, to hide or show every overlay.", 11, Ui.Dim);
-        var listening = false;
-        Button change = null!;
-        void Done(string? message = null)
-        {
-            listening = false;
-            change.Content = Name(settings.HideModifiers, settings.HideKey);
-            if (message != null) note.Text = message;
-        }
-        change = Ui.Button(Name(settings.HideModifiers, settings.HideKey), () =>
-        {
-            listening = true;
-            change.Content = "Press the new keys…  (Esc cancels)";
-            change.Focus();
-        }, true);
-        change.MinWidth = 220;
-        change.LostKeyboardFocus += (_, _) => { if (listening) Done(); };
-        change.PreviewKeyDown += (_, e) =>
-        {
-            if (!listening) return;
-            e.Handled = true;
-            var pressed = e.Key == System.Windows.Input.Key.System ? e.SystemKey : e.Key;
-            if (pressed == System.Windows.Input.Key.Escape) { Done(); return; }
-            var held = System.Windows.Input.Keyboard.Modifiers; // same bit values as Windows uses
-            var key = (uint)System.Windows.Input.KeyInterop.VirtualKeyFromKey(pressed);
-            var modifiers = (uint)held;
-            var problem = Shortcut.Problem(modifiers, key);
-            if (problem != null) { note.Text = problem; return; } // keep listening
-            if (!set(modifiers, key)) { Done($"{Name(modifiers, key)} is used by another program. Kept the old one."); return; }
-            settings.HideModifiers = modifiers;
-            settings.HideKey = key;
-            settings.Save();
-            Done($"Saved. {Name(modifiers, key)} now hides and shows overlays.");
-        };
-        var reset = Ui.Button("Reset to Ctrl+Alt+H", () =>
-        {
-            if (!set(3, 'H')) { Done("Ctrl+Alt+H is used by another program."); return; }
-            (settings.HideModifiers, settings.HideKey) = (3, 'H');
-            settings.Save();
-            Done("Reset to Ctrl+Alt+H.");
-        });
-        return Ui.Stack(Ui.Heading("Hide all overlays"), Ui.Row(change, reset), note);
-    }
 
     public OverlaysPage(PerformanceService service, MusicOverlay music, Func<uint, uint, bool> setHideKey)
     {
@@ -297,9 +246,68 @@ public sealed class OverlaysPage : ScrollViewer
             Ui.Label("Overlays appear over windowed and borderless games, not exclusive fullscreen.", 12, Ui.Dim, margin: new Thickness(0, 0, 0, 12)),
             Ui.Card(overlay),
             Ui.Card(player),
-            Ui.Card(HideKeyEditor(service.Settings, setHideKey)));
+            Ui.Card(Hotkeys.Editor("Hide all overlays", "Press this at any time, also in a game, to hide or show every overlay.",
+                () => (service.Settings.HideModifiers, service.Settings.HideKey), (3, 'H'),
+                (m, k) => Shortcut.Problem(m, k) ?? ((m, k) == (service.Settings.ClipModifiers, service.Settings.ClipKey) ? "That is your clip shortcut." : null),
+                (m, k) =>
+                {
+                    if (!setHideKey(m, k)) return false;
+                    (service.Settings.HideModifiers, service.Settings.HideKey) = (m, k);
+                    service.Settings.Save();
+                    return true;
+                })));
     }
 }
+/// <summary>A button that shows a system-wide shortcut and listens for a new one when clicked.</summary>
+public static class Hotkeys
+{
+    public static string Name(uint modifiers, uint key)
+    {
+        var k = System.Windows.Input.KeyInterop.KeyFromVirtualKey((int)key);
+        var text = k is >= System.Windows.Input.Key.D0 and <= System.Windows.Input.Key.D9 ? k.ToString()[1..] : k.ToString();
+        return Shortcut.Describe(modifiers, text);
+    }
+
+    public static UIElement Editor(string heading, string help, Func<(uint Modifiers, uint Key)> current, (uint Modifiers, uint Key) standard,
+        Func<uint, uint, string?> problem, Func<uint, uint, bool> set, Action? changed = null)
+    {
+        var note = Ui.Label(help, 11, Ui.Dim);
+        var listening = false;
+        Button change = null!;
+        void Done(string? message = null)
+        {
+            listening = false;
+            change.Content = Name(current().Modifiers, current().Key);
+            if (message != null) note.Text = message;
+            changed?.Invoke();
+        }
+        void Apply(uint modifiers, uint key) => Done(set(modifiers, key)
+            ? $"Saved: {Name(modifiers, key)}."
+            : $"{Name(modifiers, key)} is used by another program. Kept the old one.");
+        change = Ui.Button(Name(current().Modifiers, current().Key), () =>
+        {
+            listening = true;
+            change.Content = "Press the new keys...  (Esc cancels)";
+            change.Focus();
+        }, true);
+        change.MinWidth = 220;
+        change.LostKeyboardFocus += (_, _) => { if (listening) Done(); };
+        change.PreviewKeyDown += (_, e) =>
+        {
+            if (!listening) return;
+            e.Handled = true;
+            var pressed = e.Key == System.Windows.Input.Key.System ? e.SystemKey : e.Key;
+            if (pressed == System.Windows.Input.Key.Escape) { Done(); return; }
+            var modifiers = (uint)System.Windows.Input.Keyboard.Modifiers; // same bit values as Windows uses
+            var key = (uint)System.Windows.Input.KeyInterop.VirtualKeyFromKey(pressed);
+            if (problem(modifiers, key) is { } why) { note.Text = why; return; } // keep listening
+            Apply(modifiers, key);
+        };
+        var reset = Ui.Button($"Reset to {Name(standard.Modifiers, standard.Key)}", () => Apply(standard.Modifiers, standard.Key));
+        return Ui.Stack(Ui.Heading(heading), Ui.Row(change, reset), note);
+    }
+}
+
 public sealed class SystemPage : ScrollViewer
 {
     public SystemPage(AppSettings settings, Func<IReadOnlyList<Blackbox.Core.Controllers.Device>> devices, Action restart, Action exit)

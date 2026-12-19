@@ -6,6 +6,8 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- Official client for the ViGEmBus virtual gamepad driver (MIT, nuget.org). -->
+    <!-- Microsoft's access to Windows speech recognition. -->
+    <PackageReference Include="System.Speech" Version="8.0.0" />
     <PackageReference Include="Nefarius.ViGEm.Client" Version="1.21.256" />
     <!-- Microsoft's ETW library, for frame timing. -->
     <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="3.1.21" />

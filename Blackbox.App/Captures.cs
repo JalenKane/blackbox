@@ -14,6 +14,7 @@ public sealed class CaptureService : IDisposable
 {
     private readonly AppSettings _settings;
     private readonly Recorder _recorder = new();
+    private readonly VoiceClip _voice = new();
     private string? _game;
     private bool _manual, _busy;
 
@@ -21,7 +22,21 @@ public sealed class CaptureService : IDisposable
     public bool Recording => _recorder.Recording;
     public string Problem => _recorder.Problem;
 
-    public CaptureService(AppSettings settings) => _settings = settings;
+    public CaptureService(AppSettings settings)
+    {
+        _settings = settings;
+        _voice.Heard += () => System.Windows.Application.Current.Dispatcher.BeginInvoke(async () => await SaveClip());
+        Changed += Listen;
+    }
+
+    public string VoiceProblem => _voice.Problem;
+
+    /// <summary>The microphone is open only while recording and only if the person turned the command on.</summary>
+    public void Listen()
+    {
+        if (_settings.VoiceClip && Recording) _voice.Start();
+        else _voice.Stop();
+    }
 
     public string Folder => !string.IsNullOrWhiteSpace(_settings.CaptureFolder) ? _settings.CaptureFolder : DefaultFolder();
 
@@ -118,12 +133,16 @@ public sealed class CaptureService : IDisposable
 
     public static string Length(int seconds) => seconds < 60 ? $"{seconds} seconds" : seconds == 60 ? "minute" : $"{seconds / 60} minutes";
 
-    public void Dispose() => _recorder.Dispose();
+    public void Dispose()
+    {
+        _voice.Dispose();
+        _recorder.Dispose();
+    }
 }
 
 public sealed class CapturesPage : ScrollViewer
 {
-    public CapturesPage(CaptureService captures, AppSettings settings)
+    public CapturesPage(CaptureService captures, AppSettings settings, Func<uint, uint, bool> setClipKey)
     {
         VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
         Margin = new Thickness(26, 18, 8, 12);
@@ -140,11 +159,21 @@ public sealed class CapturesPage : ScrollViewer
             record.IsEnabled = true;
         }, true);
 
+        var size = Ui.Label("", 14, Ui.Accent, true);
+        var shortcuts = Ui.Label("", 12, Ui.Accent);
+        var voiceNote = Ui.Label("", 11, Ui.Dim);
+
         void Status()
         {
+            var options = new ClipOptions(settings.ClipSeconds, settings.ClipFps, settings.ClipResolution, settings.ClipQuality, settings.ClipAudio);
+            size.Text = $"About {Recorder.EstimateMegabytes(options):N0} MB per {CaptureService.Length(settings.ClipSeconds)} clip";
+            var clipKey = Hotkeys.Name(settings.ClipModifiers, settings.ClipKey);
+            shortcuts.Text = $"{clipKey} saves a clip. Ctrl+Alt+S takes a screenshot.";
+            voiceNote.Text = captures.VoiceProblem.Length > 0 ? captures.VoiceProblem
+                : "Say “core clip that” while recording. Uses your microphone and Windows' offline speech recognition; nothing is sent anywhere.";
             record.Content = captures.Recording ? "■  Stop recording" : "●  Start recording";
             record.IsEnabled = Ffmpeg.Installed;
-            state.Text = captures.Recording ? $"Recording. Ctrl+Alt+C saves the last {CaptureService.Length(settings.ClipSeconds)}." : "Not recording.";
+            state.Text = captures.Recording ? $"Recording. {clipKey} saves the last {CaptureService.Length(settings.ClipSeconds)}." : "Not recording.";
             state.Foreground = captures.Recording ? Ui.Good : Ui.Dim;
         }
 
@@ -195,6 +224,7 @@ public sealed class CapturesPage : ScrollViewer
             Ui.Row(Pick([("30 FPS", 30), ("60 FPS", 60), ("120 FPS", 120)], settings.ClipFps, v => settings.ClipFps = v)),
             Ui.Label("Quality"),
             Ui.Row(Pick([("Standard", ClipQuality.Standard), ("High", ClipQuality.High), ("Maximum", ClipQuality.Maximum)], settings.ClipQuality, v => settings.ClipQuality = v)),
+            size,
             Ui.Label($"Your screen is {System.Windows.Forms.Screen.PrimaryScreen?.Bounds.Width}×{System.Windows.Forms.Screen.PrimaryScreen?.Bounds.Height}. "
                      + "Choosing more than the screen shows enlarges the picture, and a higher frame rate than the screen refreshes repeats frames.", 11, Ui.Dim),
             Ui.Check("Record game and PC sound", settings.ClipAudio, v => { settings.ClipAudio = v; Apply(); }),
@@ -218,10 +248,25 @@ public sealed class CapturesPage : ScrollViewer
             })));
 
         Content = Ui.Stack(Ui.Label("Captures", 22, bold: true),
-            Ui.Label("Ctrl+Alt+C saves a clip. Ctrl+Alt+S takes a screenshot.", 12, Ui.Accent),
+            shortcuts,
             setup,
             Ui.Card(Ui.Stack(Ui.Row(record, Ui.Button("Screenshot", captures.Screenshot)), state)),
-            Ui.Card(options), Ui.Card(where), Ui.Card(Ui.Stack(Ui.Heading("Recent captures"), gallery)));
+            Ui.Card(options),
+            Ui.Card(Ui.Stack(
+                Hotkeys.Editor("Clip shortcut", "Saves the last part of your recording, also while you are in a game.",
+                    () => (settings.ClipModifiers, settings.ClipKey), (3, 'C'),
+                    (m, k) => Shortcut.Problem(m, k, "SPNB") ?? ((m, k) == (settings.HideModifiers, settings.HideKey) ? "That hides your overlays." : null),
+                    (m, k) =>
+                    {
+                        if (!setClipKey(m, k)) return false;
+                        (settings.ClipModifiers, settings.ClipKey) = (m, k);
+                        settings.Save();
+                        return true;
+                    }, Status),
+                Ui.Heading("Voice command"),
+                Ui.Check("Clip when I say “core clip that”", settings.VoiceClip, v => { settings.VoiceClip = v; settings.Save(); captures.Listen(); Status(); }),
+                voiceNote)),
+            Ui.Card(where), Ui.Card(Ui.Stack(Ui.Heading("Recent captures"), gallery)));
 
         captures.Changed += () => Dispatcher.Invoke(() => { Status(); if (IsVisible) Gallery(); });
         IsVisibleChanged += (_, _) => { if (IsVisible) { Setup(); Status(); Gallery(); } };

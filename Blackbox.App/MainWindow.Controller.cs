@@ -35,7 +35,7 @@ public partial class MainWindow
         PerformanceHost.Content = new PerformancePage(_performance, _stats);
         OverlaysHost.Content = new OverlaysPage(_performance, _music, SetHideKey);
         _captures = new CaptureService(_settings);
-        CapturesHost.Content = new CapturesPage(_captures, _settings);
+        CapturesHost.Content = new CapturesPage(_captures, _settings, SetClipKey);
         var storage = new StoragePage(() => _games);
         StorageHost.Content = storage;
         _controllers.GamesChanged += () => { if (storage.IsVisible) _ = storage.Refresh(); };
@@ -92,19 +92,22 @@ public partial class MainWindow
             return IntPtr.Zero;
         });
         if (!SetHideKey(_settings.HideModifiers, _settings.HideKey)) Log.Warn("The hide-overlays shortcut is already used by another program.");
-        foreach (var (id, key) in new[] { (ClipKeyId, 'C'), (ShotKeyId, 'S') })
-            if (!RegisterHotKey(handle, id, 0x0001 | 0x0002 | 0x4000, key)) Log.Warn($"Ctrl+Alt+{key} is already used by another program.");
+        if (!SetClipKey(_settings.ClipModifiers, _settings.ClipKey)) Log.Warn("The clip shortcut is already used by another program.");
+        if (!RegisterHotKey(handle, ShotKeyId, 0x0001 | 0x0002 | 0x4000, 'S')) Log.Warn("Ctrl+Alt+S is already used by another program.");
     }
 
     /// <summary>Takes the new shortcut; if another program owns it, the previous one stays.</summary>
-    private bool SetHideKey(uint modifiers, uint key)
+    private bool SetHideKey(uint modifiers, uint key) => SetKey(HideKeyId, modifiers, key, _settings.HideModifiers, _settings.HideKey);
+    private bool SetClipKey(uint modifiers, uint key) => SetKey(ClipKeyId, modifiers, key, _settings.ClipModifiers, _settings.ClipKey);
+
+    private bool SetKey(int id, uint modifiers, uint key, uint oldModifiers, uint oldKey)
     {
         if (_preview) return true;
         var handle = new System.Windows.Interop.WindowInteropHelper(this).EnsureHandle();
         const uint noRepeat = 0x4000;
-        UnregisterHotKey(handle, HideKeyId);
-        if (RegisterHotKey(handle, HideKeyId, modifiers | noRepeat, key)) return true;
-        RegisterHotKey(handle, HideKeyId, _settings.HideModifiers | noRepeat, _settings.HideKey);
+        UnregisterHotKey(handle, id);
+        if (RegisterHotKey(handle, id, modifiers | noRepeat, key)) return true;
+        RegisterHotKey(handle, id, oldModifiers | noRepeat, oldKey);
         return false;
     }
 

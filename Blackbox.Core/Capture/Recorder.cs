@@ -84,6 +84,10 @@ public sealed class Recorder : IDisposable
         return (int)Math.Round(basis * rate * quality);
     }
 
+    /// <summary>Approximate size of one saved clip, from the same bit rate the recorder asks for.</summary>
+    public static int EstimateMegabytes(ClipOptions o) =>
+        (int)Math.Round((Megabits(o) * 1_000_000.0 + (o.Audio ? 192_000 : 0)) * o.Seconds / 8 / 1_048_576);
+
     public static List<string> Arguments(ClipOptions o, string encoder, string buffer, string? audioPipe, (int Rate, int Channels) audio)
     {
         var source = $"ddagrab=framerate={o.Fps}";

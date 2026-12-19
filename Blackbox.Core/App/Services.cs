@@ -69,12 +69,12 @@ public static class OverlayState
 public static class Shortcut
 {
     /// <returns>Why the combination cannot be used, or null if it can.</returns>
-    public static string? Problem(uint modifiers, uint key)
+    public static string? Problem(uint modifiers, uint key, string reserved = "CSPNB")
     {
         if (key is 0 or 0x10 or 0x11 or 0x12 or 0x5B or 0x5C or >= 0xA0 and <= 0xA5) return "Hold the modifiers and press another key.";
         var function = key is >= 0x70 and <= 0x87;
         if (!function && (modifiers & (1 | 2 | 8)) == 0) return "Add Ctrl, Alt or the Windows key, so typing does not trigger it. F1–F24 work on their own.";
-        if (modifiers == 3 && key is 'C' or 'S' or 'P' or 'N' or 'B') return "STXCORE already uses that one for clips, screenshots or music.";
+        if (modifiers == 3 && key < 128 && reserved.Contains((char)key)) return "STXCORE already uses that one for something else.";
         return null;
     }
 
@@ -106,6 +106,9 @@ public sealed class AppSettings
     public bool MusicOverlay { get; set; }
     public uint HideModifiers { get; set; } = 3;
     public uint HideKey { get; set; } = 'H';
+    public uint ClipModifiers { get; set; } = 3;
+    public uint ClipKey { get; set; } = 'C';
+    public bool VoiceClip { get; set; }
     public bool MusicLyrics { get; set; }
     public int ClipSeconds { get; set; } = 30;
     public int ClipFps { get; set; } = 60;

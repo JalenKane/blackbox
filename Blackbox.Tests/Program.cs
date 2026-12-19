@@ -2,6 +2,12 @@
 
 if (args is ["--hardware"]) return Hardware.Run();
 if (args is ["--live"]) return LiveTests.Run();
+if (args is ["--store"])
+{
+    foreach (var c in new[] { "specials", "top_sellers", "new_releases", "coming_soon" }) Console.WriteLine($"{c}: {(await Store.Featured(c)).Count}");
+    Console.WriteLine($"search: {(await Store.Search("portal")).Count}; epic free: {(await Store.EpicFree()).Count}");
+    return 0;
+}
 if (args is ["--ffmpeg-install"])
 {
     var had = Ffmpeg.Installed;

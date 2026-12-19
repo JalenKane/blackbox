@@ -182,6 +182,10 @@ static class AppTests
         var violet = Hsv.FromRgb(139, 44, 255);
         var back = Hsv.ToRgb(violet.Hue, violet.Saturation, violet.Value);
         Check("colour wheel maths", red == (255, 0, 0) && back == (139, 44, 255) && Hsv.ToRgb(0, 0, 0) == (0, 0, 0));
+        var shop = Store.ParseFeatured("""{"specials":{"items":[{"id":10,"name":"A","final_price":499,"currency":"USD","discount_percent":50,"header_image":"https://x/a.jpg"},{"id":10,"name":"A"}]}}""", "specials");
+        Check("store deals read once each", shop is [{ Title: "A", Price: "$4.99", Discount: 50 }] && shop[0].Url == "https://store.steampowered.com/app/10/");
+        Check("store search read", Store.ParseSearch("""{"items":[{"type":"app","id":7,"name":"B","price":{"currency":"USD","initial":1000,"final":750}}]}""") is [{ Price: "$7.50", Discount: 25 }]);
+        Check("store epic freebies read", Store.ParseEpicFree("""{"data":{"Catalog":{"searchStore":{"elements":[{"title":"C","keyImages":[],"offerMappings":[{"pageSlug":"c-game"}],"promotions":{"promotionalOffers":[{"promotionalOffers":[{"discountSetting":{"discountPercentage":0}}]}]}},{"title":"D","keyImages":[],"promotions":null}]}}}}""") is [{ Title: "C", Url: "https://store.epicgames.com/p/c-game" }]);
         Directory.Delete(dir, true);
     }
 }

@@ -109,6 +109,7 @@
         <ScrollViewer VerticalScrollBarVisibility="Auto">
           <StackPanel>
             <Button x:Name="LibraryNav" Style="{StaticResource NavActive}" Click="LibraryNav_Click" Margin="0,0,0,3"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8F1;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Library" VerticalAlignment="Center"/></StackPanel></Button>
+            <Button x:Name="StoreNav" Style="{StaticResource Nav}" Click="StoreNav_Click" Margin="0,0,0,3"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE719;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Store" VerticalAlignment="Center"/></StackPanel></Button>
             <Button x:Name="StudioNav" Style="{StaticResource Nav}" Click="StudioNav_Click" Margin="0,0,0,3"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7FC;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Controller Studio" VerticalAlignment="Center"/></StackPanel></Button>
             <Button x:Name="PerformanceNav" Style="{StaticResource Nav}" Click="PerformanceNav_Click" Margin="0,0,0,3"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE9D9;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Performance" VerticalAlignment="Center"/></StackPanel></Button>
             <Button x:Name="OverlaysNav" Style="{StaticResource Nav}" Click="OverlaysNav_Click" Margin="0,0,0,3"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE81E;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Overlays" VerticalAlignment="Center"/></StackPanel></Button>
@@ -150,6 +151,7 @@
         <TextBlock x:Name="Empty" Text="No games match." Foreground="#596076" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
       </Grid>
     </DockPanel>
+    <ContentControl x:Name="StoreHost" Grid.Column="1" Visibility="Collapsed"/>
     <ContentControl x:Name="StudioHost" Grid.Column="1" Visibility="Collapsed"/>
     <ContentControl x:Name="PerformanceHost" Grid.Column="1" Visibility="Collapsed"/>
     <ContentControl x:Name="SystemHost" Grid.Column="1" Visibility="Collapsed"/>

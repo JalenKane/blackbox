@@ -37,7 +37,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         Studio.Ui.DarkTitle(this);
-        foreach (var page in new System.Windows.FrameworkElement[] { LibraryView, StudioHost, PerformanceHost, SystemHost, OverlaysHost, CapturesHost, StorageHost })
+        foreach (var page in new System.Windows.FrameworkElement[] { LibraryView, StoreHost, StudioHost, PerformanceHost, SystemHost, OverlaysHost, CapturesHost, StorageHost })
             page.IsVisibleChanged += (_, e) => { if (e.NewValue is true && screenshot == null) Arrive(page); };
         Cards.ItemsSource = _visible;
         _logos = _library.Providers.ToDictionary(p => p.Platform, p => Card.ExeIcon(p.Find().ExePath));
@@ -53,7 +53,7 @@ public partial class MainWindow : Window
             if (screenshot != null)
             {
                 _shotPage = studioTab;
-                if (studioTab is "Performance" or "System" or "Overlays" or "Captures" or "Storage") ShowPage(studioTab);
+                if (studioTab is "Performance" or "System" or "Overlays" or "Captures" or "Storage" or "Store") ShowPage(studioTab);
                 else if (studioTab?.StartsWith("filter:") == true)
                     foreach (var radio in Filters.Children.OfType<RadioButton>().Where(r => (string)r.Content == studioTab[7..])) radio.IsChecked = true;
                 else if (studioTab?.Split('/') is [var tab, var section]) { ShowPage("Studio"); _studio.Open(tab, section); }

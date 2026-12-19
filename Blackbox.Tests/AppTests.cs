@@ -178,6 +178,10 @@ static class AppTests
         Check("spotify picks the playing device, then a PC", Spotify.PickDevice("""{"devices":[{"id":"p","is_active":false,"type":"Smartphone"},{"id":"c","is_active":false,"type":"Computer"}]}""") == "c"
             && Spotify.PickDevice("""{"devices":[{"id":"p","is_active":true,"type":"Smartphone"},{"id":"c","is_active":false,"type":"Computer"}]}""") == "p"
             && Spotify.PickDevice("""{"devices":[]}""") == null);
+        var red = Hsv.ToRgb(0, 1, 1);
+        var violet = Hsv.FromRgb(139, 44, 255);
+        var back = Hsv.ToRgb(violet.Hue, violet.Saturation, violet.Value);
+        Check("colour wheel maths", red == (255, 0, 0) && back == (139, 44, 255) && Hsv.ToRgb(0, 0, 0) == (0, 0, 0));
         Directory.Delete(dir, true);
     }
 }

@@ -18,6 +18,7 @@ public partial class MainWindow
     private PerformanceService _performance = null!;
     private MusicOverlay _music = null!;
     private CaptureService _captures = null!;
+    private CrosshairOverlay _crosshair = null!;
     private Tray? _tray;
     private bool _preview, _toldAboutTray, _restarting;
     private readonly ContentControl _quick = new();
@@ -33,7 +34,8 @@ public partial class MainWindow
         StudioHost.Content = _studio;
         _music = new MusicOverlay(_settings);
         PerformanceHost.Content = new PerformancePage(_performance, _stats);
-        OverlaysHost.Content = new OverlaysPage(_performance, _music, SetHideKey);
+        _crosshair = new CrosshairOverlay(_settings);
+        OverlaysHost.Content = new OverlaysPage(_performance, _music, _crosshair, SetHideKey);
         _captures = new CaptureService(_settings);
         CapturesHost.Content = new CapturesPage(_captures, _settings, SetClipKey);
         var storage = new StoragePage(() => _games);
@@ -51,6 +53,7 @@ public partial class MainWindow
             if (!keys.SetEquals(_runningKeys)) { _runningKeys = keys; Render(); }
             _performance.SetRunning(running, processes);
             _captures.SetGame(running.Count > 0 ? running[0].Title : null);
+            _crosshair.SetRunning(running.Count > 0);
         };
         BuildQuickSwitch();
     }
@@ -64,6 +67,7 @@ public partial class MainWindow
             _controllers.Start();
             _performance.Start();
             _music.Apply();
+            _crosshair.Apply();
             Recorder.StopOrphans();
             RegisterHideKey();
             _ = WatchForUpdates();
@@ -83,6 +87,7 @@ public partial class MainWindow
                 case HideKeyId:
                     OverlayState.Hidden = !OverlayState.Hidden;
                     _music.ApplyHidden();
+                    _crosshair.Apply();
                     break;
                 case ClipKeyId: _ = _captures.SaveClip(); break;
                 case ShotKeyId: _captures.Screenshot(); break;
@@ -204,6 +209,7 @@ public partial class MainWindow
         _performance.Dispose();
         _captures.Dispose();
         _music.Dispose();
+        _crosshair.Dispose();
         if (!_preview) _controllers.Dispose();
         _tray?.Dispose();
         base.OnClosed(e);

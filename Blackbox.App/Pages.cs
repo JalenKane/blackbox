@@ -207,7 +207,7 @@ public sealed class OverlaysPage : ScrollViewer
 {
 
 
-    public OverlaysPage(PerformanceService service, MusicOverlay music, Func<uint, uint, bool> setHideKey)
+    public OverlaysPage(PerformanceService service, MusicOverlay music, CrosshairOverlay crosshair, Func<uint, uint, bool> setHideKey)
     {
         VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
         Margin = new Thickness(26, 18, 8, 12);
@@ -280,6 +280,7 @@ public sealed class OverlaysPage : ScrollViewer
         Content = Ui.Stack(Ui.Label("Overlays", 22, bold: true),
 
             Ui.Label("Overlays appear over windowed and borderless games, not exclusive fullscreen.", 12, Ui.Dim, margin: new Thickness(0, 0, 0, 12)),
+            Ui.Card(CrosshairEditor.Build(settings, crosshair)),
             Ui.Card(overlay),
             Ui.Card(player),
             Ui.Card(spotify),

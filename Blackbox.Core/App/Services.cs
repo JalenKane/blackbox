@@ -105,6 +105,10 @@ public sealed class AppSettings
     public bool Overlay { get; set; }
     public bool MusicOverlay { get; set; }
     public string SpotifyClientId { get; set; } = "";
+    public bool CrosshairOn { get; set; }
+    public bool CrosshairOnlyInGame { get; set; }
+    public List<CrosshairStyle> Crosshairs { get; set; } = [];
+    public int CrosshairSelected { get; set; }
     public uint HideModifiers { get; set; } = 3;
     public uint HideKey { get; set; } = 'H';
     public uint ClipModifiers { get; set; } = 3;

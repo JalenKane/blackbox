@@ -207,6 +207,8 @@ static class AppTests
         Check("normal colour strength changes nothing", same[0] == 1 && same[1] == 0 && same[6] == 1 && same[18] == 1 && same[24] == 1);
         var k = Account.Key("Sam", "correct horse");
         Check("the password is not what gets sent", k.Length == 64 && !k.Contains("horse") && k == Account.Key("sam", "correct horse") && k != Account.Key("sam", "correct horses") && k != Account.Key("pat", "correct horse"));
+        var streamFailures = StreamTests.Run(Directory.CreateDirectory(Path.Combine(dir, "stream")).FullName).GetAwaiter().GetResult();
+        Check("all stream counter tests", streamFailures == 0);
         Directory.Delete(dir, true);
     }
 }

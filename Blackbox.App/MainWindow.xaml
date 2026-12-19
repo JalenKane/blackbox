@@ -112,6 +112,7 @@
             <Button x:Name="DisplayNav" Style="{StaticResource Nav}" Click="DisplayNav_Click" Margin="0,0,0,1" Height="34"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7F4;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Display" VerticalAlignment="Center"/></StackPanel></Button>
             <Button x:Name="PerformanceNav" Style="{StaticResource Nav}" Click="PerformanceNav_Click" Margin="0,0,0,1" Height="34"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE9D9;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Performance" VerticalAlignment="Center"/></StackPanel></Button>
             <TextBlock Text="CREATE" Foreground="#4E566B" FontSize="10" FontWeight="Bold" Margin="14,10,0,4"/>
+            <Button x:Name="StreamNav" Style="{StaticResource Nav}" Click="StreamNav_Click" Margin="0,0,0,1" Height="34"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE93E;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Streaming" VerticalAlignment="Center"/></StackPanel></Button>
             <Button x:Name="CapturesNav" Style="{StaticResource Nav}" Click="CapturesNav_Click" Margin="0,0,0,1" Height="34"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE714;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Captures" VerticalAlignment="Center"/></StackPanel></Button>
             <Button x:Name="SoundNav" Style="{StaticResource Nav}" Click="SoundNav_Click" Margin="0,0,0,1" Height="34"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE767;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Soundboard" VerticalAlignment="Center"/></StackPanel></Button>
             <TextBlock Text="APP" Foreground="#4E566B" FontSize="10" FontWeight="Bold" Margin="14,10,0,4"/>
@@ -161,6 +162,7 @@
     <ContentControl x:Name="SoundHost" Grid.Column="1" Visibility="Collapsed"/>
     <ContentControl x:Name="DisplayHost" Grid.Column="1" Visibility="Collapsed"/>
     <ContentControl x:Name="AdminHost" Grid.Column="1" Visibility="Collapsed"/>
+    <ContentControl x:Name="StreamHost" Grid.Column="1" Visibility="Collapsed"/>
     <ContentControl x:Name="StorageHost" Grid.Column="1" Visibility="Collapsed"/>
   </Grid>
 </Window>

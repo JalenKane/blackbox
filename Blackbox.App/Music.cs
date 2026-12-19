@@ -167,10 +167,25 @@ public sealed class MusicCard : Border
         ToolTip = "Type a song and press Enter. Esc cancels."
     };
 
+    private readonly Grid _searchRow = new() { Margin = new Thickness(0, 10, 0, 0), Visibility = Visibility.Collapsed };
+
+    private void ToggleSearch()
+    {
+        if (_searchRow.Visibility == Visibility.Visible)
+        {
+            _search.Clear();
+            _searchRow.Visibility = Visibility.Collapsed;
+            SearchDone?.Invoke();
+            return;
+        }
+        _searchRow.Visibility = Visibility.Visible;
+        SearchClicked?.Invoke();
+    }
+
     private UIElement SearchBox()
     {
         var hint = Line(12, "#6C7590", FontWeights.Normal);
-        hint.Text = "Search for a songâ€¦";
+        hint.Text = "Search for a song…";
         hint.IsHitTestVisible = false;
         hint.Margin = new Thickness(11, 0, 0, 0);
         hint.VerticalAlignment = VerticalAlignment.Center;
@@ -182,13 +197,13 @@ public sealed class MusicCard : Border
             e.Handled = true;
             var query = _search.Text;
             _search.Clear();
+            _searchRow.Visibility = Visibility.Collapsed;
             SearchDone?.Invoke();
             if (e.Key == System.Windows.Input.Key.Enter) Search?.Invoke(query);
         };
-        var box = new Grid { Margin = new Thickness(0, 10, 0, 0) };
-        box.Children.Add(_search);
-        box.Children.Add(hint);
-        return box;
+        _searchRow.Children.Add(_search);
+        _searchRow.Children.Add(hint);
+        return _searchRow;
     }
 
     public void FocusSearch()
@@ -215,6 +230,10 @@ public sealed class MusicCard : Border
 
         _play = Control("⏸", () => PlayPause?.Invoke(), "Play or pause (Ctrl+Alt+P)", true);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 8, 0, 0) };
+        var glass = Control("\U0001F50D", ToggleSearch, "Search for a song", false);
+        glass.Width = 32;
+        glass.Padding = new Thickness(0);
+        buttons.Children.Add(glass);
         buttons.Children.Add(Control("⏮", () => Previous?.Invoke(), "Previous (Ctrl+Alt+B)", false));
         buttons.Children.Add(_play);
         buttons.Children.Add(Control("⏭", () => Next?.Invoke(), "Next (Ctrl+Alt+N)", false));

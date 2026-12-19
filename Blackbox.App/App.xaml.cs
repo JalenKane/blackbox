@@ -72,6 +72,32 @@ public partial class App : Application
             Shutdown();
             return;
         }
+        // Design check: open the program picker, draw it and close.
+        if (e.Args is ["--addgame-shot", var shotFile])
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            var picker = new AddGameWindow([]) { WindowStartupLocation = WindowStartupLocation.CenterScreen };
+            picker.Loaded += async (_, _) =>
+            {
+                await Task.Delay(4000);
+                var root = (FrameworkElement)picker.Content;
+                var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap((int)root.ActualWidth + 48, (int)root.ActualHeight + 38, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+                var visual = new System.Windows.Media.DrawingVisual();
+                using (var dc = visual.RenderOpen())
+                {
+                    var area = new Rect(0, 0, bitmap.PixelWidth, bitmap.PixelHeight);
+                    dc.DrawRectangle(picker.Background, null, area);
+                    dc.DrawRectangle(new System.Windows.Media.VisualBrush(root), null, new Rect(24, 18, root.ActualWidth, root.ActualHeight));
+                }
+                bitmap.Render(visual);
+                var png = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+                using (var stream = File.Create(shotFile)) png.Save(stream);
+                Shutdown();
+            };
+            picker.Show();
+            return;
+        }
         // Used by the uninstaller so a controller is never left hidden.
         if (e.Args is ["--restore-devices"]) { HidHide.Restore(); Shutdown(); return; }
 

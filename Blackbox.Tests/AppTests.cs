@@ -118,6 +118,12 @@ static class AppTests
         var fav = new StatsStore(Path.Combine(dir, "fav.json"));
         fav.ToggleFavorite("steam:1", "A");
         Check("favorite remembered", new StatsStore(Path.Combine(dir, "fav.json")).IsFavorite("steam:1"));
+        Check("program list filters clutter", InstalledPrograms.IsCandidate("BakkesMod", @"E:\BakkesMod\BakkesMod.exe")
+            && !InstalledPrograms.IsCandidate("Uninstall Thing", @"C:\x\a.exe") && !InstalledPrograms.IsCandidate("Manual", @"C:\x\manual.pdf")
+            && !InstalledPrograms.IsCandidate("Notepad", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "notepad.exe")));
+        var programs = InstalledPrograms.List();
+        Console.WriteLine($"      programs found on this PC: {programs.Count}");
+        Check("installed programs found, each once", programs.Count > 0 && programs.Select(p => p.Exe.ToLowerInvariant()).Distinct().Count() == programs.Count);
         Directory.Delete(dir, true);
     }
 }

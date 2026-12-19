@@ -143,20 +143,19 @@ public partial class MainWindow : Window
 
     private void AddGame_Click(object sender, RoutedEventArgs e)
     {
-        var picker = new Microsoft.Win32.OpenFileDialog { Filter = "Games and shortcuts|*.exe;*.lnk", Title = "Choose the game", DereferenceLinks = true };
-        if (picker.ShowDialog(this) != true) return;
-        var name = Studio.Ui.Prompt(this, "Name this game", System.IO.Path.GetFileNameWithoutExtension(picker.FileName));
-        if (name == null) return;
+        var picker = new AddGameWindow(Own.Entries().Select(g => g.Exe)) { Owner = this };
+        if (picker.ShowDialog() != true) return;
+        var added = 0;
         try
         {
-            Own.Add(name, picker.FileName);
-            Status.Text = $"Added {name}.";
-            _monitor.RefreshSoon(0);
+            foreach (var program in picker.Chosen) { Own.Add(program.Name, program.Exe); added++; }
         }
         catch (Exception ex) when (ex is IOException or System.IO.InvalidDataException or UnauthorizedAccessException)
         {
             Dialog.Info(ex.Message, "Game not added");
         }
+        Status.Text = added == 1 ? $"Added {picker.Chosen[0].Name}." : $"Added {added} games.";
+        _monitor.RefreshSoon(0);
     }
 
     private void Primary_Click(object sender, RoutedEventArgs e)

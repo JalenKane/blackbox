@@ -87,6 +87,11 @@ static class AppTests
             && OverlayLayout.Place(OverlayPosition.BottomRight, 1920, 1080, 200, 30) == (1708, 1038));
         Check("song times", MusicTime.Format(TimeSpan.FromSeconds(83)) == "1:23" && MusicTime.Format(TimeSpan.FromSeconds(-5)) == "0:00"
             && MusicTime.Format(TimeSpan.FromSeconds(3725)) == "1:02:05");
+        Check("player audio matched to its app", Volume.Matches("Spotify.exe", "Spotify") && Volume.Matches("AppleInc.AppleMusicWin_x!App", "AppleMusic")
+            && Volume.Matches("308046B0AF4A39CB", "firefox") && !Volume.Matches("Spotify.exe", "RocketLeague") && !Volume.Matches("Spotify.exe", "a"));
+        var now = Volume.Get("");
+        if (now is var (level, _)) Volume.Set("", level); // writes back the same level
+        Check("Windows volume readable and unchanged", now != null && Volume.Get("") is var (after, _) && Math.Abs(after - now.Value.Level) < 0.02);
         Directory.Delete(dir, true);
     }
 }

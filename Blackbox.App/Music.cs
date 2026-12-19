@@ -24,6 +24,10 @@ public sealed class MusicCard : Border
     private readonly Button _play;
 
     public event Action? Previous, PlayPause, Next;
+    public event Action<float>? VolumeChanged;
+    private readonly Slider _volume = new() { Minimum = 0, Maximum = 1, IsMoveToPointEnabled = true, Focusable = false, Margin = new Thickness(8, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _percent = Line(10, "#9AA3BA", FontWeights.Normal);
+    private bool _setting;
 
     public MusicCard()
     {
@@ -67,7 +71,35 @@ public sealed class MusicCard : Border
         body.Children.Add(_bar);
         body.Children.Add(times);
         body.Children.Add(buttons);
+
+        var speaker = new TextBlock { Text = "🔊", FontFamily = new FontFamily("Segoe UI Symbol"), FontSize = 12, Foreground = Ui.Brush("#9AA3BA"), VerticalAlignment = VerticalAlignment.Center };
+        _percent.Width = 32;
+        _percent.TextAlignment = TextAlignment.Right;
+        _percent.VerticalAlignment = VerticalAlignment.Center;
+        var sound = new DockPanel { Margin = new Thickness(2, 6, 2, 0) };
+        DockPanel.SetDock(speaker, Dock.Left);
+        DockPanel.SetDock(_percent, Dock.Right);
+        sound.Children.Add(speaker);
+        sound.Children.Add(_percent);
+        sound.Children.Add(_volume);
+        body.Children.Add(sound);
+        _volume.ValueChanged += (_, e) =>
+        {
+            _percent.Text = $"{e.NewValue:P0}";
+            if (!_setting) VolumeChanged?.Invoke((float)e.NewValue); // only the person's own changes
+        };
         Child = body;
+    }
+
+    /// <summary>Reflects the current level without fighting a drag in progress.</summary>
+    public void ShowVolume(float level, bool appOnly)
+    {
+        if (_volume.IsMouseCaptureWithin) return;
+        _setting = true;
+        _volume.Value = level;
+        _percent.Text = $"{level:P0}";
+        _volume.ToolTip = appOnly ? "Music volume (your game is not affected)" : "Windows volume";
+        _setting = false;
     }
 
     public void Show(string title, string artist, TimeSpan position, TimeSpan duration, bool playing)
@@ -112,13 +144,14 @@ public sealed class MusicOverlay : IDisposable
     private readonly MusicCard _card = new();
     private GlobalSystemMediaTransportControlsSessionManager? _manager;
     private Window? _window;
-    private string _song = "";
+    private string _song = "", _app = "";
     private bool _busy;
 
     public MusicOverlay(AppSettings settings)
     {
         _settings = settings;
         _timer.Tick += async (_, _) => await Refresh();
+        _card.VolumeChanged += level => Volume.Set(_app, level);
         _card.Previous += () => _ = Send(s => s.TrySkipPreviousAsync().AsTask());
         _card.PlayPause += () => _ = Send(s => s.TryTogglePlayPauseAsync().AsTask());
         _card.Next += () => _ = Send(s => s.TrySkipNextAsync().AsTask());
@@ -131,7 +164,9 @@ public sealed class MusicOverlay : IDisposable
         var session = manager.GetCurrentSession();
         if (session == null) return "players: 0";
         var media = session.TryGetMediaPropertiesAsync().AsTask().GetAwaiter().GetResult();
-        return $"players: {manager.GetSessions().Count}; current has a title: {!string.IsNullOrWhiteSpace(media?.Title)}; "
+        var volume = Volume.Get(session.SourceAppUserModelId ?? "");
+        return $"players: {manager.GetSessions().Count}; current has a title: {!string.IsNullOrWhiteSpace(media?.Title)}; volume: "
+               + (volume is var (l, own) ? $"{l:P0} ({(own ? "player only" : "Windows")}); " : "unavailable; ")
                + $"length: {session.GetTimelineProperties().EndTime.TotalSeconds:0}s";
     }
 
@@ -183,6 +218,8 @@ public sealed class MusicOverlay : IDisposable
                 _card.SetCover(await Cover(media));
             }
             _card.Show(media.Title, media.Artist, position, duration, playing);
+            _app = session.SourceAppUserModelId ?? "";
+            if (Volume.Get(_app) is var (level, appOnly)) _card.ShowVolume(level, appOnly);
             if (_settings.MusicOverlay) Open();
         }
         catch (Exception e)

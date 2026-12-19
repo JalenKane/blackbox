@@ -31,7 +31,8 @@ public partial class MainWindow
         _performance = new PerformanceService(_stats, _settings);
         StudioHost.Content = _studio;
         _music = new MusicOverlay(_settings);
-        PerformanceHost.Content = new PerformancePage(_performance, _stats, _music);
+        PerformanceHost.Content = new PerformancePage(_performance, _stats);
+        OverlaysHost.Content = new OverlaysPage(_performance, _music);
         SystemHost.Content = new SystemPage(_settings, () => _controllers.Engine.Devices, Restart, Exit);
 
         // Quick profile switcher in the sidebar.
@@ -134,11 +135,12 @@ public partial class MainWindow
     private void StudioNav_Click(object sender, RoutedEventArgs e) => ShowPage("Studio");
     private void PerformanceNav_Click(object sender, RoutedEventArgs e) => ShowPage("Performance");
     private void SystemNav_Click(object sender, RoutedEventArgs e) => ShowPage("System");
+    private void OverlaysNav_Click(object sender, RoutedEventArgs e) => ShowPage("Overlays");
 
     private void ShowPage(string page)
     {
         foreach (var (name, view, nav) in new (string, FrameworkElement, Button)[]
-                 { ("Library", LibraryView, LibraryNav), ("Studio", StudioHost, StudioNav), ("Performance", PerformanceHost, PerformanceNav), ("System", SystemHost, SystemNav) })
+                 { ("Library", LibraryView, LibraryNav), ("Studio", StudioHost, StudioNav), ("Performance", PerformanceHost, PerformanceNav), ("Overlays", OverlaysHost, OverlaysNav), ("System", SystemHost, SystemNav) })
         {
             view.Visibility = name == page ? Visibility.Visible : Visibility.Collapsed;
             nav.Style = (Style)Application.Current.Resources[name == page ? "NavActive" : "Nav"];

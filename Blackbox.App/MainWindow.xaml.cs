@@ -40,7 +40,7 @@ public partial class MainWindow : Window
             Root.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(350)));
             if (screenshot != null)
             {
-                if (studioTab is "Performance" or "System") ShowPage(studioTab);
+                if (studioTab is "Performance" or "System" or "Overlays") ShowPage(studioTab);
                 else if (studioTab?.StartsWith("filter:") == true)
                     foreach (var radio in Filters.Children.OfType<RadioButton>().Where(r => (string)r.Content == studioTab[7..])) radio.IsChecked = true;
                 else if (studioTab?.Split('/') is [var tab, var section]) { ShowPage("Studio"); _studio.Open(tab, section); }

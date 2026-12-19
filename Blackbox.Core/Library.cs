@@ -1,4 +1,4 @@
-using System.Net.Http;
+﻿using System.Net.Http;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -9,19 +9,7 @@ public sealed record CatalogEntry(Platform Platform, string Id, string Title, st
 /// <summary>Games that can be found before they are installed.</summary>
 public static class Catalog
 {
-    public static readonly CatalogEntry[] BuiltIn =
-    [
-        new(Platform.Steam, "730", "Counter-Strike 2"), new(Platform.Steam, "570", "Dota 2"),
-        new(Platform.Epic, "Fortnite", "Fortnite", "fortnite"), new(Platform.Epic, "Sugar", "Rocket League®", "rocket-league"),
-        new(Platform.Epic, "fallguys", "Fall Guys", "fall-guys"),
-        new(Platform.Riot, "valorant", "VALORANT"), new(Platform.Riot, "league_of_legends", "League of Legends"),
-        new(Platform.BattleNet, "Pro", "Overwatch 2"), new(Platform.BattleNet, "Fen", "Diablo IV"),
-        new(Platform.BattleNet, "WoW", "World of Warcraft"), new(Platform.BattleNet, "WTCG", "Hearthstone"),
-        new(Platform.Ubisoft, "rainbow-six-siege", "Tom Clancy's Rainbow Six Siege"), new(Platform.Ubisoft, "far-cry-6", "Far Cry 6"),
-        new(Platform.EA, "apex-legends", "Apex Legends"), new(Platform.EA, "ea-sports-fc", "EA SPORTS FC"),
-        new(Platform.Xbox, "Microsoft.624F8B84B80", "Forza Horizon 5"), new(Platform.Xbox, "Microsoft.254428597CFE2", "Halo Infinite"),
-        new(Platform.Gog, "cyberpunk-2077", "Cyberpunk 2077"), new(Platform.Gog, "witcher-3", "The Witcher 3: Wild Hunt")
-    ];
+    public static readonly CatalogEntry[] BuiltIn = MoreGames.All().ToArray();
 
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(8) };
 
@@ -125,6 +113,8 @@ public sealed class GameLibrary
             var match = result.FirstOrDefault(g => g.Platform == c.Platform &&
                 (g.Id.Equals(c.Id, StringComparison.OrdinalIgnoreCase) || Game.Normalize(g.Title) == Game.Normalize(c.Title)));
             if (match != null) { match.StoreData ??= c.Store; continue; }
+            // Already installed from another store: do not also offer to install it.
+            if (result.Any(g => g.Install != InstallState.NotInstalled && Game.Normalize(g.Title) == Game.Normalize(c.Title))) continue;
             result.Add(FromCatalog(c));
         }
         return result.OrderByDescending(g => g.Install != InstallState.NotInstalled)

@@ -19,6 +19,7 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<Card> _visible = [];
     private readonly Dictionary<Platform, ImageSource?> _logos;
     private List<Game> _games = [];
+    private HashSet<string> _runningKeys = [];
     private List<Game> _results = [];
     private string _filter = "All games";
 
@@ -40,6 +41,8 @@ public partial class MainWindow : Window
             if (screenshot != null)
             {
                 if (studioTab is "Performance" or "System") ShowPage(studioTab);
+                else if (studioTab?.StartsWith("filter:") == true)
+                    foreach (var radio in Filters.Children.OfType<RadioButton>().Where(r => (string)r.Content == studioTab[7..])) radio.IsChecked = true;
                 else if (studioTab?.Split('/') is [var tab, var section]) { ShowPage("Studio"); _studio.Open(tab, section); }
                 CaptureAndExit(screenshot);
             }
@@ -111,6 +114,7 @@ public partial class MainWindow : Window
         {
             if (_cards.TryGetValue(g.Key, out var card)) card.Update(g);
             else _cards[g.Key] = card = new Card(g, _logos[g.Platform]);
+            card.Running = _runningKeys.Contains(g.Key);
             card.SetPlayed(_stats.Games.GetValueOrDefault(g.Key) is { LastPlayed: { } at } s ? $"{StatsStore.Format(s.TotalSeconds)} played · last {at:MMM d}" : " ");
             return card;
         }).ToList();
@@ -127,7 +131,9 @@ public partial class MainWindow : Window
 
     private void Primary_Click(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.DataContext is Card card) Act(card.Game, card.Primary);
+        if ((sender as FrameworkElement)?.DataContext is not Card card) return;
+        if (card.Running) Status.Text = $"{card.Title} is running.";
+        else Act(card.Game, card.Primary);
     }
 
     private void Secondary_Click(object sender, RoutedEventArgs e)

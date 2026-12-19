@@ -52,17 +52,49 @@ public sealed class Card : INotifyPropertyChanged
     }
     public Visibility OptionsVisible => Show(Options.Count > 0);
 
+    private bool _running;
+    // Covers fill the card; wide logos are shown whole with some breathing room.
+    private bool Wide => Art is { } a && a.Width > a.Height;
+    public Stretch ArtStretch => Wide ? Stretch.Uniform : Stretch.UniformToFill;
+    public double ArtInset => Wide ? 0.86 : 1;
+    public Visibility NameVisible => Show(Art == null);
+
+    public bool Running
+    {
+        get => _running;
+        set
+        {
+            if (_running == value) return;
+            _running = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
+        }
+    }
+
     private void LoadArt()
     {
         _artSource = Game.Artwork;
-        Art = null;
-        if (_artSource == null) return;
+        if (ArtCache.Local(Game) is { } local) Show(local);
+        else _ = Download(Game);
+    }
+
+    /// <summary>Continues on the UI thread, so it is safe to raise PropertyChanged.</summary>
+    private async Task Download(Game game)
+    {
+        if (await ArtCache.Fetch(game) is { } file)
+        {
+            Show(file);
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
+        }
+    }
+
+    private void Show(string file)
+    {
         try
         {
             var image = new BitmapImage();
             image.BeginInit();
-            image.UriSource = new Uri(_artSource);
-            image.DecodePixelWidth = 440;
+            image.UriSource = new Uri(file);
+            image.DecodePixelWidth = 300;
             image.CacheOption = BitmapCacheOption.OnLoad;
             image.EndInit();
             Art = image;
@@ -113,7 +145,7 @@ public sealed class Card : INotifyPropertyChanged
     public double Progress => (Game.Progress ?? 0) * 100;
     public Visibility ProgressVisible => Show(Busy && Game.Progress.HasValue);
 
-    public string PrimaryText => Game.Install switch
+    public string PrimaryText => _running ? "● RUNNING" : Game.Install switch
     {
         InstallState.NotInstalled => "INSTALL",
         InstallState.Installing => "VIEW DOWNLOAD",

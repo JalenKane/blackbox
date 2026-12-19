@@ -2,6 +2,16 @@
 
 if (args is ["--hardware"]) return Hardware.Run();
 if (args is ["--live"]) return LiveTests.Run();
+if (args is ["--art"])
+{
+    var missing = new List<string>();
+    var games = Catalog.BuiltIn.Select(GameLibrary.FromCatalog).ToList();
+    foreach (var g in games)
+        if (await ArtCache.Fetch(g) == null) missing.Add($"{g.Platform}: {g.Title} ({g.Id})");
+    Console.WriteLine($"{games.Count} games, {games.Count - missing.Count} with cover art");
+    missing.ForEach(Console.WriteLine);
+    return 0;
+}
 if (args is ["--watch"]) return Watch.Run();
 
 var failures = 0;

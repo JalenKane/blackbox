@@ -38,6 +38,8 @@ public partial class MainWindow
         _controllers.GamesRunning += (running, processes) =>
         {
             _stats.Tick(running, DateTime.Now);
+            var keys = running.Select(r => r.Key).ToHashSet();
+            if (!keys.SetEquals(_runningKeys)) { _runningKeys = keys; Render(); }
             _performance.SetRunning(running, processes);
         };
         BuildQuickSwitch();
@@ -228,7 +230,11 @@ public partial class MainWindow
                         ShowPage("Studio");
                         _studio.Edit(profile.Id);
                     }),
-                    Studio.Ui.Button("Play", () => { window.Close(); Act(game, GameAction.Play); }, true)))),
+                    Studio.Ui.Button(_runningKeys.Contains(game.Key) ? "● Running" : "Play", () =>
+                    {
+                        window.Close();
+                        if (!_runningKeys.Contains(game.Key)) Act(game, GameAction.Play);
+                    }, true)))),
             LaunchCard(game, window),
             Studio.Ui.Card(Studio.Ui.Stack(Studio.Ui.Heading("Categories"), categories)),
             Studio.Ui.Card(Studio.Ui.Stack(new UIElement[] { Studio.Ui.Heading("Performance history") }

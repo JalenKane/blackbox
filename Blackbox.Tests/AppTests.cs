@@ -57,6 +57,17 @@ static class AppTests
         Check("no-anti-cheat option only where the launcher supports it",
             LaunchOptions.For(RL("Sugar")) is [{ Argument: "-noeac" }] && LaunchOptions.For(RL("Fortnite")).Count == 0);
         Check("steam games open Steam's option dialog", LaunchOptions.For(RL("252950", Platform.Steam)) is [{ Target: "steam://launch/252950/dialog" }]);
+        var all = Catalog.BuiltIn;
+        Check($"catalog has many games ({all.Length}) and no duplicates",
+            all.Length > 150 && all.Select(c => (c.Platform, c.Id)).Distinct().Count() == all.Length
+            && all.Select(c => Game.Normalize(c.Title)).Distinct().Count() == all.Length);
+        var onSteam = new List<Game> { new() { Platform = Platform.Steam, Id = "1", Title = "Cyberpunk 2077", Install = InstallState.Installed } };
+        Check("installed on one store is not offered by another", GameLibrary.Merge(onSteam, all).Count(g => g.Title == "Cyberpunk 2077") == 1);
+        Check("wikipedia redirects resolve to the requested name", ArtCache.ParseWiki(
+            """{"query":{"redirects":[{"from":"Valorant x","to":"Valorant"}],"pages":{"1":{"title":"Valorant","thumbnail":{"source":"https://upload.wikimedia.org/a.png"}}}}}""",
+            ["Valorant x"]).ContainsKey("Valorant x"));
+        Check("only wikimedia image hosts accepted", ArtCache.IsWikimedia("https://thumb.wikimedia.org/a.png")
+            && !ArtCache.IsWikimedia("https://wikimedia.org.evil.com/a.png") && !ArtCache.IsWikimedia("http://upload.wikimedia.org/a.png"));
         Directory.Delete(dir, true);
     }
 }

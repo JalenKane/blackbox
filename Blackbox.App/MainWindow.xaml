@@ -12,10 +12,14 @@
           <Grid Height="260" Margin="8,8,8,0" ClipToBounds="True">
             <Border CornerRadius="10" Background="{Binding Tint}">
               <TextBlock Text="{Binding Title}" TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" Margin="14"
-                         FontSize="22" FontWeight="Black" Opacity="0.75"/>
+                         FontSize="22" FontWeight="Black" Opacity="0.75" Visibility="{Binding NameVisible}"/>
             </Border>
             <Border CornerRadius="10">
-              <Border.Background><ImageBrush ImageSource="{Binding Art}" Stretch="UniformToFill"/></Border.Background>
+              <Border.Background>
+                <ImageBrush ImageSource="{Binding Art}" Stretch="{Binding ArtStretch}">
+                  <ImageBrush.RelativeTransform><ScaleTransform CenterX="0.5" CenterY="0.5" ScaleX="{Binding ArtInset}" ScaleY="{Binding ArtInset}"/></ImageBrush.RelativeTransform>
+                </ImageBrush>
+              </Border.Background>
             </Border>
             <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8" CornerRadius="7" Background="#E008090C" Padding="6,4">
               <StackPanel Orientation="Horizontal">

@@ -193,7 +193,7 @@ public static class Toast
 
     public static void Show(string title, string message)
     {
-        _current?.Close();
+        Close();
         var window = new Window
         {
             WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = Brushes.Transparent, ShowInTaskbar = false,
@@ -213,9 +213,9 @@ public static class Toast
         _current = window;
         window.Show();
         var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(3.5) };
-        timer.Tick += (_, _) => { timer.Stop(); window.Close(); if (_current == window) _current = null; };
+        timer.Tick += (_, _) => { timer.Stop(); if (_current == window) { _current = null; window.Close(); } };
         timer.Start();
     }
 
-    public static void Close() { _current?.Close(); _current = null; }
+    public static void Close() { var open = _current; _current = null; open?.Close(); }
 }

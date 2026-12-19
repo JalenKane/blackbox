@@ -1,4 +1,4 @@
-using System.Runtime.InteropServices;
+﻿using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Interop;
@@ -40,8 +40,9 @@ public sealed class StreamService : IDisposable
         _window = new WindowInteropHelper(owner).EnsureHandle();
         HwndSource.FromHwnd(_window)!.AddHook((IntPtr _, int message, IntPtr id, IntPtr _, ref bool handled) =>
         {
+            if (message != 0x0312) return IntPtr.Zero;
             var index = id.ToInt32() - FirstId;
-            if (message != 0x0312 || index < 0 || index >= _registered.Count) return IntPtr.Zero;
+            if (index < 0 || index >= _registered.Count) return IntPtr.Zero;
             _registered[index].Run();
             handled = true;
             return IntPtr.Zero;

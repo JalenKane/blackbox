@@ -117,11 +117,14 @@ public partial class App : Application
             InstallCrashHandling();
         }
 
+        var told = new HashSet<string>();
         DispatcherUnhandledException += (_, args) =>
         {
-            Log.Error(args.Exception.ToString());
-            Dialog.Info(args.Exception.Message + "\n\nDetails are in System → Diagnostics.", "Something went wrong");
             args.Handled = true;
+            Log.Error(args.Exception.ToString());
+            // each kind of problem is shown once; repeats only go to the log
+            if (told.Count >= 3 || !told.Add(args.Exception.GetType().Name + args.Exception.Message)) return;
+            Dispatcher.BeginInvoke(() => Dialog.Info(args.Exception.Message + "\n\nDetails are in System → Diagnostics.", "Something went wrong"));
         };
 
         // Sign in once. Does nothing while no accounts service is set.

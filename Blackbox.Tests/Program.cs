@@ -2,6 +2,12 @@
 
 if (args is ["--hardware"]) return Hardware.Run();
 if (args is ["--live"]) return LiveTests.Run();
+if (args is ["--update"])
+{
+    var found = await Updater.Check(AppSettings.OfficialRepo);
+    Console.WriteLine(found == null ? "no newer release" : $"found {found.Version}, checksum {found.Sha256?[..12]}, {found.Url}");
+    return 0;
+}
 if (args is ["--art"])
 {
     var missing = new List<string>();

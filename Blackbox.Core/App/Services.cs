@@ -47,16 +47,24 @@ public sealed class AppSettings
 {
     public bool BackgroundOnClose { get; set; } = true;
     public bool Overlay { get; set; }
-    /// <summary>GitHub "owner/name" that publishes BLACKBOX releases. Empty disables update checks.</summary>
-    public string UpdateRepo { get; set; } = "";
+    public const string OfficialRepo = "JalenKane/blackbox";
+    /// <summary>GitHub "owner/name" that publishes BLACKBOX releases. Checked only when the button is pressed.</summary>
+    public string UpdateRepo { get; set; } = OfficialRepo;
 
     private static string FilePath => Path.Combine(AppPaths.Data, "app.json");
 
     public static AppSettings Load()
     {
-        try { if (File.Exists(FilePath)) return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath)) ?? new(); }
+        try { if (File.Exists(FilePath)) return Parse(File.ReadAllText(FilePath)); }
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { Log.Warn("Settings unreadable: " + e.Message); }
         return new();
+    }
+
+    public static AppSettings Parse(string json)
+    {
+        var settings = JsonSerializer.Deserialize<AppSettings>(json) ?? new();
+        if (string.IsNullOrWhiteSpace(settings.UpdateRepo)) settings.UpdateRepo = OfficialRepo; // earlier versions saved it empty
+        return settings;
     }
 
     public void Save()

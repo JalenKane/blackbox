@@ -174,7 +174,7 @@ public sealed class PerformancePage : ScrollViewer
 
 public sealed class SystemPage : ScrollViewer
 {
-    public SystemPage(AppSettings settings, Func<IReadOnlyList<Blackbox.Core.Controllers.Device>> devices, Action restart)
+    public SystemPage(AppSettings settings, Func<IReadOnlyList<Blackbox.Core.Controllers.Device>> devices, Action restart, Action exit)
     {
         VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
         Margin = new Thickness(26, 18, 8, 12);
@@ -210,7 +210,7 @@ public sealed class SystemPage : ScrollViewer
             v => { settings.BackgroundOnClose = v; settings.Save(); });
 
         var repo = new TextBox { Text = settings.UpdateRepo, Width = 260, Height = 36, Padding = new Thickness(10, 0, 10, 0), BorderThickness = new Thickness(1), Margin = new Thickness(0, 0, 8, 6) };
-        var update = Ui.Label($"Version {Updater.Current.ToString(3)}. Updates stay off until a GitHub releases repository (owner/name) is entered.", 11, Ui.Dim);
+        var update = Ui.Label($"Version {Updater.Current.ToString(3)}. Updates come from the GitHub releases of the repository above.", 11, Ui.Dim);
         var updateButton = Ui.Button("Check for updates", async () =>
         {
             var value = repo.Text.Trim();
@@ -224,7 +224,9 @@ public sealed class SystemPage : ScrollViewer
                 if (found == null) { update.Text = "No newer version found."; return; }
                 if (MessageBox.Show($"Download and run BLACKBOX {found.Version} from github.com/{value}?\nOnly continue if you trust that repository.",
                         "BLACKBOX", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+                update.Text = $"Downloading {found.Version}…";
                 await Updater.Install(found);
+                exit(); // the installer needs BLACKBOX closed
             }
             catch (Exception e) { Log.Warn("Update failed: " + e.Message); update.Text = "Update check failed: " + e.Message; }
         });

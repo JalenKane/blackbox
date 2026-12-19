@@ -30,7 +30,7 @@ public partial class MainWindow
         _performance = new PerformanceService(_stats, _settings);
         StudioHost.Content = _studio;
         PerformanceHost.Content = new PerformancePage(_performance, _stats);
-        SystemHost.Content = new SystemPage(_settings, () => _controllers.Engine.Devices, Restart);
+        SystemHost.Content = new SystemPage(_settings, () => _controllers.Engine.Devices, Restart, Exit);
 
         // Quick profile switcher in the sidebar.
         ((StackPanel)LibraryNav.Parent).Children.Add(_quick);

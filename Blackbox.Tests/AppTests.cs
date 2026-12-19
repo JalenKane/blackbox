@@ -68,6 +68,8 @@ static class AppTests
             ["Valorant x"]).ContainsKey("Valorant x"));
         Check("only wikimedia image hosts accepted", ArtCache.IsWikimedia("https://thumb.wikimedia.org/a.png")
             && !ArtCache.IsWikimedia("https://wikimedia.org.evil.com/a.png") && !ArtCache.IsWikimedia("http://upload.wikimedia.org/a.png"));
+        Check("empty saved update source falls back to the official one",
+            AppSettings.Parse("""{"UpdateRepo":""}""").UpdateRepo == AppSettings.OfficialRepo && AppSettings.Parse("""{"UpdateRepo":"a/b"}""").UpdateRepo == "a/b");
         Directory.Delete(dir, true);
     }
 }

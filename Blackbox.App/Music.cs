@@ -230,9 +230,18 @@ public sealed class MusicCard : Border
 
         _play = Control("⏸", () => PlayPause?.Invoke(), "Play or pause (Ctrl+Alt+P)", true);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 8, 0, 0) };
-        var glass = Control("\U0001F50D", ToggleSearch, "Search for a song", false);
-        glass.Width = 32;
-        glass.Padding = new Thickness(0);
+        var lens = new System.Windows.Shapes.Path
+        {
+            Data = Geometry.Parse("M 7,1.5 A 5.5,5.5 0 1 1 6.99,1.5 Z M 11,11 L 16,16"),
+            Stroke = Ui.Brush("#C9D0E3"), StrokeThickness = 2, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
+            Width = 18, Height = 18, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+        };
+        var glass = new Border
+        {
+            Child = lens, Width = 32, Height = 32, Margin = new Thickness(-40, 0, 8, 0), Background = Brushes.Transparent,
+            Cursor = System.Windows.Input.Cursors.Hand, ToolTip = "Search for a song"
+        };
+        glass.MouseLeftButtonUp += (_, _) => ToggleSearch();
         buttons.Children.Add(glass);
         buttons.Children.Add(Control("⏮", () => Previous?.Invoke(), "Previous (Ctrl+Alt+B)", false));
         buttons.Children.Add(_play);

@@ -24,3 +24,7 @@ dotnet publish Blackbox.Setup -c Release -r win-x64 --self-contained true -p:Pub
 
 Changing what games receive needs two drivers, installed from Controller Studio → Settings:
 [ViGEmBus](https://github.com/nefarius/ViGEmBus) and [HidHide](https://github.com/nefarius/HidHide).
+
+## Recording
+
+Clips use [FFmpeg](https://ffmpeg.org) (LGPL build from [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds)), downloaded only when you set up recording.

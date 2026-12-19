@@ -109,6 +109,9 @@
             <Button x:Name="StudioNav" Style="{StaticResource Nav}" Content="Controller Studio" Click="StudioNav_Click" Margin="0,0,0,6"/>
             <Button x:Name="PerformanceNav" Style="{StaticResource Nav}" Content="Performance" Click="PerformanceNav_Click" Margin="0,0,0,6"/>
             <Button x:Name="OverlaysNav" Style="{StaticResource Nav}" Content="Overlays" Click="OverlaysNav_Click" Margin="0,0,0,6"/>
+            <Button x:Name="CapturesNav" Style="{StaticResource Nav}" Content="Captures" Click="CapturesNav_Click" Margin="0,0,0,6"/>
+            <Button x:Name="StorageNav" Style="{StaticResource Nav}" Content="Storage" Click="StorageNav_Click" Margin="0,0,0,6"/>
+            <Button x:Name="BigScreenNav" Style="{StaticResource Nav}" Content="Big Screen ⛶" Click="BigScreen_Click" Margin="0,0,0,6"/>
             <Button x:Name="SystemNav" Style="{StaticResource Nav}" Content="System" Click="SystemNav_Click" Margin="0,0,0,14"/>
             <StackPanel x:Name="Filters"/>
             <TextBlock Text="LAUNCHERS" Foreground="#596076" FontSize="10" FontWeight="Bold" Margin="6,22,0,8"/>
@@ -148,5 +151,7 @@
     <ContentControl x:Name="PerformanceHost" Grid.Column="1" Visibility="Collapsed"/>
     <ContentControl x:Name="SystemHost" Grid.Column="1" Visibility="Collapsed"/>
     <ContentControl x:Name="OverlaysHost" Grid.Column="1" Visibility="Collapsed"/>
+    <ContentControl x:Name="CapturesHost" Grid.Column="1" Visibility="Collapsed"/>
+    <ContentControl x:Name="StorageHost" Grid.Column="1" Visibility="Collapsed"/>
   </Grid>
 </Window>

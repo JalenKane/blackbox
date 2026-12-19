@@ -124,6 +124,29 @@ static class AppTests
         var programs = InstalledPrograms.List();
         Console.WriteLine($"      programs found on this PC: {programs.Count}");
         Check("installed programs found, each once", programs.Count > 0 && programs.Select(p => p.Exe.ToLowerInvariant()).Distinct().Count() == programs.Count);
+        var opts = new ClipOptions(30, 120, ClipResolution.P2160, ClipQuality.High, true);
+        var argline = string.Join(" ", Recorder.Arguments(opts, "hevc_nvenc", "b", "pipe", (48000, 2)));
+        Check("4K 120 arguments", argline.Contains("framerate=120") && argline.Contains("scale=3840:2160") && argline.Contains("-segment_wrap 18"));
+        Check("native resolution stays on the graphics card", !string.Join(" ", Recorder.Arguments(opts with { Resolution = ClipResolution.Screen }, "h264_nvenc", "b", null, (0, 0))).Contains("hwdownload"));
+        Check("folder size", FolderSize.Of(dir) > 0 && FolderSize.Of(Path.Combine(dir, "none")) == 0);
+        var ff = Environment.GetEnvironmentVariable("BLACKBOX_TEST_FFMPEG");
+        if (ff != null)
+            foreach (var (label, resolution, fps) in new[] { ("screen 60", ClipResolution.Screen, 60), ("4K 120", ClipResolution.P2160, 120) })
+            {
+                using var recorder = new Recorder(ff);
+                var started = recorder.Start(new ClipOptions(15, fps, resolution, ClipQuality.High, true), dir).GetAwaiter().GetResult();
+                Thread.Sleep(9000);
+                var clipFile = started ? recorder.Save(Path.Combine(dir, "Clips"), "test").GetAwaiter().GetResult() : "";
+                recorder.Stop();
+                var info = new System.Diagnostics.ProcessStartInfo(ff) { RedirectStandardError = true, UseShellExecute = false };
+                info.ArgumentList.Add("-i"); info.ArgumentList.Add(clipFile);
+                var probe = started ? System.Diagnostics.Process.Start(info)!.StandardError.ReadToEnd() : recorder.Problem;
+                Console.WriteLine($"      {label}: " + string.Join(" | ", probe.Split('\n').Where(l => l.Contains("Duration") || l.Contains("Stream")).Select(l => l.Trim())));
+                Check($"real clip recorded with sound ({label})", started && probe.Contains("Video:") && probe.Contains("Audio: aac"));
+                Thread.Sleep(1100);
+            }
+        Check("game folder found above Unreal binaries", FolderSize.GameRoot(@"E:\Fortnite\FortniteGame\Binaries\Win64") == @"E:\Fortnite"
+            && FolderSize.GameRoot(@"E:\Games\rl\Binaries\Win64") == @"E:\Games\rl" && FolderSize.GameRoot(@"E:\Steam\common\Game") == @"E:\Steam\common\Game");
         Directory.Delete(dir, true);
     }
 }

@@ -1,0 +1,265 @@
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Blackbox.App.Studio;
+using Blackbox.Core;
+
+namespace Blackbox.App;
+
+/// <summary>Clips and screenshots: the replay recorder, the shortcuts and where files go.</summary>
+public sealed class CaptureService : IDisposable
+{
+    private readonly AppSettings _settings;
+    private readonly Recorder _recorder = new();
+    private string? _game;
+    private bool _manual, _busy;
+
+    public event Action? Changed;
+    public bool Recording => _recorder.Recording;
+    public string Problem => _recorder.Problem;
+
+    public CaptureService(AppSettings settings) => _settings = settings;
+
+    public string Folder => !string.IsNullOrWhiteSpace(_settings.CaptureFolder) ? _settings.CaptureFolder : DefaultFolder();
+
+    private static string DefaultFolder() => Directory.Exists(@"D:\") && new DriveInfo("D").IsReady
+        ? @"D:\BLACKBOX Captures"
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "BLACKBOX Captures");
+
+    private ClipOptions Options => new(_settings.ClipSeconds, _settings.ClipFps, _settings.ClipResolution, _settings.ClipQuality, _settings.ClipAudio);
+
+    public async void SetGame(string? title)
+    {
+        if (title == _game) return;
+        _game = title;
+        if (_settings.ClipAutoRecord && title != null && !Recording) await Start(manual: false);
+        else if (title == null && !_manual && Recording) Stop();
+    }
+
+    public async Task Start(bool manual)
+    {
+        if (_busy) return;
+        _busy = true;
+        try
+        {
+            _manual = manual;
+            if (!await _recorder.Start(Options, Folder) && manual) Dialog.Info(_recorder.Problem, "Recording did not start");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            Log.Warn("Recording: " + e.Message);
+            if (manual) Dialog.Info(e.Message, "Recording did not start");
+        }
+        finally
+        {
+            _busy = false;
+            Changed?.Invoke();
+        }
+    }
+
+    public void Stop()
+    {
+        _manual = false;
+        _recorder.Stop();
+        Changed?.Invoke();
+    }
+
+    /// <summary>Settings changed while recording: start again with the new ones.</summary>
+    public async Task Restart()
+    {
+        if (!Recording) return;
+        var manual = _manual;
+        _recorder.Stop();
+        await Start(manual);
+    }
+
+    private static string Safe(string name) => string.Concat(name.Split(Path.GetInvalidFileNameChars())).Trim();
+
+    public async Task SaveClip()
+    {
+        if (!Recording) { Studio.Toast.Show("Not recording", "Start recording under Captures, or turn on automatic recording."); return; }
+        try
+        {
+            var name = Safe(_game ?? "Desktop");
+            await _recorder.Save(Path.Combine(Folder, "Clips"), name);
+            Studio.Toast.Show("Clip saved", $"The last {Length(_settings.ClipSeconds)} of {name}");
+            Changed?.Invoke();
+        }
+        catch (Exception e) when (e is IOException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            Studio.Toast.Show("Clip not saved", e.Message);
+        }
+    }
+
+    public void Screenshot()
+    {
+        try
+        {
+            var bounds = System.Windows.Forms.Screen.PrimaryScreen!.Bounds;
+            using var picture = new System.Drawing.Bitmap(bounds.Width, bounds.Height);
+            using (var g = System.Drawing.Graphics.FromImage(picture)) g.CopyFromScreen(bounds.Location, System.Drawing.Point.Empty, bounds.Size);
+            var folder = Directory.CreateDirectory(Path.Combine(Folder, "Screenshots")).FullName;
+            var file = Path.Combine(folder, $"{Safe(_game ?? "Desktop")} {DateTime.Now:yyyy-MM-dd HH-mm-ss-fff}.png");
+            picture.Save(file, System.Drawing.Imaging.ImageFormat.Png);
+            Studio.Toast.Show("Screenshot saved", Path.GetFileName(file));
+            Changed?.Invoke();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or System.Runtime.InteropServices.ExternalException)
+        {
+            Studio.Toast.Show("Screenshot failed", e.Message);
+        }
+    }
+
+    public static string Length(int seconds) => seconds < 60 ? $"{seconds} seconds" : seconds == 60 ? "minute" : $"{seconds / 60} minutes";
+
+    public void Dispose() => _recorder.Dispose();
+}
+
+public sealed class CapturesPage : ScrollViewer
+{
+    public CapturesPage(CaptureService captures, AppSettings settings)
+    {
+        VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+        Margin = new Thickness(26, 18, 8, 12);
+
+        var state = Ui.Label("", 12, Ui.Dim);
+        var gallery = new WrapPanel();
+        var setup = new ContentControl();
+        Button record = null!;
+        record = Ui.Button("Start recording", async () =>
+        {
+            if (captures.Recording) { captures.Stop(); return; }
+            record.IsEnabled = false;
+            await captures.Start(manual: true);
+            record.IsEnabled = true;
+        }, true);
+
+        void Status()
+        {
+            record.Content = captures.Recording ? "■  Stop recording" : "●  Start recording";
+            record.IsEnabled = Ffmpeg.Installed;
+            state.Text = captures.Recording ? $"Recording. Ctrl+Alt+C saves the last {CaptureService.Length(settings.ClipSeconds)}." : "Not recording.";
+            state.Foreground = captures.Recording ? Ui.Good : Ui.Dim;
+        }
+
+        void Setup()
+        {
+            if (Ffmpeg.Installed) { setup.Content = null; return; }
+            var note = Ui.Label("Clips need FFmpeg, a free video recorder. BLACKBOX downloads it (163 MB) from BtbN's builds on GitHub and checks it before use. Screenshots work without it.", 11, Ui.Dim);
+            Button get = null!;
+            get = Ui.Button("Set up recording", async () =>
+            {
+                get.IsEnabled = false;
+                try
+                {
+                    await Ffmpeg.Install(new Progress<string>(s => note.Text = s));
+                    Setup();
+                    Status();
+                }
+                catch (Exception e)
+                {
+                    Log.Warn("Recorder setup: " + e.Message);
+                    note.Text = e.Message;
+                    get.IsEnabled = true;
+                }
+            }, true);
+            setup.Content = Ui.Card(Ui.Stack(Ui.Label("Set up clip recording", 14, bold: true), note, Ui.Row(get)));
+        }
+
+        void Gallery()
+        {
+            gallery.Children.Clear();
+            var files = new[] { "Clips", "Screenshots" }.Select(f => Path.Combine(captures.Folder, f)).Where(Directory.Exists)
+                .SelectMany(f => new DirectoryInfo(f).GetFiles()).Where(f => f.Extension is ".mp4" or ".png")
+                .OrderByDescending(f => f.LastWriteTime).Take(48).ToList();
+            if (files.Count == 0) gallery.Children.Add(Ui.Label("Nothing captured yet.", color: Ui.Dim));
+            foreach (var file in files) gallery.Children.Add(Tile(file));
+        }
+
+        void Apply() { settings.Save(); _ = captures.Restart(); Status(); }
+
+        ComboBox Pick<T>((string, T)[] items, T value, Action<T> set) => Ui.Combo(items, value, v => { set(v); Apply(); });
+
+        var options = Ui.Stack(Ui.Heading("Clip settings"),
+            Ui.Label("Clip length"),
+            Ui.Row(Pick([("15 seconds", 15), ("30 seconds", 30), ("1 minute", 60), ("2 minutes", 120), ("5 minutes", 300)], settings.ClipSeconds, v => settings.ClipSeconds = v)),
+            Ui.Label("Resolution"),
+            Ui.Row(Pick([("Match my screen", ClipResolution.Screen), ("1080p", ClipResolution.P1080), ("1440p", ClipResolution.P1440), ("4K (2160p)", ClipResolution.P2160)], settings.ClipResolution, v => settings.ClipResolution = v)),
+            Ui.Label("Frame rate"),
+            Ui.Row(Pick([("30 FPS", 30), ("60 FPS", 60), ("120 FPS", 120)], settings.ClipFps, v => settings.ClipFps = v)),
+            Ui.Label("Quality"),
+            Ui.Row(Pick([("Standard", ClipQuality.Standard), ("High", ClipQuality.High), ("Maximum", ClipQuality.Maximum)], settings.ClipQuality, v => settings.ClipQuality = v)),
+            Ui.Label($"Your screen is {System.Windows.Forms.Screen.PrimaryScreen?.Bounds.Width}×{System.Windows.Forms.Screen.PrimaryScreen?.Bounds.Height}. "
+                     + "Choosing more than the screen shows enlarges the picture, and a higher frame rate than the screen refreshes repeats frames.", 11, Ui.Dim),
+            Ui.Check("Record game and PC sound", settings.ClipAudio, v => { settings.ClipAudio = v; Apply(); }),
+            Ui.Check("Record automatically while a game is running", settings.ClipAutoRecord, v => { settings.ClipAutoRecord = v; settings.Save(); }));
+
+        var folder = Ui.Label(captures.Folder, 11, Ui.Dim);
+        var where = Ui.Stack(Ui.Heading("Save to"), folder, Ui.Row(
+            Ui.Button("Change folder…", () =>
+            {
+                var picker = new Microsoft.Win32.OpenFolderDialog();
+                if (picker.ShowDialog() != true) return;
+                settings.CaptureFolder = picker.FolderName;
+                folder.Text = captures.Folder;
+                Apply();
+                Gallery();
+            }),
+            Ui.Button("Open folder", () =>
+            {
+                Directory.CreateDirectory(captures.Folder);
+                Process.Start(new ProcessStartInfo(captures.Folder) { UseShellExecute = true })?.Dispose();
+            })));
+
+        Content = Ui.Stack(Ui.Label("Captures", 22, bold: true),
+            Ui.Label("Ctrl+Alt+C saves a clip. Ctrl+Alt+S takes a screenshot.", 12, Ui.Accent),
+            setup,
+            Ui.Card(Ui.Stack(Ui.Row(record, Ui.Button("Screenshot", captures.Screenshot)), state)),
+            Ui.Card(options), Ui.Card(where), Ui.Card(Ui.Stack(Ui.Heading("Recent captures"), gallery)));
+
+        captures.Changed += () => Dispatcher.Invoke(() => { Status(); if (IsVisible) Gallery(); });
+        IsVisibleChanged += (_, _) => { if (IsVisible) { Setup(); Status(); Gallery(); } };
+        Setup();
+        Status();
+    }
+
+    private static UIElement Tile(FileInfo file)
+    {
+        var clip = file.Extension == ".mp4";
+        ImageSource? picture = null;
+        if (!clip)
+        {
+            try
+            {
+                var image = new BitmapImage();
+                image.BeginInit();
+                image.CacheOption = BitmapCacheOption.OnLoad;
+                image.DecodePixelWidth = 220;
+                image.UriSource = new Uri(file.FullName);
+                image.EndInit();
+                picture = image;
+            }
+            catch (Exception e) when (e is IOException or NotSupportedException) { }
+        }
+        var view = new Grid { Width = 210, Height = 118, Background = Ui.Brush("#0B0D13") };
+        if (picture != null) view.Children.Add(new Image { Source = picture, Stretch = Stretch.UniformToFill });
+        else view.Children.Add(new TextBlock { Text = "▶", FontSize = 34, Foreground = Ui.Accent, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+
+        var button = new Button
+        {
+            Style = (Style)Application.Current.Resources["Ghost"], Height = double.NaN, Margin = new Thickness(0, 0, 10, 10), ToolTip = "Open",
+            Content = Ui.Stack(view, Ui.Label(Path.GetFileNameWithoutExtension(file.Name), 10),
+                Ui.Label($"{(clip ? "Clip" : "Screenshot")} · {file.Length / 1048576.0:0.0} MB", 10, Ui.Dim))
+        };
+        button.MaxWidth = 250;
+        button.Click += (_, _) =>
+        {
+            try { Process.Start(new ProcessStartInfo(file.FullName) { UseShellExecute = true })?.Dispose(); }
+            catch (Exception e) when (e is System.ComponentModel.Win32Exception or FileNotFoundException) { Dialog.Info(e.Message); }
+        };
+        return button;
+    }
+}

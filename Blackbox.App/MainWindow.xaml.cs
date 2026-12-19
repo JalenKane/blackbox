@@ -40,7 +40,8 @@ public partial class MainWindow : Window
             Root.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(350)));
             if (screenshot != null)
             {
-                if (studioTab is "Performance" or "System" or "Overlays") ShowPage(studioTab);
+                _shotPage = studioTab;
+                if (studioTab is "Performance" or "System" or "Overlays" or "Captures" or "Storage") ShowPage(studioTab);
                 else if (studioTab?.StartsWith("filter:") == true)
                     foreach (var radio in Filters.Children.OfType<RadioButton>().Where(r => (string)r.Content == studioTab[7..])) radio.IsChecked = true;
                 else if (studioTab?.Split('/') is [var tab, var section]) { ShowPage("Studio"); _studio.Open(tab, section); }
@@ -227,9 +228,38 @@ public partial class MainWindow : Window
         _monitor.RefreshSoon(0);
     }
 
+    private string? _shotPage;
+
+    private static void Render(FrameworkElement root, Brush background, string path)
+    {
+        var bitmap = new RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+        var visual = new DrawingVisual();
+        using (var dc = visual.RenderOpen())
+        {
+            var area = new Rect(0, 0, root.ActualWidth, root.ActualHeight);
+            dc.DrawRectangle(background, null, area);
+            dc.DrawRectangle(new VisualBrush(root), null, area);
+        }
+        bitmap.Render(visual);
+        var png = new PngBitmapEncoder();
+        png.Frames.Add(BitmapFrame.Create(bitmap));
+        using var file = File.Create(path);
+        png.Save(file);
+    }
+
     private async void CaptureAndExit(string path)
     {
         await Task.Delay(5000);
+        if (_shotPage == "BigScreen")
+        {
+            var big = new BigScreenWindow(BigScreenCards, () => [], _ => { });
+            big.Show();
+            await Task.Delay(4000);
+            Render((FrameworkElement)big.Content, big.Background, path);
+            big.Close();
+            Close();
+            return;
+        }
         var bitmap = new RenderTargetBitmap((int)Root.ActualWidth, (int)Root.ActualHeight, 96, 96, PixelFormats.Pbgra32);
         var backdrop = new DrawingVisual();
         using (var dc = backdrop.RenderOpen())

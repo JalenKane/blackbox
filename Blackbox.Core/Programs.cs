@@ -1,4 +1,4 @@
-using System.Reflection;
+﻿using System.Reflection;
 
 namespace Blackbox.Core;
 
@@ -45,5 +45,31 @@ public static class InstalledPrograms
         if (new[] { "uninstall", "unins0", "readme", "documentation", "release notes", "website", "blackbox" }.Any(text.Contains)) return false;
         var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
         return windows.Length == 0 || !exe.StartsWith(windows + "\\", StringComparison.OrdinalIgnoreCase);
+    }
+}
+
+public static class FolderSize
+{
+    /// <summary>Unreal games are sometimes known only by the folder of their program; measure the whole game.</summary>
+    public static string GameRoot(string installDir)
+    {
+        var dir = installDir.TrimEnd('\\');
+        const string binaries = @"\Binaries\Win64";
+        if (!dir.EndsWith(binaries, StringComparison.OrdinalIgnoreCase)) return dir;
+        dir = dir[..^binaries.Length];
+        // e.g. ...\Fortnite\FortniteGame: the engine sits beside it, one level up
+        var parent = Path.GetDirectoryName(dir);
+        return parent != null && dir.EndsWith("Game", StringComparison.OrdinalIgnoreCase) && Path.GetDirectoryName(parent) != null ? parent : dir;
+    }
+
+    /// <summary>Total bytes under a folder; anything unreadable is skipped. Links are not followed.</summary>
+    public static long Of(string folder)
+    {
+        try
+        {
+            var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
+            return new DirectoryInfo(folder).EnumerateFiles("*", options).Sum(f => f.Length);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return 0; }
     }
 }

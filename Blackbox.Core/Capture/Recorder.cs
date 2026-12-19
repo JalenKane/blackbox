@@ -1,0 +1,223 @@
+using System.Diagnostics;
+using System.IO.Compression;
+using System.IO.Pipes;
+using System.Net.Http;
+using System.Security.Cryptography;
+using System.Text.Json;
+
+namespace Blackbox.Core;
+
+public enum ClipResolution { Screen, P1080, P1440, P2160 }
+public enum ClipQuality { Standard, High, Maximum }
+
+public sealed record ClipOptions(int Seconds, int Fps, ClipResolution Resolution, ClipQuality Quality, bool Audio);
+
+/// <summary>The FFmpeg program used for recording. Fetched only when the person asks.</summary>
+public static class Ffmpeg
+{
+    private const string Asset = "ffmpeg-n8.1-latest-win64-lgpl-8.1.zip";
+    public static string Exe => Path.Combine(AppPaths.Data, "ffmpeg", "ffmpeg.exe");
+    public static bool Installed => File.Exists(Exe);
+
+    /// <summary>Downloads the LGPL build from BtbN's GitHub releases and checks it against GitHub's checksum.</summary>
+    public static async Task Install(IProgress<string>? progress = null)
+    {
+        using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(20) };
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("BLACKBOX-App");
+        using var release = JsonDocument.Parse(await http.GetStringAsync("https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/latest"));
+        var asset = release.RootElement.GetProperty("assets").EnumerateArray().FirstOrDefault(a => a.GetProperty("name").GetString() == Asset);
+        if (asset.ValueKind != JsonValueKind.Object) throw new InvalidOperationException("The recorder download is not available right now.");
+        var url = asset.GetProperty("browser_download_url").GetString()!;
+        var digest = asset.TryGetProperty("digest", out var d) ? d.GetString() : null;
+        if (digest?.StartsWith("sha256:") != true || !url.StartsWith("https://github.com/BtbN/FFmpeg-Builds/releases/download/"))
+            throw new InvalidOperationException("The recorder download could not be verified, so it was not installed.");
+
+        var temp = Path.Combine(Directory.CreateTempSubdirectory("blackbox-ffmpeg-").FullName, Asset);
+        progress?.Report("Downloading recorder (163 MB)…");
+        await using (var from = await http.GetStreamAsync(url))
+        await using (var to = File.Create(temp)) await from.CopyToAsync(to);
+        progress?.Report("Checking and unpacking…");
+        await using (var check = File.OpenRead(temp))
+            if (!Convert.ToHexString(await SHA256.HashDataAsync(check)).Equals(digest[7..], StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("The download did not match its checksum.");
+        Directory.CreateDirectory(Path.GetDirectoryName(Exe)!);
+        using (var zip = ZipFile.OpenRead(temp))
+            zip.Entries.First(e => e.FullName.EndsWith("/bin/ffmpeg.exe")).ExtractToFile(Exe, true);
+        File.Delete(temp);
+    }
+}
+
+/// <summary>
+/// Keeps the last few minutes of the screen in short pieces on disk and joins them into a clip on request.
+/// Uses Windows' desktop capture and the graphics card's encoder; nothing is injected into games.
+/// </summary>
+public sealed class Recorder : IDisposable
+{
+    private const int PieceSeconds = 2;
+    private readonly string _ffmpeg;
+    private Process? _process;
+    private LoopbackAudio? _audio;
+    private string _buffer = "";
+    private ClipOptions? _options;
+    private readonly Queue<string> _errors = new();
+
+    public Recorder(string? ffmpeg = null) => _ffmpeg = ffmpeg ?? Ffmpeg.Exe;
+
+    public bool Recording => _process is { HasExited: false };
+    public string Problem { get; private set; } = "";
+
+    public static (int W, int H)? Size(ClipResolution r) => r switch
+    {
+        ClipResolution.P1080 => (1920, 1080), ClipResolution.P1440 => (2560, 1440), ClipResolution.P2160 => (3840, 2160), _ => null
+    };
+
+    public static int Megabits(ClipOptions o)
+    {
+        var basis = o.Resolution switch { ClipResolution.P2160 => 45, ClipResolution.P1440 => 24, _ => 15 };
+        var rate = o.Fps >= 120 ? 1.6 : o.Fps >= 60 ? 1.0 : 0.7;
+        var quality = o.Quality switch { ClipQuality.Maximum => 1.8, ClipQuality.High => 1.3, _ => 1.0 };
+        return (int)Math.Round(basis * rate * quality);
+    }
+
+    public static List<string> Arguments(ClipOptions o, string encoder, string buffer, string? audioPipe, (int Rate, int Channels) audio)
+    {
+        var source = $"ddagrab=framerate={o.Fps}";
+        // The graphics card encodes captured frames directly; resizing or a non-NVIDIA encoder needs them in main memory.
+        if (Size(o.Resolution) is var (w, h)) source += $",hwdownload,format=bgra,scale={w}:{h}:flags=bicubic,format=nv12";
+        else if (!encoder.EndsWith("nvenc")) source += ",hwdownload,format=bgra,format=nv12";
+
+        var args = new List<string> { "-hide_banner", "-loglevel", "error", "-y", "-thread_queue_size", "512", "-f", "lavfi", "-i", source };
+        if (audioPipe != null)
+            args.AddRange(["-thread_queue_size", "1024", "-f", "f32le", "-ar", audio.Rate.ToString(), "-ac", audio.Channels.ToString(), "-i", audioPipe]);
+        args.AddRange(["-c:v", encoder]);
+        if (encoder.EndsWith("nvenc")) args.AddRange(["-preset", "p2"]);
+        var bits = $"{Megabits(o)}M";
+        args.AddRange(["-b:v", bits, "-maxrate", bits, "-force_key_frames", $"expr:gte(t,n_forced*{PieceSeconds})"]);
+        if (audioPipe != null) args.AddRange(["-c:a", "aac", "-b:a", "192k", "-ac", "2"]);
+        args.AddRange(["-f", "segment", "-segment_time", PieceSeconds.ToString(), "-segment_format", "mpegts", "-reset_timestamps", "1",
+            "-segment_wrap", (o.Seconds / PieceSeconds + 3).ToString(), Path.Combine(buffer, "piece%04d.ts")]);
+        return args;
+    }
+
+    public async Task<bool> Start(ClipOptions options, string folder)
+    {
+        Stop();
+        if (!File.Exists(_ffmpeg)) { Problem = "The recorder is not installed yet."; return false; }
+        _options = options;
+        _buffer = Path.Combine(folder, ".buffer");
+        Directory.CreateDirectory(_buffer);
+        foreach (var old in Directory.GetFiles(_buffer, "piece*.ts")) File.Delete(old);
+
+        var first = options.Resolution == ClipResolution.P2160 ? "hevc_nvenc" : "h264_nvenc";
+        // h264_mf is Windows' own encoder, for PCs without an NVIDIA card.
+        foreach (var encoder in new[] { first, "h264_mf" })
+        {
+            if (await Launch(options, encoder)) { Problem = ""; return true; }
+        }
+        Problem = "Recording could not start: " + string.Join(" ", _errors.TakeLast(2));
+        Log.Warn(Problem);
+        return false;
+    }
+
+    private async Task<bool> Launch(ClipOptions options, string encoder)
+    {
+        _errors.Clear();
+        _audio?.Dispose();
+        _audio = null;
+        string? pipe = null;
+        (int, int) format = (48000, 2);
+        NamedPipeServerStream? server = null;
+        if (options.Audio && LoopbackAudio.TryOpen() is { } capture)
+        {
+            var name = "blackbox-audio-" + Guid.NewGuid().ToString("N");
+            server = new NamedPipeServerStream(name, PipeDirection.Out, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 0, 1 << 20);
+            (_audio, pipe, format) = (capture, @"\\.\pipe\" + name, (capture.Rate, capture.Channels));
+        }
+
+        var psi = new ProcessStartInfo(_ffmpeg) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardError = true };
+        foreach (var a in Arguments(options, encoder, _buffer, pipe, format)) psi.ArgumentList.Add(a);
+        var process = Process.Start(psi)!;
+        process.ErrorDataReceived += (_, e) => { if (e.Data != null) lock (_errors) _errors.Enqueue(e.Data); };
+        process.BeginErrorReadLine();
+        _process = process;
+        if (server != null) _ = _audio!.Feed(server);
+
+        for (var i = 0; i < 30 && !process.HasExited; i++)
+        {
+            await Task.Delay(200);
+            if (Directory.EnumerateFiles(_buffer, "piece*.ts").Any(f => new FileInfo(f).Length > 0)) return true;
+        }
+        if (!process.HasExited) return true;
+        Stop();
+        return false;
+    }
+
+    /// <returns>Path of the saved clip.</returns>
+    public async Task<string> Save(string folder, string name)
+    {
+        if (!Recording || _options == null) throw new InvalidOperationException("Recording is not running.");
+        var keep = _options.Seconds / PieceSeconds + 1;
+        var pieces = new DirectoryInfo(_buffer).GetFiles("piece*.ts").Where(f => f.Length > 0).OrderBy(f => f.LastWriteTimeUtc).ToList();
+        pieces = pieces.Skip(Math.Max(0, pieces.Count - keep)).ToList();
+        if (pieces.Count == 0) throw new InvalidOperationException("Nothing has been recorded yet.");
+
+        // Copy first: the recorder keeps writing and will reuse the oldest file names.
+        var work = Directory.CreateDirectory(Path.Combine(_buffer, "save-" + Guid.NewGuid().ToString("N"))).FullName;
+        try
+        {
+            var list = Path.Combine(work, "list.txt");
+            var lines = new List<string>();
+            foreach (var (piece, i) in pieces.Select((p, i) => (p, i)))
+            {
+                var copy = Path.Combine(work, $"{i:D4}.ts");
+                await using (var from = new FileStream(piece.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                await using (var to = File.Create(copy)) await from.CopyToAsync(to);
+                lines.Add($"file '{i:D4}.ts'");
+            }
+            await File.WriteAllLinesAsync(list, lines);
+            Directory.CreateDirectory(folder);
+            var output = Path.Combine(folder, $"{name} {DateTime.Now:yyyy-MM-dd HH-mm-ss}.mp4");
+            var psi = new ProcessStartInfo(_ffmpeg) { UseShellExecute = false, CreateNoWindow = true };
+            foreach (var a in new[] { "-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", list, "-c", "copy", "-movflags", "+faststart", output })
+                psi.ArgumentList.Add(a);
+            using var join = Process.Start(psi)!;
+            await join.WaitForExitAsync();
+            if (join.ExitCode != 0 || !File.Exists(output)) throw new IOException("The clip could not be put together.");
+            return output;
+        }
+        finally
+        {
+            try { Directory.Delete(work, true); } catch (IOException) { }
+        }
+    }
+
+    public void Stop()
+    {
+        if (_process is { } p)
+        {
+            try
+            {
+                if (!p.HasExited) { p.StandardInput.Write('q'); p.StandardInput.Flush(); }
+                if (!p.WaitForExit(3000)) p.Kill();
+            }
+            catch (Exception e) when (e is IOException or InvalidOperationException or System.ComponentModel.Win32Exception) { }
+            p.Dispose();
+            _process = null;
+        }
+        _audio?.Dispose();
+        _audio = null;
+    }
+
+    /// <summary>A crash can leave the recorder running; only copies of our own program are stopped.</summary>
+    public static void StopOrphans()
+    {
+        foreach (var p in Process.GetProcessesByName("ffmpeg"))
+            using (p)
+            {
+                try { if (string.Equals(p.MainModule?.FileName, Ffmpeg.Exe, StringComparison.OrdinalIgnoreCase)) p.Kill(); }
+                catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { }
+            }
+    }
+
+    public void Dispose() => Stop();
+}

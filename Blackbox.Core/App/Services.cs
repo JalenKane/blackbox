@@ -80,6 +80,13 @@ public sealed class AppSettings
     public bool Overlay { get; set; }
     public bool MusicOverlay { get; set; }
     public bool MusicLyrics { get; set; }
+    public int ClipSeconds { get; set; } = 30;
+    public int ClipFps { get; set; } = 60;
+    public ClipResolution ClipResolution { get; set; } = ClipResolution.Screen;
+    public ClipQuality ClipQuality { get; set; } = ClipQuality.High;
+    public bool ClipAudio { get; set; } = true;
+    public bool ClipAutoRecord { get; set; }
+    public string CaptureFolder { get; set; } = "";
     public OverlayPosition MusicPosition { get; set; } = OverlayPosition.TopRight;
     public OverlayPosition OverlayPosition { get; set; } = OverlayPosition.TopLeft;
     public OverlayDetail OverlayDetail { get; set; } = OverlayDetail.Everything;

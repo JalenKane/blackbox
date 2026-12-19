@@ -17,6 +17,7 @@ public partial class MainWindow
     private readonly AppSettings _settings = AppSettings.Load();
     private PerformanceService _performance = null!;
     private MusicOverlay _music = null!;
+    private CaptureService _captures = null!;
     private Tray? _tray;
     private bool _preview, _toldAboutTray, _restarting;
     private readonly ContentControl _quick = new();
@@ -33,6 +34,11 @@ public partial class MainWindow
         _music = new MusicOverlay(_settings);
         PerformanceHost.Content = new PerformancePage(_performance, _stats);
         OverlaysHost.Content = new OverlaysPage(_performance, _music);
+        _captures = new CaptureService(_settings);
+        CapturesHost.Content = new CapturesPage(_captures, _settings);
+        var storage = new StoragePage(() => _games);
+        StorageHost.Content = storage;
+        _controllers.GamesChanged += () => { if (storage.IsVisible) _ = storage.Refresh(); };
         SystemHost.Content = new SystemPage(_settings, () => _controllers.Engine.Devices, Restart, Exit);
 
         // Quick profile switcher in the sidebar.
@@ -44,6 +50,7 @@ public partial class MainWindow
             var keys = running.Select(r => r.Key).ToHashSet();
             if (!keys.SetEquals(_runningKeys)) { _runningKeys = keys; Render(); }
             _performance.SetRunning(running, processes);
+            _captures.SetGame(running.Count > 0 ? running[0].Title : null);
         };
         BuildQuickSwitch();
     }
@@ -57,6 +64,7 @@ public partial class MainWindow
             _controllers.Start();
             _performance.Start();
             _music.Apply();
+            Recorder.StopOrphans();
             RegisterHideKey();
             _ = WatchForUpdates();
             _monitor.Start();
@@ -69,16 +77,25 @@ public partial class MainWindow
         var handle = new System.Windows.Interop.WindowInteropHelper(this).EnsureHandle(); // works while only in the tray
         System.Windows.Interop.HwndSource.FromHwnd(handle)!.AddHook((IntPtr _, int message, IntPtr id, IntPtr _, ref bool handled) =>
         {
-            if (message != 0x0312 || id.ToInt32() != HideKeyId) return IntPtr.Zero;
-            OverlayState.Hidden = !OverlayState.Hidden;
-            _music.ApplyHidden();
+            if (message != 0x0312) return IntPtr.Zero;
+            switch (id.ToInt32())
+            {
+                case HideKeyId:
+                    OverlayState.Hidden = !OverlayState.Hidden;
+                    _music.ApplyHidden();
+                    break;
+                case ClipKeyId: _ = _captures.SaveClip(); break;
+                case ShotKeyId: _captures.Screenshot(); break;
+                default: return IntPtr.Zero;
+            }
             handled = true;
             return IntPtr.Zero;
         });
-        if (!RegisterHotKey(handle, HideKeyId, 0x0001 | 0x0002 | 0x4000, 0x48)) Log.Warn("Ctrl+Alt+H is already used by another program.");
+        foreach (var (id, key) in new[] { (HideKeyId, 'H'), (ClipKeyId, 'C'), (ShotKeyId, 'S') })
+            if (!RegisterHotKey(handle, id, 0x0001 | 0x0002 | 0x4000, key)) Log.Warn($"Ctrl+Alt+{key} is already used by another program.");
     }
 
-    private const int HideKeyId = 40;
+    private const int HideKeyId = 40, ClipKeyId = 41, ShotKeyId = 42;
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool RegisterHotKey(IntPtr window, int id, uint modifiers, uint key);
 
     /// <summary>Looks at start and every six hours; the button appears only when there is something newer.</summary>
@@ -167,6 +184,7 @@ public partial class MainWindow
         }
         _monitor.Dispose();
         _performance.Dispose();
+        _captures.Dispose();
         _music.Dispose();
         if (!_preview) _controllers.Dispose();
         _tray?.Dispose();
@@ -195,12 +213,26 @@ public partial class MainWindow
     private void StudioNav_Click(object sender, RoutedEventArgs e) => ShowPage("Studio");
     private void PerformanceNav_Click(object sender, RoutedEventArgs e) => ShowPage("Performance");
     private void SystemNav_Click(object sender, RoutedEventArgs e) => ShowPage("System");
+    private void CapturesNav_Click(object sender, RoutedEventArgs e) => ShowPage("Captures");
+    private void StorageNav_Click(object sender, RoutedEventArgs e) => ShowPage("Storage");
+    private void BigScreen_Click(object sender, RoutedEventArgs e) =>
+        new BigScreenWindow(BigScreenCards, () => _controllers.Engine.Devices, game => Act(game, GameAction.Play)) { Owner = this }.Show();
+
+    private List<Card> BigScreenCards(string tab)
+    {
+        var games = _games.Where(g => g.Install == InstallState.Installed);
+        if (tab == "Favorites") games = games.Where(g => _stats.IsFavorite(g.Key));
+        else if (tab == "Recently played")
+            games = games.Where(g => _stats.Games.GetValueOrDefault(g.Key)?.LastPlayed != null).OrderByDescending(g => _stats.Games[g.Key].LastPlayed);
+        else games = games.OrderByDescending(g => _stats.IsFavorite(g.Key));
+        return games.Select(g => _cards.TryGetValue(g.Key, out var card) ? card : _cards[g.Key] = new Card(g, _logos[g.Platform])).ToList();
+    }
     private void OverlaysNav_Click(object sender, RoutedEventArgs e) => ShowPage("Overlays");
 
     private void ShowPage(string page)
     {
         foreach (var (name, view, nav) in new (string, FrameworkElement, Button)[]
-                 { ("Library", LibraryView, LibraryNav), ("Studio", StudioHost, StudioNav), ("Performance", PerformanceHost, PerformanceNav), ("Overlays", OverlaysHost, OverlaysNav), ("System", SystemHost, SystemNav) })
+                 { ("Library", LibraryView, LibraryNav), ("Studio", StudioHost, StudioNav), ("Performance", PerformanceHost, PerformanceNav), ("Overlays", OverlaysHost, OverlaysNav), ("Captures", CapturesHost, CapturesNav), ("Storage", StorageHost, StorageNav), ("System", SystemHost, SystemNav) })
         {
             view.Visibility = name == page ? Visibility.Visible : Visibility.Collapsed;
             nav.Style = (Style)Application.Current.Resources[name == page ? "NavActive" : "Nav"];

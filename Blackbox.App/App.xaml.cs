@@ -52,7 +52,14 @@ public partial class App : Application
             card.Show("Song title goes here", "Artist name", TimeSpan.FromSeconds(83), TimeSpan.FromSeconds(214), true);
             card.ShowVolume(0.6f, true);
             if (picture.Contains("open")) card.ExpandVolume();
-            card.Measure(new Size(360, 400));
+            if (picture.Contains("lyrics"))
+            {
+                card.Lyrics.SetLyrics(Core.Lyrics.Parse("[00:70.00]An earlier line of the song\n[00:76.00]The line before this one\n[00:82.00]This is the line being sung right now\n[00:90.00]Then the next line follows it\n[00:96.00]And another one after that"));
+                card.Measure(new Size(800, 400));
+                card.Arrange(new Rect(card.DesiredSize));
+                card.Lyrics.At(TimeSpan.FromSeconds(83), animate: false);
+            }
+            card.Measure(new Size(800, 400));
             card.Arrange(new Rect(card.DesiredSize));
             card.UpdateLayout();
             var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap((int)card.DesiredSize.Width, (int)card.DesiredSize.Height, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);

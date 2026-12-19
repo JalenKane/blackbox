@@ -94,6 +94,78 @@ public sealed class VolumeBar : Border
     }
 }
 
+/// <summary>Lines that glide upwards, the one being sung bright and the rest fading away.</summary>
+public sealed class LyricsView : Border
+{
+    private const double ViewWidth = 300, ViewHeight = 136;
+    private readonly StackPanel _lines = new();
+    private readonly System.Windows.Media.TranslateTransform _scroll = new();
+    private IReadOnlyList<LyricLine> _lyrics = [];
+    private int _current = -2;
+
+    public LyricsView()
+    {
+        Width = ViewWidth + 17;
+        Margin = new Thickness(14, 0, 0, 0);
+        Padding = new Thickness(16, 0, 0, 0);
+        BorderBrush = Ui.Brush("#232A3B");
+        BorderThickness = new Thickness(1, 0, 0, 0);
+        Visibility = Visibility.Collapsed;
+        _lines.RenderTransform = _scroll;
+        _lines.VerticalAlignment = VerticalAlignment.Top;
+        var window = new Canvas { Height = ViewHeight, Width = ViewWidth, ClipToBounds = true };
+        _lines.Width = ViewWidth;
+        window.Children.Add(_lines);
+        // soft fade at the top and bottom edges
+        window.OpacityMask = new LinearGradientBrush(new GradientStopCollection
+        {
+            new(Colors.Transparent, 0), new(Colors.Black, 0.2), new(Colors.Black, 0.8), new(Colors.Transparent, 1)
+        }, 90);
+        Child = window;
+    }
+
+    public void SetLyrics(IReadOnlyList<LyricLine> lyrics)
+    {
+        _lyrics = lyrics;
+        _current = -2;
+        _lines.Children.Clear();
+        _scroll.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty, null);
+        foreach (var line in lyrics)
+            _lines.Children.Add(new TextBlock
+            {
+                Text = line.Text.Length == 0 ? "♪" : line.Text, TextWrapping = TextWrapping.Wrap, FontSize = 14,
+                FontWeight = FontWeights.SemiBold, Foreground = Brushes.White, Opacity = 0.35, Margin = new Thickness(0, 5, 0, 5)
+            });
+        Visibility = lyrics.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    public bool Has => _lyrics.Count > 0;
+
+    public void At(TimeSpan position, bool animate = true)
+    {
+        var index = Lyrics.IndexAt(_lyrics, position);
+        if (index == _current || _lyrics.Count == 0) return;
+        _current = index;
+        for (var i = 0; i < _lines.Children.Count; i++)
+        {
+            var away = Math.Abs(i - Math.Max(index, 0));
+            var target = i == index ? 1.0 : away <= 1 ? 0.45 : 0.25;
+            var line = (TextBlock)_lines.Children[i];
+            if (animate) line.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(target, TimeSpan.FromMilliseconds(260)));
+            else line.Opacity = target;
+        }
+        _lines.Measure(new Size(ViewWidth, double.PositiveInfinity));
+        _lines.Arrange(new Rect(_lines.DesiredSize));
+        var shown = (TextBlock)_lines.Children[Math.Max(index, 0)];
+        var middle = shown.TranslatePoint(new Point(0, shown.ActualHeight / 2), _lines).Y;
+        var to = ViewHeight / 2 - middle;
+        if (animate)
+            _scroll.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty, new System.Windows.Media.Animation.DoubleAnimation(to, TimeSpan.FromMilliseconds(420))
+            { EasingFunction = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut } });
+        else _scroll.Y = to;
+    }
+}
+
 /// <summary>The card itself: cover, song, time and the three controls.</summary>
 public sealed class MusicCard : Border
 {
@@ -106,10 +178,10 @@ public sealed class MusicCard : Border
     public event Action? Previous, PlayPause, Next;
     public event Action<float>? VolumeChanged;
     private readonly VolumeBar _volume = new();
+    public LyricsView Lyrics { get; } = new();
 
     public MusicCard()
     {
-        Width = 340;
         Background = Ui.Brush("#F0121622");
         BorderBrush = Ui.Brush("#2C354C");
         BorderThickness = new Thickness(1);
@@ -157,7 +229,11 @@ public sealed class MusicCard : Border
         var layers = new Grid();
         layers.Children.Add(body);
         layers.Children.Add(_volume);
-        Child = layers;
+        layers.Width = 314;
+        var side = new StackPanel { Orientation = Orientation.Horizontal };
+        side.Children.Add(layers);
+        side.Children.Add(Lyrics);
+        Child = side;
     }
 
     public void ShowVolume(float level, bool appOnly) => _volume.Set(level, appOnly);
@@ -207,13 +283,19 @@ public sealed class MusicOverlay : IDisposable
     private GlobalSystemMediaTransportControlsSessionManager? _manager;
     private Window? _window;
     private string _song = "", _app = "";
-    private bool _busy;
+    private bool _busy, _playing;
+    private readonly DispatcherTimer _lyricTimer = new() { Interval = TimeSpan.FromMilliseconds(100) };
+    private TimeSpan _position;
+    private DateTime _positionAt;
+    private string _lyricsFor = "";
 
     public MusicOverlay(AppSettings settings)
     {
         _settings = settings;
         _timer.Tick += async (_, _) => await Refresh();
         _card.VolumeChanged += level => Volume.Set(_app, level);
+        // Lines change between the half-second refreshes, so keep time in smaller steps.
+        _lyricTimer.Tick += (_, _) => _card.Lyrics.At(_playing ? _position + (DateTime.UtcNow - _positionAt) : _position);
         _card.Previous += () => _ = Send(s => s.TrySkipPreviousAsync().AsTask());
         _card.PlayPause += () => _ = Send(s => s.TryTogglePlayPauseAsync().AsTask());
         _card.Next += () => _ = Send(s => s.TrySkipNextAsync().AsTask());
@@ -227,7 +309,8 @@ public sealed class MusicOverlay : IDisposable
         if (session == null) return "players: 0";
         var media = session.TryGetMediaPropertiesAsync().AsTask().GetAwaiter().GetResult();
         var volume = Volume.Get(session.SourceAppUserModelId ?? "");
-        return $"players: {manager.GetSessions().Count}; current has a title: {!string.IsNullOrWhiteSpace(media?.Title)}; volume: "
+        var lines = Blackbox.Core.Lyrics.Fetch(media?.Title ?? "", media?.Artist ?? "", session.GetTimelineProperties().EndTime).GetAwaiter().GetResult();
+        return $"synced lyric lines: {lines?.Count.ToString() ?? "service unreachable"}; players: {manager.GetSessions().Count}; current has a title: {!string.IsNullOrWhiteSpace(media?.Title)}; volume: "
                + (volume is var (l, own) ? $"{l:P0} ({(own ? "player only" : "Windows")}); " : "unavailable; ")
                + $"length: {session.GetTimelineProperties().EndTime.TotalSeconds:0}s";
     }
@@ -282,6 +365,17 @@ public sealed class MusicOverlay : IDisposable
             _card.Show(media.Title, media.Artist, position, duration, playing);
             _app = session.SourceAppUserModelId ?? "";
             if (Volume.Get(_app) is var (level, appOnly)) _card.ShowVolume(level, appOnly);
+            (_position, _positionAt, _playing) = (position, DateTime.UtcNow, playing);
+            if (!_settings.MusicLyrics)
+            {
+                if (_lyricsFor.Length > 0) { _lyricsFor = ""; _card.Lyrics.SetLyrics([]); _lyricTimer.Stop(); }
+            }
+            else if (_lyricsFor != song)
+            {
+                _lyricsFor = song;
+                _card.Lyrics.SetLyrics([]);
+                _ = LoadLyrics(song, media.Title, media.Artist, duration);
+            }
             if (_settings.MusicOverlay) Open();
         }
         catch (Exception e)
@@ -291,6 +385,15 @@ public sealed class MusicOverlay : IDisposable
             Close();
         }
         finally { _busy = false; }
+    }
+
+    private async Task LoadLyrics(string song, string title, string artist, TimeSpan length)
+    {
+        var lyrics = await Blackbox.Core.Lyrics.Fetch(title, artist, length);
+        if (_lyricsFor != song) return; // skipped while loading
+        if (lyrics == null) { await Task.Delay(TimeSpan.FromSeconds(20)); if (_lyricsFor == song) _lyricsFor = ""; return; }
+        _card.Lyrics.SetLyrics(lyrics);
+        if (lyrics.Count > 0) _lyricTimer.Start(); else _lyricTimer.Stop();
     }
 
     private static async Task<ImageSource?> Cover(GlobalSystemMediaTransportControlsSessionMediaProperties media)
@@ -361,6 +464,8 @@ public sealed class MusicOverlay : IDisposable
 
     private void Close()
     {
+        _lyricTimer.Stop();
+        _lyricsFor = "";
         if (_window == null) return;
         var handle = new WindowInteropHelper(_window).Handle;
         for (var id = 1; id <= 3; id++) UnregisterHotKey(handle, id);

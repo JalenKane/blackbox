@@ -92,6 +92,14 @@ static class AppTests
         var now = Volume.Get("");
         if (now is var (level, _)) Volume.Set("", level); // writes back the same level
         Check("Windows volume readable and unchanged", now != null && Volume.Get("") is var (after, _) && Math.Abs(after - now.Value.Level) < 0.02);
+        var lrc = Lyrics.Parse("[ar:someone]\n[00:12.50]alpha\n[00:05.00][00:20.00]beta\n[00:30.00]");
+        Check("lyric timings parsed and ordered", lrc.Select(l => l.Text).SequenceEqual(["beta", "alpha", "beta", ""]) && lrc[1].At == TimeSpan.FromSeconds(12.5));
+        Check("current lyric line follows the song", Lyrics.IndexAt(lrc, TimeSpan.FromSeconds(1)) == -1 && Lyrics.IndexAt(lrc, TimeSpan.FromSeconds(13)) == 1);
+        Check("video title extras removed", Lyrics.Clean("Band - Tune (Official Video)", "BandVEVO") == ("Tune", "Band")
+            && Lyrics.Clean("Tune", "Band - Topic") == ("Tune", "Band"));
+        using var found = JsonDocument.Parse("""[{"duration":300,"syncedLyrics":"[00:01.00]long edit"},{"duration":201,"syncedLyrics":"[00:01.00]right one"},{"duration":200,"syncedLyrics":null}]""");
+        Check("closest synced version chosen", Lyrics.Pick(found.RootElement, TimeSpan.FromSeconds(200)) is [{ Text: "right one" }]
+            && Lyrics.Pick(found.RootElement, TimeSpan.FromSeconds(100)).Count == 0);
         Directory.Delete(dir, true);
     }
 }

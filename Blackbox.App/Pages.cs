@@ -233,6 +233,8 @@ public sealed class OverlaysPage : ScrollViewer
                 ("Center left", OverlayPosition.CenterLeft), ("Center right", OverlayPosition.CenterRight),
                 ("Bottom left", OverlayPosition.BottomLeft), ("Bottom middle", OverlayPosition.BottomCenter), ("Bottom right", OverlayPosition.BottomRight)
             }, settings.MusicPosition, v => { settings.MusicPosition = v; MusicChanged(); })),
+            Ui.Check("Show lyrics beside the song, when it has them", settings.MusicLyrics, v => { settings.MusicLyrics = v; MusicChanged(); }),
+            Ui.Label("Lyrics come from lrclib.net; the song's title, artist and length are sent there while this is on.", 11, Ui.Dim),
             Ui.Label("Shows while something is playing in Spotify, Apple Music, a browser or another player. In a game: Ctrl+Alt+P pause, Ctrl+Alt+N next, Ctrl+Alt+B back.", 11, Ui.Dim));
 
 

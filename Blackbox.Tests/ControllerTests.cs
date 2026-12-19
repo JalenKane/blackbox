@@ -202,7 +202,55 @@ static class ControllerTests
         Check("editing a live profile keeps the same virtual pad", backend.Created == made && (count == 0 || engine.Status.ProfileName == "Edited"));
         engine.Dispose();
         Check($"virtual pads created and released ({count} controller(s))", made >= count && backend.Disposed == made);
+        // unplug and replug must reuse the same virtual pad
+        backend = new FakeBackend { Present = true };
+        var source = new FakeSource();
+        source.Plug();
+        engine = new ControllerEngine(backend, new FakeSink(), source);
+        engine.Start();
+        engine.Activate(new Profile { Name = "R" }, false);
+        Thread.Sleep(1500);
+        source.Unplug();
+        Thread.Sleep(1500);
+        var whileOut = (backend.Created, backend.Disposed, engine.Status.VirtualActive);
+        source.Plug();
+        Thread.Sleep(1500);
+        Check("replugging keeps one virtual pad", whileOut == (1, 0, true) && backend.Created == 1 && backend.Disposed == 0 && engine.Devices.Count == 1);
+        engine.Dispose();
+        Check("virtual pad released on exit", backend.Disposed == 1);
         foreach (var f in new[] { file, file + ".bad", file + ".2", export }) File.Delete(f);
+    }
+
+    private sealed class FakeDevice : Device
+    {
+        public override PadState Read() => default;
+    }
+
+    private sealed class FakeSource : IDeviceSource
+    {
+        private readonly List<Device> _now = [];
+        private readonly List<Device> _added = [], _removed = [];
+        public IReadOnlyList<Device> Devices { get { lock (_now) return _now.ToList(); } }
+        public void Plug()
+        {
+            var d = new FakeDevice { Id = "fake", Name = "Fake", Kind = ControllerKind.DualSense };
+            lock (_now) { _now.Add(d); _added.Add(d); }
+        }
+        public void Unplug()
+        {
+            lock (_now) { _removed.AddRange(_now); _now.Clear(); }
+        }
+        public (List<Device> Added, List<Device> Removed) Scan(IReadOnlySet<int> virtualSlots)
+        {
+            lock (_now)
+            {
+                var result = (_added.ToList(), _removed.ToList());
+                _added.Clear();
+                _removed.Clear();
+                return result;
+            }
+        }
+        public void Dispose() { }
     }
 
     private sealed class FakeBackend : IOutputBackend

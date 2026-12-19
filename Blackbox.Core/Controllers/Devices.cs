@@ -188,8 +188,14 @@ public sealed class GenericDevice : Device
 
 // ---------------------------------------------------------------- discovery
 
+public interface IDeviceSource : IDisposable
+{
+    IReadOnlyList<Device> Devices { get; }
+    (List<Device> Added, List<Device> Removed) Scan(IReadOnlySet<int> virtualSlots);
+}
+
 /// <summary>Keeps the list of physical controllers current. Virtual pads created by BLACKBOX are excluded.</summary>
-public sealed class DeviceManager : IDisposable
+public sealed class DeviceManager : IDeviceSource
 {
     private readonly List<Device> _devices = [];
     private readonly AutoResetEvent _signal;

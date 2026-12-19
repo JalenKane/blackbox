@@ -253,8 +253,13 @@ public static class HidHide
         var wasCloaked = Run("--cloak-state").Text.Contains("--cloak-on");
         var already = Run("--dev-list").Text;
         var mine = ids.Where(i => !already.Contains(i, StringComparison.OrdinalIgnoreCase)).ToList();
+        // Hiding again (a controller replugged or added) must not forget what an earlier call changed.
+        HiddenState? earlier = null;
+        try { if (File.Exists(StateFile)) earlier = JsonSerializer.Deserialize<HiddenState>(File.ReadAllText(StateFile)); }
+        catch (JsonException) { }
         Directory.CreateDirectory(Path.GetDirectoryName(StateFile)!);
-        File.WriteAllText(StateFile, JsonSerializer.Serialize(new HiddenState(mine, !wasCloaked)));
+        File.WriteAllText(StateFile, JsonSerializer.Serialize(new HiddenState(
+            (earlier?.Devices ?? []).Union(mine).ToList(), (earlier?.TurnedCloakOn ?? false) || !wasCloaked)));
         foreach (var id in mine) if (!Run("--dev-hide", id).Ok) { Restore(); return false; }
         if (!Run("--cloak-on").Ok) { Restore(); return false; }
         return true;

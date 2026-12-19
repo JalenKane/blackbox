@@ -102,7 +102,10 @@
     <Grid.ColumnDefinitions><ColumnDefinition Width="220"/><ColumnDefinition/></Grid.ColumnDefinitions>
     <Border Background="#0B0E16" BorderBrush="#1B2130" BorderThickness="0,0,1,0">
       <DockPanel Margin="16,20">
-        <TextBlock DockPanel.Dock="Top" Text="◼  STXCORE" FontSize="17" FontWeight="Bold" Margin="12,4,0,26"/>
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="10,0,0,24">
+          <Image Source="app.ico" Width="30" Height="30" RenderOptions.BitmapScalingMode="HighQuality"/>
+          <TextBlock Text="STXCORE" FontSize="17" FontWeight="Bold" Margin="10,0,0,0" VerticalAlignment="Center"/>
+        </StackPanel>
         <ScrollViewer VerticalScrollBarVisibility="Auto">
           <StackPanel>
             <Button x:Name="LibraryNav" Style="{StaticResource NavActive}" Click="LibraryNav_Click" Margin="0,0,0,3"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8F1;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Library" VerticalAlignment="Center"/></StackPanel></Button>

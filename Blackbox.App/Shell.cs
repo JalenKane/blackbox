@@ -36,15 +36,8 @@ public sealed class Tray : IDisposable
 
     private static System.Drawing.Icon DrawIcon()
     {
-        using var bitmap = new System.Drawing.Bitmap(32, 32);
-        using (var g = System.Drawing.Graphics.FromImage(bitmap))
-        {
-            using var back = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(124, 116, 255));
-            using var inner = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(10, 12, 18));
-            g.FillRectangle(back, 2, 2, 28, 28);
-            g.FillRectangle(inner, 10, 10, 12, 12);
-        }
-        return System.Drawing.Icon.FromHandle(bitmap.GetHicon());
+        using var stream = System.Windows.Application.GetResourceStream(new Uri("app.ico", UriKind.Relative))!.Stream;
+        return new System.Drawing.Icon(stream, Forms.SystemInformation.SmallIconSize);
     }
 
     public void Dispose()

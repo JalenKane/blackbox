@@ -6,7 +6,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>BLACKBOX-Setup</AssemblyName>
-    <Version>3.10.1</Version>
+    <Version>3.11.0</Version>
+    <ApplicationIcon>..\Blackbox.App\app.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="payload.zip" LogicalName="payload.zip" />

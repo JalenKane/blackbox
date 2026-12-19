@@ -116,15 +116,18 @@ public sealed class PerformancePage : ScrollViewer
         {
             var probe = service.Frames.Running;
             if (!probe) { using var test = new FrameMonitor(); probe = test.Start(); }
-            permission.Content = probe ? null : Ui.Card(Ui.Stack(
-                Ui.Label("FPS counter needs a one-time permission", 14, bold: true),
-                Ui.Label("Windows only lets members of the “Performance Log Users” group read frame timing. This adds your account to that group (admin prompt), "
-                         + "after which you must sign out of Windows and back in. Nothing is injected into games.", 11, Ui.Dim),
-                Ui.Row(Ui.Button("Allow FPS counter…", () =>
-                {
-                    if (MessageBox.Show("Add your Windows account to “Performance Log Users”?", "BLACKBOX", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
-                    MessageBox.Show(FrameMonitor.RequestPermission() ? "Done. Sign out of Windows and back in to finish." : "Permission was not changed.", "BLACKBOX");
-                }, true))));
+            if (probe) { permission.Content = null; return; }
+            var waiting = FrameMonitor.Permission() != FramePermission.NotGranted;
+            permission.Content = Ui.Card(waiting
+                ? Ui.Stack(Ui.Label("FPS counter: one step left", 14, bold: true),
+                    Ui.Label("Permission is granted. Restart your PC (or sign out and back in) to switch it on.", 12, Ui.Warn))
+                : Ui.Stack(Ui.Label("FPS counter needs a one-time permission", 14, bold: true),
+                    Ui.Label("Windows asks for administrator approval, then you restart once. Nothing is injected into games.", 11, Ui.Dim),
+                    Ui.Row(Ui.Button("Allow FPS counter…", () =>
+                    {
+                        if (!FrameMonitor.RequestPermission()) MessageBox.Show("Windows didn't grant it. The administrator prompt may have been closed.", "BLACKBOX");
+                        BuildPermission();
+                    }, true))));
         }
 
         var overlay = Ui.Check("Show overlay while playing (windowed or borderless games)", service.Settings.Overlay, v => { service.Settings.Overlay = v; service.Settings.Save(); });

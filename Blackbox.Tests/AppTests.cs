@@ -70,6 +70,9 @@ static class AppTests
             && !ArtCache.IsWikimedia("https://wikimedia.org.evil.com/a.png") && !ArtCache.IsWikimedia("http://upload.wikimedia.org/a.png"));
         Check("empty saved update source falls back to the official one",
             AppSettings.Parse("""{"UpdateRepo":""}""").UpdateRepo == AppSettings.OfficialRepo && AppSettings.Parse("""{"UpdateRepo":"a/b"}""").UpdateRepo == "a/b");
+        var listing = "Alias name x\r\nMembers\r\n\r\n-------\r\nsam\r\nPC\\alex\r\nThe command completed successfully.\r\n";
+        Check("group membership detected", FrameMonitor.IsMember(listing, "PC\\sam") && FrameMonitor.IsMember(listing, "PC\\alex") && !FrameMonitor.IsMember(listing, "PC\\kim"));
+        Console.WriteLine($"      FPS permission on this PC: {FrameMonitor.Permission()}");
         Directory.Delete(dir, true);
     }
 }

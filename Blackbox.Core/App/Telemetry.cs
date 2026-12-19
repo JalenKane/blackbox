@@ -71,6 +71,8 @@ public sealed class Sensors
     [DllImport("nvml.dll")] private static extern int nvmlDeviceGetMemoryInfo(IntPtr device, out MemoryInfo info);
 }
 
+public enum FramePermission { NotGranted, NeedsSignIn, Active }
+
 public sealed record FrameStats(double Fps, double FrameMs, double LowFps, float[] Recent);
 
 /// <summary>
@@ -173,20 +175,48 @@ public sealed class FrameMonitor : IDisposable
         return new(1000.0 * count / sum, sum / count, 1000.0 / slow, ms.TakeLast(240).ToArray());
     }
 
+    private static string GroupName() => ((System.Security.Principal.NTAccount)new System.Security.Principal.SecurityIdentifier("S-1-5-32-559")
+        .Translate(typeof(System.Security.Principal.NTAccount))).Value.Split('\\').Last();
+
+    /// <summary>Membership only takes effect in a sign-in started after it was granted.</summary>
+    public static FramePermission Permission()
+    {
+        using var me = System.Security.Principal.WindowsIdentity.GetCurrent();
+        if (me.Groups?.Any(g => g.Value == "S-1-5-32-559") == true) return FramePermission.Active;
+        try
+        {
+            var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "net.exe"))
+                { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
+            psi.ArgumentList.Add("localgroup");
+            psi.ArgumentList.Add(GroupName());
+            using var p = Process.Start(psi)!;
+            var output = p.StandardOutput.ReadToEnd();
+            p.WaitForExit(5000);
+            return IsMember(output, me.Name) ? FramePermission.NeedsSignIn : FramePermission.NotGranted;
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { return FramePermission.NotGranted; }
+    }
+
+    /// <summary>Looks for the account in "net localgroup" output, which lists members with or without the machine name.</summary>
+    public static bool IsMember(string listing, string account)
+    {
+        var shortName = account.Split('\\').Last();
+        return listing.Split('\n').Select(l => l.Trim()).SkipWhile(l => !l.StartsWith("---")).Skip(1)
+            .Any(l => l.Equals(account, StringComparison.OrdinalIgnoreCase) || l.Equals(shortName, StringComparison.OrdinalIgnoreCase));
+    }
+
     /// <summary>Adds the current user to Performance Log Users. Shows the Windows admin prompt.</summary>
     public static bool RequestPermission()
     {
         var user = $"{Environment.UserDomainName}\\{Environment.UserName}";
         var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "net.exe")) { UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden };
         // the group's well-known SID is localised by name, so ask Windows for its local name
-        var group = ((System.Security.Principal.NTAccount)new System.Security.Principal.SecurityIdentifier("S-1-5-32-559")
-            .Translate(typeof(System.Security.Principal.NTAccount))).Value.Split('\\').Last();
-        foreach (var a in new[] { "localgroup", group, user, "/add" }) psi.ArgumentList.Add(a);
+        foreach (var a in new[] { "localgroup", GroupName(), user, "/add" }) psi.ArgumentList.Add(a);
         try
         {
             using var p = Process.Start(psi)!;
             p.WaitForExit();
-            return p.ExitCode == 0;
+            return p.ExitCode == 0 || Permission() != FramePermission.NotGranted; // already a member also fails "add"
         }
         catch (System.ComponentModel.Win32Exception) { return false; } // prompt declined
     }

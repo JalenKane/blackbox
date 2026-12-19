@@ -94,78 +94,57 @@ public sealed class VolumeBar : Border
     }
 }
 
-/// <summary>Lines that glide upwards, the one being sung bright and the rest fading away.</summary>
+/// <summary>The line being sung, with the next one faded underneath. Each new line glides into place.</summary>
 public sealed class LyricsView : Border
 {
-    private const double ViewWidth = 300, ViewHeight = 136;
-    private readonly StackPanel _lines = new();
-    private readonly System.Windows.Media.TranslateTransform _scroll = new();
+    private readonly TextBlock _now = new()
+    {
+        FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White, TextWrapping = TextWrapping.Wrap,
+        TextTrimming = TextTrimming.CharacterEllipsis, LineHeight = 15, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, MaxHeight = 45
+    };
+    private readonly TextBlock _next = new() { FontSize = 11, Foreground = Ui.Brush("#6F789A"), TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 3, 0, 0) };
+    private readonly System.Windows.Media.TranslateTransform _slide = new();
     private IReadOnlyList<LyricLine> _lyrics = [];
     private int _current = -2;
 
+    public event Action? Changed;
+
     public LyricsView()
     {
-        Width = ViewWidth + 17;
-        Margin = new Thickness(14, 0, 0, 0);
-        Padding = new Thickness(16, 0, 0, 0);
-        BorderBrush = Ui.Brush("#232A3B");
-        BorderThickness = new Thickness(1, 0, 0, 0);
+        Margin = new Thickness(12, 0, 0, 0);
+        Height = 64;
         Visibility = Visibility.Collapsed;
-        _lines.RenderTransform = _scroll;
-        _lines.VerticalAlignment = VerticalAlignment.Top;
-        var window = new Canvas { Height = ViewHeight, Width = ViewWidth, ClipToBounds = true };
-        _lines.Width = ViewWidth;
-        window.Children.Add(_lines);
-        // soft fade at the top and bottom edges
-        window.OpacityMask = new LinearGradientBrush(new GradientStopCollection
-        {
-            new(Colors.Transparent, 0), new(Colors.Black, 0.2), new(Colors.Black, 0.8), new(Colors.Transparent, 1)
-        }, 90);
-        Child = window;
+        var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, RenderTransform = _slide };
+        stack.Children.Add(_now);
+        stack.Children.Add(_next);
+        Child = stack;
     }
+
+    public bool Has => _lyrics.Count > 0;
 
     public void SetLyrics(IReadOnlyList<LyricLine> lyrics)
     {
         _lyrics = lyrics;
         _current = -2;
-        _lines.Children.Clear();
-        _scroll.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty, null);
-        foreach (var line in lyrics)
-            _lines.Children.Add(new TextBlock
-            {
-                Text = line.Text.Length == 0 ? "♪" : line.Text, TextWrapping = TextWrapping.Wrap, FontSize = 14,
-                FontWeight = FontWeights.SemiBold, Foreground = Brushes.White, Opacity = 0.35, Margin = new Thickness(0, 5, 0, 5)
-            });
+        _now.Text = _next.Text = "";
         Visibility = lyrics.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        Changed?.Invoke();
     }
-
-    public bool Has => _lyrics.Count > 0;
 
     public void At(TimeSpan position, bool animate = true)
     {
         var index = Lyrics.IndexAt(_lyrics, position);
         if (index == _current || _lyrics.Count == 0) return;
         _current = index;
-        for (var i = 0; i < _lines.Children.Count; i++)
-        {
-            var away = Math.Abs(i - Math.Max(index, 0));
-            var target = i == index ? 1.0 : away <= 1 ? 0.45 : 0.25;
-            var line = (TextBlock)_lines.Children[i];
-            if (animate) line.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(target, TimeSpan.FromMilliseconds(260)));
-            else line.Opacity = target;
-        }
-        _lines.Measure(new Size(ViewWidth, double.PositiveInfinity));
-        _lines.Arrange(new Rect(_lines.DesiredSize));
-        var shown = (TextBlock)_lines.Children[Math.Max(index, 0)];
-        var middle = shown.TranslatePoint(new Point(0, shown.ActualHeight / 2), _lines).Y;
-        var to = ViewHeight / 2 - middle;
-        if (animate)
-            _scroll.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty, new System.Windows.Media.Animation.DoubleAnimation(to, TimeSpan.FromMilliseconds(420))
-            { EasingFunction = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut } });
-        else _scroll.Y = to;
+        string Line(int i) => i < 0 || i >= _lyrics.Count ? "" : _lyrics[i].Text.Length == 0 ? "♪" : _lyrics[i].Text;
+        _now.Text = index < 0 ? "♪" : Line(index);
+        _next.Text = Line(index + 1);
+        if (!animate) return;
+        _slide.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty, new System.Windows.Media.Animation.DoubleAnimation(10, 0, TimeSpan.FromMilliseconds(280))
+        { EasingFunction = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut } });
+        BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0.2, 1, TimeSpan.FromMilliseconds(280)));
     }
 }
-
 /// <summary>The card itself: cover, song, time and the three controls.</summary>
 public sealed class MusicCard : Border
 {
@@ -229,11 +208,12 @@ public sealed class MusicCard : Border
         var layers = new Grid();
         layers.Children.Add(body);
         layers.Children.Add(_volume);
-        layers.Width = 314;
-        var side = new StackPanel { Orientation = Orientation.Horizontal };
-        side.Children.Add(layers);
-        side.Children.Add(Lyrics);
-        Child = side;
+        layers.Width = 314; // the card never grows
+        top.Children.Add(Lyrics); // last child of the dock panel: fills what the title leaves
+        words.MaxWidth = 240;
+        Lyrics.Changed += () => words.MaxWidth = Lyrics.Has ? 104 : 240; // a long title gives up room to the lyrics
+        DockPanel.SetDock(words, Dock.Left);
+        Child = layers;
     }
 
     public void ShowVolume(float level, bool appOnly) => _volume.Set(level, appOnly);

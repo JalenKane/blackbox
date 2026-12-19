@@ -55,9 +55,11 @@ public partial class App : Application
             if (picture.Contains("lyrics"))
             {
                 card.Lyrics.SetLyrics(Core.Lyrics.Parse("[00:70.00]An earlier line of the song\n[00:76.00]The line before this one\n[00:82.00]This is the line being sung right now\n[00:90.00]Then the next line follows it\n[00:96.00]And another one after that"));
+                if (picture.Contains("long")) card.Show("A much longer song title than usual", "An artist with a long name", TimeSpan.FromSeconds(83), TimeSpan.FromSeconds(214), true);
+                card.Lyrics.At(TimeSpan.FromSeconds(83), animate: false);
                 card.Measure(new Size(800, 400));
                 card.Arrange(new Rect(card.DesiredSize));
-                card.Lyrics.At(TimeSpan.FromSeconds(83), animate: false);
+                card.UpdateLayout();
             }
             card.Measure(new Size(800, 400));
             card.Arrange(new Rect(card.DesiredSize));

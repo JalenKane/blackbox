@@ -272,17 +272,8 @@ public partial class MainWindow
         menu.IsOpen = true;
     }
 
-    private async void Launch(Game game, LaunchOption option)
+    private void Launch(Game game, LaunchOption option)
     {
-        if (option.Target == LaunchOptions.EpicMenu)
-        {
-            _controllers.Launching(game); // controller profile first, so the game finds it
-            Status.Text = $"Opening Epic and choosing “{EpicLibrary.NoAntiCheat}”…";
-            var result = await EpicLibrary.Launch(game.Title, EpicLibrary.NoAntiCheat);
-            Status.Text = result.Message;
-            if (!result.Opened) Dialog.Info(result.Message, "Couldn't launch it for you");
-            return;
-        }
         if (option.Steps != null && !Dialog.Ask(option.Label, option.Steps + "\n\nOnline play is off in that mode. Your next normal launch has anti-cheat on as usual.", "Open Epic", "Cancel")) return;
         _controllers.Launching(game);
         Status.Text = option.Run().Message;

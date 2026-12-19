@@ -20,8 +20,6 @@ public sealed record LaunchOption(string Label, string Description, string Targe
 
 public static class LaunchOptions
 {
-    /// <summary>Marks an option that the app carries out in Epic's own menu.</summary>
-    public const string EpicMenu = "epic-menu:without-anti-cheat";
 
     public static List<LaunchOption> For(Game game)
     {
@@ -34,7 +32,7 @@ public static class LaunchOptions
         // Epic only honours "without Anti-Cheat" when it is picked in its own launcher: starting the game's
         // program directly hands it back to Epic, which restarts it with anti-cheat on.
         if (game.Platform == Platform.Epic && game.Id.Equals("Sugar", StringComparison.OrdinalIgnoreCase))
-            list.Add(new("Play without Easy Anti-Cheat", "Picks Epic's own option for you. Offline only, and just for this launch.", EpicMenu));
+            list.Add(new("Play without Easy Anti-Cheat", "Opens Epic. Choose “Launch without Anti-Cheat” in the game's menu.", "com.epicgames.launcher://library"));
         return list;
     }
 }

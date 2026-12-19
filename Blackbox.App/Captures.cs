@@ -151,6 +151,30 @@ public sealed class CaptureService : IDisposable
 
 public sealed class CapturesPage : ScrollViewer
 {
+    /// <summary>Shown only on a PC that lacks Windows' English speech recognition.</summary>
+    private static UIElement SpeechOffer(CaptureService captures, AppSettings settings)
+    {
+        if (SpeechSetup.Installed) return new StackPanel();
+        var note = Ui.Label("This PC doesn't have Windows' English speech recognition, so the voice command can't work yet.", 11, Ui.Warn);
+        var busy = false;
+        Button add = null!;
+        add = Ui.Button("Add speech recognition", async () =>
+        {
+            if (busy) return;
+            busy = true;
+            note.Text = "Windows is downloading it. This can take a few minutes.";
+            if (await SpeechSetup.Install())
+            {
+                note.Text = "Added. The voice command is ready.";
+                add.Visibility = Visibility.Collapsed;
+                captures.Listen();
+            }
+            else note.Text = "It was not added. You can try again.";
+            busy = false;
+        }, true);
+        return Ui.Stack(note, Ui.Row(add));
+    }
+
     public CapturesPage(CaptureService captures, AppSettings settings, Func<uint, uint, bool> setClipKey)
     {
         VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
@@ -271,7 +295,8 @@ public sealed class CapturesPage : ScrollViewer
                 Ui.Check("Play a soft chime when a clip is saved", settings.ClipChime, v => { settings.ClipChime = v; settings.Save(); }),
                 Ui.Heading("Voice command"),
                 Ui.Check("Clip when I say “core clip that”", settings.VoiceClip, v => { settings.VoiceClip = v; settings.Save(); captures.Listen(); Status(); }),
-                voiceNote)),
+                voiceNote,
+                SpeechOffer(captures, settings))),
             Ui.Card(where), Ui.Card(Ui.Stack(Ui.Heading("Recent captures"), gallery)));
 
         captures.Changed += () => Dispatcher.Invoke(() => { Status(); if (IsVisible) Gallery(); });

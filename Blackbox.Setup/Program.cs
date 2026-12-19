@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Windows;
 using Microsoft.Win32;
 using Blackbox.App;
+using Blackbox.Core;
 
 namespace Blackbox.Setup;
 
@@ -95,6 +96,11 @@ public static class Program
             if (startup) run.SetValue("BLACKBOX", $"\"{app}\" --background");
             else run.DeleteValue("BLACKBOX", false);
         }
+        // Only on a first install; the Captures page offers it later too.
+        if (!updating && !SpeechSetup.Installed
+            && Dialog.Ask("Add voice commands?", "To say \"core clip that\", Windows needs its English speech recognition. Windows will download it and ask for permission.", "Add it", "Not now")
+            && !SpeechSetup.Install().GetAwaiter().GetResult())
+            Dialog.Info("You can try again from the Captures page.", "Speech recognition was not added");
         Process.Start(new ProcessStartInfo(app) { UseShellExecute = true });
     }
 

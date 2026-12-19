@@ -209,27 +209,35 @@ public sealed class SystemPage : ScrollViewer
         var background = Ui.Check("Keep running in the background when the window is closed", settings.BackgroundOnClose,
             v => { settings.BackgroundOnClose = v; settings.Save(); });
 
-        var repo = new TextBox { Text = settings.UpdateRepo, Width = 260, Height = 36, Padding = new Thickness(10, 0, 10, 0), BorderThickness = new Thickness(1), Margin = new Thickness(0, 0, 8, 6) };
-        var update = Ui.Label($"Version {Updater.Current.ToString(3)}. Updates come from the GitHub releases of the repository above.", 11, Ui.Dim);
-        var updateButton = Ui.Button("Check for updates", async () =>
+        // One button; it reports on itself.
+        Button updateButton = null!;
+        updateButton = Ui.Button("Check for updates", async () =>
         {
-            var value = repo.Text.Trim();
-            if (value.Length > 0 && !Updater.ValidRepo(value)) { update.Text = "Enter it as owner/name."; return; }
-            settings.UpdateRepo = value;
-            settings.Save();
-            if (value.Length == 0) { update.Text = "No update source set."; return; }
+            updateButton.IsEnabled = false;
+            updateButton.Content = "Checking…";
+            var result = "Check for updates";
             try
             {
-                var found = await Updater.Check(value);
-                if (found == null) { update.Text = "No newer version found."; return; }
-                if (MessageBox.Show($"Download and run BLACKBOX {found.Version} from github.com/{value}?\nOnly continue if you trust that repository.",
-                        "BLACKBOX", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
-                update.Text = $"Downloading {found.Version}…";
-                await Updater.Install(found);
-                exit(); // the installer needs BLACKBOX closed
+                var found = await Updater.Check(settings.UpdateRepo);
+                if (found == null) result = $"✓ Up to date ({Updater.Current.ToString(3)})";
+                else if (MessageBox.Show($"BLACKBOX {found.Version} is available. Install it now?", "BLACKBOX", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
+                {
+                    updateButton.Content = $"Downloading {found.Version}…";
+                    await Updater.Install(found);
+                    exit(); // the installer needs BLACKBOX closed
+                    return;
+                }
+                else result = $"Update to {found.Version}";
             }
-            catch (Exception e) { Log.Warn("Update failed: " + e.Message); update.Text = "Update check failed: " + e.Message; }
-        });
+            catch (Exception e)
+            {
+                Log.Warn("Update failed: " + e.Message);
+                result = "Couldn't check. Try again";
+            }
+            updateButton.Content = result;
+            updateButton.IsEnabled = true;
+        }, true);
+        updateButton.MinWidth = 220;
 
         var backup = Ui.Row(
             Ui.Button("Back up settings…", () =>
@@ -251,7 +259,7 @@ public sealed class SystemPage : ScrollViewer
         Content = Ui.Stack(Ui.Label("System", 22, bold: true),
             Ui.Card(Ui.Stack(Ui.Heading("Startup and background"), startup, background)),
             Ui.Card(Ui.Stack(Ui.Heading("Settings backup"), backup)),
-            Ui.Card(Ui.Stack(Ui.Heading("Updates"), Ui.Row(repo, updateButton), update)),
+            Ui.Card(Ui.Stack(Ui.Heading("Updates"), Ui.Row(updateButton))),
             Ui.Card(Ui.Stack(Ui.Heading("Compatibility and diagnostics"), checks,
                 Ui.Row(Ui.Button("Run checks again", RunChecks), Ui.Button("Save report…", () =>
                 {

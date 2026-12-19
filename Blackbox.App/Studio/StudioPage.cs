@@ -442,7 +442,45 @@ public sealed class StudioPage : DockPanel
                 (s.HasGyro ? $"Gyro         {s.GyroPitch,6:0} {s.GyroYaw,6:0} {s.GyroRoll,6:0} °/s\n" : "Gyro         no data\n") +
                 $"Touchpad     {(s.TouchActive ? "touched" : "—")}\nPressed      {string.Join(", ", down)}";
         };
-        var right = Ui.Stack(
+        // Drift test: leave the controller alone for five seconds and see where the sticks rest.
+        DriftTest? test = null;
+        var testing = System.Diagnostics.Stopwatch.StartNew();
+        var result = Ui.Label("Put the controller down, don't touch the sticks, and press Start.", 12, Ui.Dim);
+        var apply = new ContentControl { Focusable = false };
+        var shown = _live;
+        _live = s =>
+        {
+            shown(s);
+            if (test == null) return;
+            if (Device == null) { test = null; result.Text = "The controller disconnected. Plug it in and try again."; return; }
+            test.Add(s.LX, s.LY, s.RX, s.RY);
+            if (test.Moved) { test = null; result.Text = "A stick was moved. Leave them alone and press Start again."; return; }
+            var left = 5 - testing.Elapsed.TotalSeconds;
+            if (left > 0) { result.Text = $"Testing… don't touch the sticks. {Math.Ceiling(left):0}"; return; }
+            var (l, r, samples) = (test.Left, test.Right, test.Samples);
+            test = null;
+            if (samples < 30) { result.Text = "Not enough readings. Press Start to try again."; return; }
+            result.Text = $"Left stick: {l.Verdict}, rests up to {l.Worst:P1} from the middle. Suggested deadzone {l.Deadzone:P0}.\n" +
+                          $"Right stick: {r.Verdict}, rests up to {r.Worst:P1} from the middle. Suggested deadzone {r.Deadzone:P0}.";
+            var name = Profile.Name;
+            apply.Content = Ui.Button($"Use these deadzones in “{name}”", () =>
+            {
+                Profile.Tuning.LeftStick.Inner = l.Deadzone;
+                Profile.Tuning.RightStick.Inner = r.Deadzone;
+                Commit();
+                apply.Content = Ui.Label($"Saved to “{name}”.", 12, Ui.Good);
+            }, true);
+        };
+        var drift = Ui.Card(Ui.Stack(Ui.Heading("Stick drift test"), result,
+            Ui.Row(Ui.Button("Start", () =>
+            {
+                apply.Content = null;
+                if (Device == null) { result.Text = "Connect a controller first."; return; }
+                test = new DriftTest();
+                testing.Restart();
+            }, true), apply)));
+
+        var right = Ui.Stack(drift,
             Ui.Label($"Deadzone preview for “{Profile.Name}”: grey is your stick, blue is what the game gets.", 11, Ui.Dim),
             Ui.Row(lp, rp), Ui.Heading("Triggers"), lt, rt, Ui.Heading("Values"), text);
         var scroll = Scroll(right);

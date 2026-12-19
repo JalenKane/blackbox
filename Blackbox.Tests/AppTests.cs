@@ -218,6 +218,12 @@ static class AppTests
         var rows = Store.ParseSteamRows("<a href=\"https://store.steampowered.com/app/10/x\" data-discount=\"20\"><img src=\"https://s/capsule.jpg\"><span class=\"title\">A &amp; B</span><div class=\"discount_final_price\">$11.99</div></a>");
         Check("steam catalogue rows read", rows is [{ Title: "A & B", Price: "$11.99", Fallback: "https://s/capsule.jpg" }] && rows[0].Url == "https://store.steampowered.com/app/10/");
         Check("gog catalogue read", Store.ParseGog("""{"products":[{"title":"C","storeLink":"https://www.gog.com/en/game/c","coverHorizontal":"https://i/c.png","price":{"final":"$4.99","discount":"-50%"}},{"title":"bad","storeLink":"http://evil"}]}""") is [{ Title: "C", Discount: 50 }]);
+        var drift = new Blackbox.Core.Controllers.DriftTest();
+        for (var i = 0; i < 100; i++) drift.Add(0.01f, 0, i == 50 ? 0.09f : 0.02f, 0);
+        Check("drift test finds each stick's resting offset", drift.Samples == 100 && !drift.Moved && drift.Left.Verdict == "Healthy" && Math.Abs(drift.Left.Deadzone - 0.03) < 1e-6
+            && drift.Right.Verdict == "Noticeable drift" && Math.Abs(drift.Right.Deadzone - 0.11) < 1e-6);
+        drift.Add(0.8f, 0, 0, 0);
+        Check("drift test notices a touched stick", drift.Moved && drift.Samples == 100);
         Directory.Delete(dir, true);
     }
 }

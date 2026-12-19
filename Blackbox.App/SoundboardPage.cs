@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -172,8 +172,8 @@ public sealed class SoundboardPage : ScrollViewer
             if (pressed == Key.Escape) { listening = false; (sound.Modifiers, sound.Key) = (0, 0); Save(); return; }
             var modifiers = (uint)Keyboard.Modifiers;
             var key = (uint)KeyInterop.VirtualKeyFromKey(pressed);
-            var taken = _settings.Sounds.Any(s => s != sound && (s.Modifiers, s.Key) == (modifiers, key)) || (modifiers, key) == (3u, 0x23u);
-            var problem = Shortcut.Problem(modifiers, key) ?? (taken ? "Another sound already uses that key." : null);
+            var taken = UsedKeys.Taken(_settings, modifiers, key, sound);
+            var problem = Shortcut.Problem(modifiers, key) ?? (taken ? "Something else in STXCORE already uses that key." : null);
             if (problem != null) { _note.Text = problem; return; } // keep listening
             listening = false;
             (sound.Modifiers, sound.Key) = (modifiers, key);

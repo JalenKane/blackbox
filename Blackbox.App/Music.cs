@@ -273,7 +273,7 @@ public sealed class MusicCard : Border
         holder.Children.Add(_cover);
         art.Child = holder;
 
-        _play = Control("⏸", () => PlayPause?.Invoke(), "Play or pause (Ctrl+Alt+P)", true);
+        _play = Control("⏸", () => PlayPause?.Invoke(), "Play or pause", true);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 8, 0, 0) };
         var lens = new System.Windows.Shapes.Path
         {
@@ -288,9 +288,9 @@ public sealed class MusicCard : Border
         };
         glass.MouseLeftButtonUp += (_, _) => ToggleSearch();
         buttons.Children.Add(glass);
-        buttons.Children.Add(Control("⏮", () => Previous?.Invoke(), "Previous (Ctrl+Alt+B)", false));
+        buttons.Children.Add(Control("⏮", () => Previous?.Invoke(), "Previous", false));
         buttons.Children.Add(_play);
-        buttons.Children.Add(Control("⏭", () => Next?.Invoke(), "Next (Ctrl+Alt+N)", false));
+        buttons.Children.Add(Control("⏭", () => Next?.Invoke(), "Next", false));
 
         var words = new StackPanel { Margin = new Thickness(12, 4, 0, 0), VerticalAlignment = VerticalAlignment.Center };
         words.Children.Add(_title);
@@ -388,7 +388,7 @@ public sealed class MusicOverlay : IDisposable
     {
         _settings = settings;
         _timer.Tick += async (_, _) => await Refresh();
-        _card.VolumeChanged += level => Volume.Set(_app, level);
+        _card.VolumeChanged += level => { _ramp?.Stop(); Volume.Set(_app, level); };
         _card.SearchClicked += () => Typing(true);
         _card.SearchDone += () => Typing(false);
         Spotify = new Spotify(() => _settings.SpotifyClientId);
@@ -418,18 +418,12 @@ public sealed class MusicOverlay : IDisposable
     {
         try
         {
+            _ramp?.Stop();
             if (_app.Length == 0 && await Current() is { } session) _app = session.SourceAppUserModelId ?? "";
             if (Volume.Get(_app) is not var (level, appOnly)) return;
             var next = Math.Clamp(level + step, 0f, 1f);
             Volume.Set(_app, next);
-            // open the bar for a moment so the change can be seen
-            _card.ShowVolume(next, appOnly);
-            _card.ExpandVolume(true);
-            _fade ??= new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.2) };
-            _fade.Stop();
-            _fade.Tick -= Fold;
-            _fade.Tick += Fold;
-            _fade.Start();
+            ShowLevel(next, appOnly);
         }
         catch (Exception e) { Log.Warn("Volume shortcut: " + e.Message); }
     }
@@ -438,6 +432,49 @@ public sealed class MusicOverlay : IDisposable
     {
         _fade!.Stop();
         _card.ExpandVolume(false);
+    }
+
+    public void TogglePlay() => _ = Send(s => s.TryTogglePlayPauseAsync().AsTask());
+    public void SkipNext() => _ = Send(s => s.TrySkipNextAsync().AsTask());
+    public void SkipPrevious() => _ = Send(s => s.TrySkipPreviousAsync().AsTask());
+
+    private DispatcherTimer? _ramp;
+
+    /// <summary>Moves the volume to a level gradually, at the speed chosen in settings.</summary>
+    public async void RampTo(float target)
+    {
+        try
+        {
+            _ramp?.Stop();
+            if (_app.Length == 0 && await Current() is { } session) _app = session.SourceAppUserModelId ?? "";
+            if (Volume.Get(_app) is not var (level, appOnly)) return;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            void Step()
+            {
+                level = VolumeRamp.Next(level, target, _settings.VolumeRampSeconds, clock.Elapsed.TotalSeconds);
+                clock.Restart();
+                Volume.Set(_app, level);
+                ShowLevel(level, appOnly);
+                if (level == target) _ramp?.Stop();
+            }
+            _ramp = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(25) };
+            _ramp.Tick += (_, _) => Step();
+            _ramp.Start();
+            Step();
+        }
+        catch (Exception e) { Log.Warn("Volume ramp: " + e.Message); }
+    }
+
+    /// <summary>Opens the volume bar for a moment so the change can be seen.</summary>
+    private void ShowLevel(float level, bool appOnly)
+    {
+        _card.ShowVolume(level, appOnly);
+        _card.ExpandVolume(true);
+        _fade ??= new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.2) };
+        _fade.Stop();
+        _fade.Tick -= Fold;
+        _fade.Tick += Fold;
+        _fade.Start();
     }
 
     public Spotify Spotify { get; }
@@ -583,13 +620,8 @@ public sealed class MusicOverlay : IDisposable
             {
                 var handle = new WindowInteropHelper(_window).Handle;
                 SetWindowLong(handle, -20, GetWindowLong(handle, -20) | 0x80 | 0x08000000); // clickable, never focused
-                HwndSource.FromHwnd(handle)!.AddHook(Hotkey);
                 // Clicking away from the box leaves the card unfocusable again.
                 _window.Deactivated += (_, _) => SetWindowLong(handle, -20, GetWindowLong(handle, -20) | 0x08000000);
-                // Ctrl+Alt+B / P / N work while a game has the mouse.
-                foreach (var (id, key) in new[] { (1, Key.B), (2, Key.P), (3, Key.N) })
-                    if (!RegisterHotKey(handle, id, 0x0001 | 0x0002 | 0x4000, (uint)KeyInterop.VirtualKeyFromKey(key)))
-                        Log.Warn($"Ctrl+Alt+{key} is already used by another program.");
             };
             _window.SizeChanged += (_, _) => Move();
             _window.Show();
@@ -634,26 +666,11 @@ public sealed class MusicOverlay : IDisposable
             SystemParameters.PrimaryScreenWidth, SystemParameters.PrimaryScreenHeight, _window.ActualWidth, _window.ActualHeight);
     }
 
-    private IntPtr Hotkey(IntPtr window, int message, IntPtr id, IntPtr data, ref bool handled)
-    {
-        if (message != 0x0312) return IntPtr.Zero;
-        _ = Send(s => id.ToInt32() switch
-        {
-            1 => s.TrySkipPreviousAsync().AsTask(),
-            2 => s.TryTogglePlayPauseAsync().AsTask(),
-            _ => s.TrySkipNextAsync().AsTask()
-        });
-        handled = true;
-        return IntPtr.Zero;
-    }
-
     private void Close()
     {
         _lyricTimer.Stop();
         _lyricsFor = "";
         if (_window == null) return;
-        var handle = new WindowInteropHelper(_window).Handle;
-        for (var id = 1; id <= 3; id++) UnregisterHotKey(handle, id);
         _window.Content = null; // the card is reused
         _window.Close();
         _window = null;
@@ -669,6 +686,4 @@ public sealed class MusicOverlay : IDisposable
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr window);
     [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr window, int index);
     [DllImport("user32.dll")] private static extern int SetWindowLong(IntPtr window, int index, int value);
-    [DllImport("user32.dll")] private static extern bool RegisterHotKey(IntPtr window, int id, uint modifiers, uint key);
-    [DllImport("user32.dll")] private static extern bool UnregisterHotKey(IntPtr window, int id);
 }

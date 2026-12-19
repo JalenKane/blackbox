@@ -192,6 +192,11 @@ static class AppTests
         Check("myinstants results read", heard is [{ Name: "A & B", Url: "https://www.myinstants.com/media/sounds/a.mp3" }]);
         Check("only the site's own audio is downloaded", !Soundboard.IsSoundUrl("https://example.com/a.mp3") && !Soundboard.IsSoundUrl(Soundboard.Site + "/media/sounds/a.exe")
             && !Soundboard.IsSoundUrl(Soundboard.Site + "/media/sounds/../a.mp3"));
+        var vol = 0f; var ticks = 0;
+        while (vol < 1f && ticks < 1000) { vol = VolumeRamp.Next(vol, 1f, 2, 0.025); ticks++; }
+        Check("volume ramps up gradually", vol == 1f && ticks is >= 79 and <= 82 && VolumeRamp.Next(0.8f, 0.2f, 0, 0.025) == 0.2f && VolumeRamp.Next(0.8f, 0.2f, 2, 0.025) < 0.8f);
+        var keys = new AppSettings { VolumePresets = [new VolumePreset { Modifiers = 3, Key = '1' }] };
+        Check("a key is given to one thing only", UsedKeys.Taken(keys, 3, 'P') && UsedKeys.Taken(keys, 3, '1') && !UsedKeys.Taken(keys, 3, '1', keys.VolumePresets[0]) && !UsedKeys.Taken(keys, 3, '9'));
         Directory.Delete(dir, true);
     }
 }

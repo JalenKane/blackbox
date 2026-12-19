@@ -207,7 +207,7 @@ public sealed class OverlaysPage : ScrollViewer
 {
 
 
-    public OverlaysPage(PerformanceService service, MusicOverlay music, CrosshairOverlay crosshair, Func<uint, uint, bool> setHideKey, Func<bool, uint, uint, bool> setVolumeKey)
+    public OverlaysPage(PerformanceService service, MusicOverlay music, CrosshairOverlay crosshair, Func<uint, uint, bool> setHideKey, Func<bool, uint, uint, bool> setVolumeKey, MusicKeys musicKeys)
     {
         VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
         Margin = new Thickness(26, 18, 8, 12);
@@ -235,7 +235,7 @@ public sealed class OverlaysPage : ScrollViewer
             }, settings.MusicPosition, v => { settings.MusicPosition = v; MusicChanged(); })),
             Ui.Check("Show lyrics beside the song, when it has them", settings.MusicLyrics, v => { settings.MusicLyrics = v; MusicChanged(); }),
             Ui.Label("Lyrics come from lrclib.net; the song's title, artist and length are sent there while this is on.", 11, Ui.Dim),
-            Ui.Label("Shows while something is playing in Spotify, Apple Music, a browser or another player. In a game: Ctrl+Alt+P pause, Ctrl+Alt+N next, Ctrl+Alt+B back.", 11, Ui.Dim));
+            Ui.Label("Shows while something is playing in Spotify, Apple Music, a browser or another player. Its keys are set under Music keys below.", 11, Ui.Dim));
 
 
         var idBox = new TextBox { Text = settings.SpotifyClientId, Width = 320, Height = 30, MaxLength = 32, VerticalContentAlignment = VerticalAlignment.Center };
@@ -300,6 +300,7 @@ public sealed class OverlaysPage : ScrollViewer
             Ui.Card(CrosshairEditor.Build(settings, crosshair)),
             Ui.Card(overlay),
             Ui.Card(player),
+            Ui.Card(musicKeys.Editor()),
             Ui.Card(Ui.Stack(VolumeKey(true), VolumeKey(false))),
             Ui.Card(spotify),
             Ui.Card(Hotkeys.Editor("Hide all overlays", "Press this at any time, also in a game, to hide or show every overlay.",

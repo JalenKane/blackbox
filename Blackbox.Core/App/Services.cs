@@ -106,6 +106,14 @@ public sealed class AppSettings
     public bool MusicOverlay { get; set; }
     public string SpotifyClientId { get; set; } = "";
     public List<SoundEntry> Sounds { get; set; } = [];
+    public uint PlayModifiers { get; set; } = 3;
+    public uint PlayKey { get; set; } = 'P';
+    public uint NextModifiers { get; set; } = 3;
+    public uint NextKey { get; set; } = 'N';
+    public uint PreviousModifiers { get; set; } = 3;
+    public uint PreviousKey { get; set; } = 'B';
+    public List<VolumePreset> VolumePresets { get; set; } = [];
+    public double VolumeRampSeconds { get; set; } = 2;
     public double SoundVolume { get; set; } = 0.7;
     // Ctrl+Alt+Page Up / Page Down (not the arrows: some graphics drivers rotate the screen with those)
     public uint VolumeUpModifiers { get; set; } = 3;

@@ -21,6 +21,7 @@ public partial class MainWindow
     private CrosshairOverlay _crosshair = null!;
     private StorePage _store = null!;
     private SoundService _soundboard = null!;
+    private MusicKeys _musicKeys = null!;
     private Tray? _tray;
     private bool _preview, _toldAboutTray, _restarting;
     private readonly ContentControl _quick = new();
@@ -37,7 +38,8 @@ public partial class MainWindow
         _music = new MusicOverlay(_settings);
         PerformanceHost.Content = new PerformancePage(_performance, _stats);
         _crosshair = new CrosshairOverlay(_settings);
-        OverlaysHost.Content = new OverlaysPage(_performance, _music, _crosshair, SetHideKey, SetVolumeKey);
+        _musicKeys = new MusicKeys(_settings, _music);
+        OverlaysHost.Content = new OverlaysPage(_performance, _music, _crosshair, SetHideKey, SetVolumeKey, _musicKeys);
         _captures = new CaptureService(_settings);
         CapturesHost.Content = new CapturesPage(_captures, _settings, SetClipKey);
         var storage = new StoragePage(() => _games);
@@ -76,6 +78,7 @@ public partial class MainWindow
             Recorder.StopOrphans();
             RegisterHideKey();
             _soundboard.Attach(this);
+            _musicKeys.Attach(this);
             _ = WatchForUpdates();
             _monitor.Start();
         }
@@ -225,6 +228,7 @@ public partial class MainWindow
         _music.Dispose();
         _crosshair.Dispose();
         _soundboard.Dispose();
+        _musicKeys.Dispose();
         if (!_preview) _controllers.Dispose();
         _tray?.Dispose();
         base.OnClosed(e);

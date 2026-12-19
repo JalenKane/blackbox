@@ -27,6 +27,8 @@ public sealed class StreamEngine
         _file = file ?? Path.Combine(AppPaths.Data, "stream.json");
         Data = Load(_file);
         Repair(Data);
+        (Data.Connections.TikFinity, Data.Connections.Socket) = (false, false);
+        foreach (var rule in Data.Profiles.SelectMany(p => p.Rules)) rule.Action = "subtract";
     }
 
     private static StreamData Load(string file)
@@ -238,6 +240,7 @@ public sealed class StreamEngine
             var (counter, action) = (Read(root, "counter"), Read(root, "action"));
             if (counter.Length > 0 && action.Length > 0)
             {
+                if (!action.Equals("subtract", StringComparison.OrdinalIgnoreCase)) return (false, "Calls can only subtract.");
                 _ = int.TryParse(Read(root, "amount"), out var amount);
                 return Apply(counter, action.ToLowerInvariant(), amount == 0 && action != "set" ? 1 : amount, provider)
                     ? (true, "done") : (false, "No such counter or action.");

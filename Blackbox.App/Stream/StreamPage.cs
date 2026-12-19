@@ -317,7 +317,7 @@ public sealed class StreamPage : DockPanel
         var list = Ui.Stack(Ui.Row(Ui.Button("+ Add rule", () =>
         {
             if (profile.Counters.Count == 0) { note.Text = "Create a counter first."; return; }
-            Engine.Edit(_ => profile.Rules.Add(new Rule { Gift = "Rose", CounterId = profile.Counters[0].Id }));
+            Engine.Edit(_ => profile.Rules.Add(new Rule { Gift = "Rose", Action = "subtract", CounterId = profile.Counters[0].Id }));
             Show("Gifts");
         }, true, 38)), note);
 
@@ -330,8 +330,7 @@ public sealed class StreamPage : DockPanel
                 Ui.Row(Field("Gift (empty = any gift)", Input(rule.Gift, v => Set(() => rule.Gift = v), 170)),
                     Field("When", Pick([("every", "every"), ("at least", "atleast")], rule.When, v => Set(() => rule.When = v), 110)),
                     Field("Gifts", Number(rule.Quantity, v => Set(() => rule.Quantity = Math.Max(1, v))))),
-                Ui.Row(Field("Then", Pick([("Add", "add"), ("Remove", "subtract"), ("Set to", "set"), ("Reset", "reset")], rule.Action, v => Set(() => rule.Action = v), 110)),
-                    Field("Amount", Number(rule.Amount, v => Set(() => rule.Amount = v))),
+                Ui.Row(Field("Remove", Number(rule.Amount, v => Set(() => rule.Amount = v))),
                     Field("Counter", Pick(counters, rule.CounterId, v => Set(() => rule.CounterId = v), 200))),
                 Ui.Row(Ui.Button("Test this rule", () =>
                     {
@@ -376,21 +375,8 @@ public sealed class StreamPage : DockPanel
                     One("Sender", m.Sender, v => m.Sender = v), One("Count", m.Count, v => m.Count = v), One("Event id", m.Id, v => m.Id = v)));
         }
 
-        var tikfinity = Ui.Stack(Ui.Heading("TikFinity"),
-            Ui.Label("Open the TikFinity desktop app and connect it to your LIVE, then switch this on.", 11, Ui.Dim),
-            Ui.Check("Listen to TikFinity", c.TikFinity, v => Set(x => x.TikFinity = v)),
-            Field("Address", Input(c.TikFinityUrl, v => Set(x => x.TikFinityUrl = v), 320)),
-            Ui.Row(Ui.Button("Check connection", () => note.Text = c.TikFinity ? $"TikFinity: {_service.TikFinity.Status}" : "Switch it on first.")));
-
-        var socket = Ui.Stack(Ui.Heading("Another WebSocket feed"),
-            Ui.Label("For any tool that offers a WebSocket on your PC or online.", 11, Ui.Dim),
-            Ui.Check("Listen to this address", c.Socket, v => Set(x => x.Socket = v)),
-            Field("Address", Input(c.SocketUrl, v => Set(x => x.SocketUrl = v), 320)),
-            MappingFields(c.SocketMapping),
-            Ui.Row(Ui.Button("Check connection", () => note.Text = c.Socket ? $"WebSocket: {_service.Socket.Status}" : "Switch it on first.")));
-
         var webhook = Ui.Stack(Ui.Heading("Webhook"),
-            Ui.Label("For tools that can call a web address, such as TikOps or a button deck. Only programs on this PC can reach it, and the address is a secret.", 11, Ui.Dim),
+            Ui.Label("For tools that can call a web address, such as TikOps or a button deck. Calls can only take away from counters. Only programs on this PC can reach it, and the address is a secret.", 11, Ui.Dim),
             Ui.Check("Accept webhook calls", c.Webhook, v => { Set(x => x.Webhook = v); if (v && !_service.Server.Running) _service.Server.Start(); Show("Connect"); }),
             Ui.Label(_service.Server.WebhookUrl, 12, Ui.Accent),
             Ui.Row(Ui.Button("Copy address", () => Copy(_service.Server.WebhookUrl, note)),
@@ -399,10 +385,10 @@ public sealed class StreamPage : DockPanel
                 Field("Required header (optional)", Input(c.HeaderName, v => Set(x => x.HeaderName = v), 180)),
                 Field("Header value", Input(c.HeaderValue, v => Set(x => x.HeaderValue = v), 220))),
             MappingFields(c.WebhookMapping),
-            Ui.Label("Or send a direct command: {\"counter\":\"Psychos\",\"action\":\"add\",\"amount\":1}. Actions: add, subtract, set, reset.", 11, Ui.Dim),
+            Ui.Label("Or send a direct command: {\"counter\":\"wins\",\"action\":\"subtract\",\"amount\":1}.", 11, Ui.Dim),
             Ui.Row(Ui.Button("Send a test gift to it", () => _ = TestWebhook(note), true)));
 
-        return Ui.Stack(note, Ui.Card(tikfinity), Ui.Card(webhook), Ui.Card(socket));
+        return Ui.Stack(note, Ui.Card(webhook));
     }
 
     /// <summary>Calls our own webhook the way another program would, and shows what came back.</summary>

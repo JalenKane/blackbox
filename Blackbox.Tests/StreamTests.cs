@@ -55,6 +55,7 @@ public static class StreamTests
         Check("TikFinity other events ignored", StreamEngine.FromTikFinity("""{"event":"like","data":{}}""") == null);
 
         var reopened = new StreamEngine(file);
+        Check("saved rules become remove-only", reopened.Profile.Rules.All(r => r.Action == "subtract"));
         Check("everything survives a restart", reopened.Profile.Counters.Count == 2 && reopened.Profile.Rules.Count == 3 && reopened.Profile.Counters[1].Value == 12);
         engine.Edit(d => { var p = new StreamProfile { Name = "Second" }; d.Profiles.Add(p); d.ProfileId = p.Id; });
         Check("profiles keep their own counters", engine.Profile.Counters.Count == 0 && new StreamEngine(file).Profile.Name == "Second");
@@ -98,7 +99,9 @@ public static class StreamTests
             using var response = await http.SendAsync(request);
             return response.StatusCode;
         }
-        Check("webhook command changes a counter", await Hook("""{"counter":"Psychos","action":"add","amount":4}""", "s3cret") == HttpStatusCode.OK && Value(psychos) == 5);
+        engine.Apply(psychos.Id, "set", 9, "t");
+        Check("webhook command can only subtract", await Hook("""{"counter":"Psychos","action":"add","amount":4}""", "s3cret") == HttpStatusCode.BadRequest
+            && await Hook("""{"counter":"Psychos","action":"subtract","amount":4}""", "s3cret") == HttpStatusCode.OK && Value(psychos) == 5);
         engine.Edit(_ => { engine.Profile.Rules.Clear(); engine.Profile.Rules.Add(new Rule { Gift = "Rose", Action = "subtract", Amount = 1, CounterId = psychos.Id }); });
         Check("webhook gift runs the rules", await Hook("""{"event":"gift","gift":"Rose","user":"d","count":2,"id":"w1"}""", "s3cret") == HttpStatusCode.OK && Value(psychos) == 3);
         Check("webhook rejects a wrong header, secret, method and junk",

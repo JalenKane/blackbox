@@ -67,6 +67,16 @@ public partial class MainWindow : Window
         var names = new[] { "All games", "Favorites", "Installed", "Updates", "Recently played" }
             .Concat(StatsStore.AllCategories)
             .Concat(_library.Providers.Select(p => Game.PlatformName(p.Platform)));
+        var more = new StackPanel { Visibility = System.Windows.Visibility.Collapsed };
+        var toggle = Studio.Ui.Button("More filters", () => { }, false, 28);
+        toggle.Margin = new System.Windows.Thickness(0, 8, 0, 4);
+        toggle.Click += (_, _) =>
+        {
+            var open = more.Visibility != System.Windows.Visibility.Visible;
+            more.Visibility = open ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+            toggle.Content = open ? "Fewer filters" : "More filters";
+        };
+        var shown = 0;
         foreach (var name in names)
         {
             var radio = new RadioButton
@@ -75,8 +85,11 @@ public partial class MainWindow : Window
                 Foreground = Brushes.White, Margin = new Thickness(6, 5, 0, 5), Cursor = Cursors.Hand
             };
             radio.Checked += (_, _) => { _filter = name; Render(); };
-            Filters.Children.Add(radio);
+            if (shown++ < 5) Filters.Children.Add(radio);
+            else more.Children.Add(radio);
         }
+        Filters.Children.Add(toggle);
+        Filters.Children.Add(more);
     }
 
     private void Apply(List<Game> games, HashSet<Platform> running)

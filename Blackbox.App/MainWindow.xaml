@@ -57,8 +57,6 @@
             </WrapPanel>
             <ProgressBar Height="3" Maximum="100" Value="{Binding Progress, Mode=OneWay}" Visibility="{Binding ProgressVisible}"
                          Foreground="#6C8CFF" Background="#1F2431" BorderThickness="0"/>
-            <TextBlock Text="{Binding VersionText}" Foreground="#7C8498" FontSize="11" Height="15"/>
-            <TextBlock Text="{Binding CheckedText}" Foreground="#7C8498" FontSize="11"/>
             <DockPanel Margin="0,10,0,0">
               <Button DockPanel.Dock="Right" Style="{StaticResource Ghost}" Content="▾" Width="44" Margin="6,0,0,0" ToolTip="Launch options"
                       Visibility="{Binding OptionsVisible}" Click="Options_Click"/>
@@ -66,10 +64,6 @@
             </DockPanel>
             <Button Style="{StaticResource Ghost}" Height="28" Content="DETAILS" Click="Controller_Click" Margin="0,6,0,0" Visibility="{Binding ControllerVisible}"/>
             <TextBlock Text="{Binding PlayedText}" Foreground="#8E97AD" FontSize="11" Margin="0,6,0,0"/>
-            <Grid Height="36">
-              <Button Style="{StaticResource Ghost}" Height="30" Content="{Binding SecondaryText}" Click="Secondary_Click"
-                      Visibility="{Binding SecondaryVisible}" VerticalAlignment="Bottom"/>
-            </Grid>
           </StackPanel>
         </StackPanel>
       </Border>
@@ -108,21 +102,25 @@
         </StackPanel>
         <ScrollViewer VerticalScrollBarVisibility="Auto">
           <StackPanel>
-            <Button x:Name="LibraryNav" Style="{StaticResource NavActive}" Click="LibraryNav_Click" Margin="0,0,0,3"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8F1;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Library" VerticalAlignment="Center"/></StackPanel></Button>
-            <Button x:Name="StoreNav" Style="{StaticResource Nav}" Click="StoreNav_Click" Margin="0,0,0,3"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE719;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Store" VerticalAlignment="Center"/></StackPanel></Button>
-            <Button x:Name="StudioNav" Style="{StaticResource Nav}" Click="StudioNav_Click" Margin="0,0,0,3"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7FC;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Controller Studio" VerticalAlignment="Center"/></StackPanel></Button>
-            <Button x:Name="PerformanceNav" Style="{StaticResource Nav}" Click="PerformanceNav_Click" Margin="0,0,0,3"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE9D9;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Performance" VerticalAlignment="Center"/></StackPanel></Button>
-            <Button x:Name="OverlaysNav" Style="{StaticResource Nav}" Click="OverlaysNav_Click" Margin="0,0,0,3"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE81E;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Overlays" VerticalAlignment="Center"/></StackPanel></Button>
-            <Button x:Name="CapturesNav" Style="{StaticResource Nav}" Click="CapturesNav_Click" Margin="0,0,0,3"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE714;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Captures" VerticalAlignment="Center"/></StackPanel></Button>
-            <Button x:Name="SoundNav" Style="{StaticResource Nav}" Click="SoundNav_Click" Margin="0,0,0,3"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE767;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Soundboard" VerticalAlignment="Center"/></StackPanel></Button>
-            <Button x:Name="DisplayNav" Style="{StaticResource Nav}" Click="DisplayNav_Click" Margin="0,0,0,3"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7F4;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Display" VerticalAlignment="Center"/></StackPanel></Button>
-            <Button x:Name="StorageNav" Style="{StaticResource Nav}" Click="StorageNav_Click" Margin="0,0,0,3"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xEDA2;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Storage" VerticalAlignment="Center"/></StackPanel></Button>
-            <Button x:Name="BigScreenNav" Style="{StaticResource Nav}" Click="BigScreen_Click" Margin="0,0,0,3"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE740;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Big Screen" VerticalAlignment="Center"/></StackPanel></Button>
-            <Button x:Name="AdminNav" Visibility="Collapsed" Style="{StaticResource Nav}" Click="AdminNav_Click" Margin="0,0,0,3"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7EF;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Admin" VerticalAlignment="Center"/></StackPanel></Button>
-            <Button x:Name="SystemNav" Style="{StaticResource Nav}" Click="SystemNav_Click" Margin="0,0,0,14"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE713;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="System" VerticalAlignment="Center"/></StackPanel></Button>
-            <StackPanel x:Name="Filters"/>
-            <TextBlock Text="LAUNCHERS" Foreground="#596076" FontSize="10" FontWeight="Bold" Margin="6,22,0,8"/>
-            <StackPanel x:Name="Launchers"/>
+            <TextBlock Text="PLAY" Foreground="#4E566B" FontSize="10" FontWeight="Bold" Margin="14,10,0,4"/>
+            <Button x:Name="LibraryNav" Style="{StaticResource NavActive}" Click="LibraryNav_Click" Margin="0,0,0,1" Height="34"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8F1;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Library" VerticalAlignment="Center"/></StackPanel></Button>
+            <Button x:Name="StoreNav" Style="{StaticResource Nav}" Click="StoreNav_Click" Margin="0,0,0,1" Height="34"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE719;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Store" VerticalAlignment="Center"/></StackPanel></Button>
+            <Button x:Name="BigScreenNav" Style="{StaticResource Nav}" Click="BigScreen_Click" Margin="0,0,0,1" Height="34"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE740;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Big Screen" VerticalAlignment="Center"/></StackPanel></Button>
+            <TextBlock Text="TUNE" Foreground="#4E566B" FontSize="10" FontWeight="Bold" Margin="14,10,0,4"/>
+            <Button x:Name="StudioNav" Style="{StaticResource Nav}" Click="StudioNav_Click" Margin="0,0,0,1" Height="34"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7FC;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Controller Studio" VerticalAlignment="Center"/></StackPanel></Button>
+            <Button x:Name="OverlaysNav" Style="{StaticResource Nav}" Click="OverlaysNav_Click" Margin="0,0,0,1" Height="34"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE81E;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Overlays" VerticalAlignment="Center"/></StackPanel></Button>
+            <Button x:Name="DisplayNav" Style="{StaticResource Nav}" Click="DisplayNav_Click" Margin="0,0,0,1" Height="34"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7F4;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Display" VerticalAlignment="Center"/></StackPanel></Button>
+            <Button x:Name="PerformanceNav" Style="{StaticResource Nav}" Click="PerformanceNav_Click" Margin="0,0,0,1" Height="34"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE9D9;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Performance" VerticalAlignment="Center"/></StackPanel></Button>
+            <TextBlock Text="CREATE" Foreground="#4E566B" FontSize="10" FontWeight="Bold" Margin="14,10,0,4"/>
+            <Button x:Name="CapturesNav" Style="{StaticResource Nav}" Click="CapturesNav_Click" Margin="0,0,0,1" Height="34"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE714;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Captures" VerticalAlignment="Center"/></StackPanel></Button>
+            <Button x:Name="SoundNav" Style="{StaticResource Nav}" Click="SoundNav_Click" Margin="0,0,0,1" Height="34"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE767;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Soundboard" VerticalAlignment="Center"/></StackPanel></Button>
+            <TextBlock Text="APP" Foreground="#4E566B" FontSize="10" FontWeight="Bold" Margin="14,10,0,4"/>
+            <Button x:Name="StorageNav" Style="{StaticResource Nav}" Click="StorageNav_Click" Margin="0,0,0,1" Height="34"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xEDA2;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Storage" VerticalAlignment="Center"/></StackPanel></Button>
+            <Button x:Name="SystemNav" Style="{StaticResource Nav}" Click="SystemNav_Click" Margin="0,0,0,1" Height="34"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE713;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="System" VerticalAlignment="Center"/></StackPanel></Button>
+            <Button x:Name="AdminNav" Visibility="Collapsed" Style="{StaticResource Nav}" Click="AdminNav_Click" Margin="0,0,0,1" Height="34"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7EF;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Admin" VerticalAlignment="Center"/></StackPanel></Button>
+            <StackPanel x:Name="Filters" Margin="0,14,0,0"/>
+            <TextBlock Visibility="Collapsed" Text="LAUNCHERS" Foreground="#596076" FontSize="10" FontWeight="Bold" Margin="6,22,0,8"/>
+            <StackPanel x:Name="Launchers" Visibility="Collapsed"/>
           </StackPanel>
         </ScrollViewer>
       </DockPanel>

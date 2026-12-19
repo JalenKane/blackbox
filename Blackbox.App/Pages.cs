@@ -235,7 +235,7 @@ public sealed class OverlaysPage : ScrollViewer
             }, settings.MusicPosition, v => { settings.MusicPosition = v; MusicChanged(); })),
             Ui.Check("Show lyrics beside the song, when it has them", settings.MusicLyrics, v => { settings.MusicLyrics = v; MusicChanged(); }),
             Ui.Label("Lyrics come from lrclib.net; the song's title, artist and length are sent there while this is on.", 11, Ui.Dim),
-            Ui.Label("Shows while something is playing in Spotify, Apple Music, a browser or another player. Its keys are set under Music keys below.", 11, Ui.Dim));
+            Ui.Label("Shows while something is playing in Spotify, Apple Music, a browser or another player. Its keys are set under Music keys on this tab.", 11, Ui.Dim));
 
 
         var idBox = new TextBox { Text = settings.SpotifyClientId, Width = 320, Height = 30, MaxLength = 32, VerticalContentAlignment = VerticalAlignment.Center };
@@ -293,16 +293,12 @@ public sealed class OverlaysPage : ScrollViewer
                 });
         }
 
-        Content = Ui.Stack(Ui.Label("Overlays", 22, bold: true),
-
-            Ui.Label("Overlays appear over windowed and borderless games, not exclusive fullscreen.", 12, Ui.Dim, margin: new Thickness(0, 0, 0, 12)),
-            Ui.Card(CrosshairEditor.Build(settings, crosshair)),
-            Ui.Card(overlay),
-            Ui.Card(player),
-            Ui.Card(musicKeys.Editor()),
-            Ui.Card(Ui.Stack(VolumeKey(true), VolumeKey(false))),
-            Ui.Card(spotify),
-            Ui.Card(Hotkeys.Editor("Hide all overlays", "Press this at any time, also in a game, to hide or show every overlay.",
+        var tabs = new Dictionary<string, UIElement>
+        {
+            ["Crosshair"] = Ui.Stack(Ui.Card(CrosshairEditor.Build(settings, crosshair))),
+            ["FPS"] = Ui.Stack(Ui.Card(overlay)),
+            ["Music"] = Ui.Stack(Ui.Card(player), Ui.Card(musicKeys.Editor()), Ui.Card(Ui.Stack(VolumeKey(true), VolumeKey(false))), Ui.Card(spotify)),
+            ["Hide key"] = Ui.Stack(Ui.Card(Hotkeys.Editor("Hide all overlays", "Press this at any time, also in a game, to hide or show every overlay.",
                 () => (service.Settings.HideModifiers, service.Settings.HideKey), (3, 'H'),
                 (m, k) => Shortcut.Problem(m, k) ?? (UsedKeys.Taken(service.Settings, m, k, "hide") ? "Something else in STXCORE already uses that key." : null),
                 (m, k) =>
@@ -311,7 +307,19 @@ public sealed class OverlaysPage : ScrollViewer
                     (service.Settings.HideModifiers, service.Settings.HideKey) = (m, k);
                     service.Settings.Save();
                     return true;
-                })));
+                })))
+        };
+        var picker = new ContentControl { Focusable = false };
+        var page = new ContentControl { Focusable = false };
+        void Show(string name)
+        {
+            picker.Content = Ui.Segments(tabs.Keys, name, Show);
+            page.Content = tabs[name];
+        }
+        Show("Crosshair");
+        Content = Ui.Stack(Ui.Label("Overlays", 22, bold: true),
+            Ui.Label("Overlays appear over windowed and borderless games, not exclusive fullscreen.", 12, Ui.Dim, margin: new Thickness(0, 0, 0, 12)),
+            picker, page);
     }
 }
 /// <summary>A button that shows a system-wide shortcut and listens for a new one when clicked.</summary>

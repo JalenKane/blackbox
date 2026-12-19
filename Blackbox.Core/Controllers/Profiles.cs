@@ -206,6 +206,7 @@ public sealed class ProfileStore
         foreach (var s in new[] { p.Tuning.LeftStick ??= new(), p.Tuning.RightStick ??= new() })
         {
             if (!Enum.IsDefined(s.Shape)) s.Shape = DeadzoneShape.Circle;
+            if (s.Shape == DeadzoneShape.Square) s.Shape = DeadzoneShape.Cross; // no longer offered
             s.Inner = Clamp(s.Inner, 0, 0.6);
             s.Outer = Clamp(s.Outer, 0, 0.9);
             s.Sensitivity = Clamp(s.Sensitivity, 0.25, 2);

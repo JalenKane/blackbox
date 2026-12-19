@@ -33,7 +33,7 @@ public partial class MainWindow
         StudioHost.Content = _studio;
         _music = new MusicOverlay(_settings);
         PerformanceHost.Content = new PerformancePage(_performance, _stats);
-        OverlaysHost.Content = new OverlaysPage(_performance, _music);
+        OverlaysHost.Content = new OverlaysPage(_performance, _music, SetHideKey);
         _captures = new CaptureService(_settings);
         CapturesHost.Content = new CapturesPage(_captures, _settings);
         var storage = new StoragePage(() => _games);
@@ -91,9 +91,24 @@ public partial class MainWindow
             handled = true;
             return IntPtr.Zero;
         });
-        foreach (var (id, key) in new[] { (HideKeyId, 'H'), (ClipKeyId, 'C'), (ShotKeyId, 'S') })
+        if (!SetHideKey(_settings.HideModifiers, _settings.HideKey)) Log.Warn("The hide-overlays shortcut is already used by another program.");
+        foreach (var (id, key) in new[] { (ClipKeyId, 'C'), (ShotKeyId, 'S') })
             if (!RegisterHotKey(handle, id, 0x0001 | 0x0002 | 0x4000, key)) Log.Warn($"Ctrl+Alt+{key} is already used by another program.");
     }
+
+    /// <summary>Takes the new shortcut; if another program owns it, the previous one stays.</summary>
+    private bool SetHideKey(uint modifiers, uint key)
+    {
+        if (_preview) return true;
+        var handle = new System.Windows.Interop.WindowInteropHelper(this).EnsureHandle();
+        const uint noRepeat = 0x4000;
+        UnregisterHotKey(handle, HideKeyId);
+        if (RegisterHotKey(handle, HideKeyId, modifiers | noRepeat, key)) return true;
+        RegisterHotKey(handle, HideKeyId, _settings.HideModifiers | noRepeat, _settings.HideKey);
+        return false;
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool UnregisterHotKey(IntPtr window, int id);
 
     private const int HideKeyId = 40, ClipKeyId = 41, ShotKeyId = 42;
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool RegisterHotKey(IntPtr window, int id, uint modifiers, uint key);

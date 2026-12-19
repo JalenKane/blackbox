@@ -205,7 +205,60 @@ public sealed class PerformancePage : ScrollViewer
 /// <summary>Everything that draws over a game, in one place.</summary>
 public sealed class OverlaysPage : ScrollViewer
 {
-    public OverlaysPage(PerformanceService service, MusicOverlay music)
+    private static string Name(uint modifiers, uint key)
+    {
+        var k = System.Windows.Input.KeyInterop.KeyFromVirtualKey((int)key);
+        var text = k is >= System.Windows.Input.Key.D0 and <= System.Windows.Input.Key.D9 ? k.ToString()[1..] : k.ToString();
+        return Shortcut.Describe(modifiers, text);
+    }
+
+    private static UIElement HideKeyEditor(AppSettings settings, Func<uint, uint, bool> set)
+    {
+        var note = Ui.Label("Press this at any time, also in a game, to hide or show every overlay.", 11, Ui.Dim);
+        var listening = false;
+        Button change = null!;
+        void Done(string? message = null)
+        {
+            listening = false;
+            change.Content = Name(settings.HideModifiers, settings.HideKey);
+            if (message != null) note.Text = message;
+        }
+        change = Ui.Button(Name(settings.HideModifiers, settings.HideKey), () =>
+        {
+            listening = true;
+            change.Content = "Press the new keys…  (Esc cancels)";
+            change.Focus();
+        }, true);
+        change.MinWidth = 220;
+        change.LostKeyboardFocus += (_, _) => { if (listening) Done(); };
+        change.PreviewKeyDown += (_, e) =>
+        {
+            if (!listening) return;
+            e.Handled = true;
+            var pressed = e.Key == System.Windows.Input.Key.System ? e.SystemKey : e.Key;
+            if (pressed == System.Windows.Input.Key.Escape) { Done(); return; }
+            var held = System.Windows.Input.Keyboard.Modifiers; // same bit values as Windows uses
+            var key = (uint)System.Windows.Input.KeyInterop.VirtualKeyFromKey(pressed);
+            var modifiers = (uint)held;
+            var problem = Shortcut.Problem(modifiers, key);
+            if (problem != null) { note.Text = problem; return; } // keep listening
+            if (!set(modifiers, key)) { Done($"{Name(modifiers, key)} is used by another program. Kept the old one."); return; }
+            settings.HideModifiers = modifiers;
+            settings.HideKey = key;
+            settings.Save();
+            Done($"Saved. {Name(modifiers, key)} now hides and shows overlays.");
+        };
+        var reset = Ui.Button("Reset to Ctrl+Alt+H", () =>
+        {
+            if (!set(3, 'H')) { Done("Ctrl+Alt+H is used by another program."); return; }
+            (settings.HideModifiers, settings.HideKey) = (3, 'H');
+            settings.Save();
+            Done("Reset to Ctrl+Alt+H.");
+        });
+        return Ui.Stack(Ui.Heading("Hide all overlays"), Ui.Row(change, reset), note);
+    }
+
+    public OverlaysPage(PerformanceService service, MusicOverlay music, Func<uint, uint, bool> setHideKey)
     {
         VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
         Margin = new Thickness(26, 18, 8, 12);
@@ -240,10 +293,11 @@ public sealed class OverlaysPage : ScrollViewer
 
 
         Content = Ui.Stack(Ui.Label("Overlays", 22, bold: true),
-            Ui.Label("Press Ctrl+Alt+H at any time to hide or show every overlay.", 12, Ui.Accent),
+
             Ui.Label("Overlays appear over windowed and borderless games, not exclusive fullscreen.", 12, Ui.Dim, margin: new Thickness(0, 0, 0, 12)),
             Ui.Card(overlay),
-            Ui.Card(player));
+            Ui.Card(player),
+            Ui.Card(HideKeyEditor(service.Settings, setHideKey)));
     }
 }
 public sealed class SystemPage : ScrollViewer

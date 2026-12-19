@@ -147,6 +147,9 @@ static class AppTests
             }
         Check("game folder found above Unreal binaries", FolderSize.GameRoot(@"E:\Fortnite\FortniteGame\Binaries\Win64") == @"E:\Fortnite"
             && FolderSize.GameRoot(@"E:\Games\rl\Binaries\Win64") == @"E:\Games\rl" && FolderSize.GameRoot(@"E:\Steam\common\Game") == @"E:\Steam\common\Game");
+        Check("shortcut rules", Shortcut.Problem(3, 'H') == null && Shortcut.Problem(0, 0x78) == null && Shortcut.Problem(0, 'H') != null
+            && Shortcut.Problem(4, 'H') != null && Shortcut.Problem(3, 'C') != null && Shortcut.Problem(2, 0xA2) != null);
+        Check("shortcut described", Shortcut.Describe(3, "H") == "Ctrl+Alt+H" && Shortcut.Describe(0, "F9") == "F9");
         Directory.Delete(dir, true);
     }
 }

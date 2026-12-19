@@ -65,6 +65,31 @@ public static class OverlayState
     public static bool Hidden { get; set; }
 }
 
+/// <summary>Rules for a system-wide shortcut. Modifier bits are Windows': 1 Alt, 2 Ctrl, 4 Shift, 8 Windows.</summary>
+public static class Shortcut
+{
+    /// <returns>Why the combination cannot be used, or null if it can.</returns>
+    public static string? Problem(uint modifiers, uint key)
+    {
+        if (key is 0 or 0x10 or 0x11 or 0x12 or 0x5B or 0x5C or >= 0xA0 and <= 0xA5) return "Hold the modifiers and press another key.";
+        var function = key is >= 0x70 and <= 0x87;
+        if (!function && (modifiers & (1 | 2 | 8)) == 0) return "Add Ctrl, Alt or the Windows key, so typing does not trigger it. F1–F24 work on their own.";
+        if (modifiers == 3 && key is 'C' or 'S' or 'P' or 'N' or 'B') return "BLACKBOX already uses that one for clips, screenshots or music.";
+        return null;
+    }
+
+    public static string Describe(uint modifiers, string keyName)
+    {
+        var parts = new List<string>();
+        if ((modifiers & 2) != 0) parts.Add("Ctrl");
+        if ((modifiers & 1) != 0) parts.Add("Alt");
+        if ((modifiers & 4) != 0) parts.Add("Shift");
+        if ((modifiers & 8) != 0) parts.Add("Win");
+        parts.Add(keyName);
+        return string.Join("+", parts);
+    }
+}
+
 public static class MusicTime
 {
     public static string Format(TimeSpan t)
@@ -79,6 +104,8 @@ public sealed class AppSettings
     public bool BackgroundOnClose { get; set; } = true;
     public bool Overlay { get; set; }
     public bool MusicOverlay { get; set; }
+    public uint HideModifiers { get; set; } = 3;
+    public uint HideKey { get; set; } = 'H';
     public bool MusicLyrics { get; set; }
     public int ClipSeconds { get; set; } = 30;
     public int ClipFps { get; set; } = 60;

@@ -20,7 +20,6 @@ public partial class MainWindow : Window
     private readonly Dictionary<Platform, ImageSource?> _logos;
     private List<Game> _games = [];
     private HashSet<string> _runningKeys = [];
-    private List<Game> _results = [];
     private string _filter = "All games";
 
     private static void Arrive(System.Windows.FrameworkElement page)
@@ -85,6 +84,7 @@ public partial class MainWindow : Window
         var finished = games.Where(g => g.Install == InstallState.Installed && _games.Any(o => o.Key == g.Key && o.Install != InstallState.Installed))
             .Select(g => g.Title).ToList();
         _games = games;
+        _store.Scanned();
         _controllers.SetGames(games);
         Launchers.Children.Clear();
         foreach (var p in _library.Providers.Where(x => x.Platform != Platform.Custom))
@@ -109,8 +109,8 @@ public partial class MainWindow : Window
     private void Render()
     {
         var term = Game.Normalize(Search.Text);
-        var all = _games.Concat(_results.Where(r => _games.All(g => g.Key != r.Key)));
-        var wanted = all.Where(g => term.Length == 0 || Game.Normalize(g.Title).Contains(term) || _results.Any(r => r.Key == g.Key))
+        var wanted = _games.Where(g => g.Install != InstallState.NotInstalled)
+            .Where(g => term.Length == 0 || Game.Normalize(g.Title).Contains(term))
             .Where(g => _filter switch
             {
                 "All games" => true,
@@ -206,7 +206,6 @@ public partial class MainWindow : Window
     private void Search_Changed(object sender, TextChangedEventArgs e)
     {
         Hint.Visibility = Search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-        _results = [];
         Render();
     }
 
@@ -215,23 +214,18 @@ public partial class MainWindow : Window
         if (e.Key == Key.Enter) SteamSearch_Click(sender, e);
     }
 
-    private async void SteamSearch_Click(object sender, RoutedEventArgs e)
+    private void SteamSearch_Click(object sender, RoutedEventArgs e)
     {
-        var term = Search.Text.Trim();
-        if (term.Length < 2) { Status.Text = "Type at least two characters to search the Steam store."; return; }
-        Status.Text = $"Searching Steam for “{term}”…";
-        try
-        {
-            var found = await Catalog.SearchSteam(term);
-            if (term != Search.Text.Trim()) return;
-            _results = found.Select(GameLibrary.FromCatalog).ToList();
-            Render();
-            Status.Text = $"{found.Count} Steam results. Other stores have no public search, so only listed titles can be shown for them.";
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
-        {
-            Status.Text = "Steam store search failed. Check your internet connection and try again.";
-        }
+        ShowPage("Store");
+        _store.Search(Search.Text.Trim());
+    }
+
+    /// <summary>A game picked in the Store: its Steam page, or the other launcher's own page for it.</summary>
+    private void OpenFromStore(Game game)
+    {
+        if (game.Platform != Platform.Steam) Act(game, new Card(game, null).Primary);
+        else if (_library.For(Platform.Steam).Find().Installed) Status.Text = SteamProvider.OpenStorePage(game.Id).Message;
+        else Status.Text = "Steam was not found on this PC.";
     }
 
     private void Refresh_Click(object sender, RoutedEventArgs e)

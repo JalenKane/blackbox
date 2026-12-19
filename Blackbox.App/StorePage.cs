@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -11,18 +11,20 @@ namespace Blackbox.App;
 /// <summary>Games you don't have, from Steam and Epic. A click opens the game's own store page.</summary>
 public sealed class StorePage : DockPanel
 {
-    private static readonly string[] Tabs = ["Deals", "Top sellers", "New", "Coming soon", "Free on Epic"];
+    private static readonly string[] Tabs = ["All games", "Deals", "Top sellers", "New", "Coming soon", "Free on Epic"];
     private readonly Func<IEnumerable<Game>> _library;
     private readonly ContentControl _tabs = new() { Focusable = false };
     private readonly WrapPanel _cards = new();
     private readonly TextBlock _note = Ui.Label("", 12, Ui.Dim);
     private readonly TextBox _search = new() { Height = 36, Width = 360, Padding = new Thickness(12, 0, 12, 0), VerticalContentAlignment = VerticalAlignment.Center };
-    private string _tab = "Deals";
+    private string _tab = "All games";
+    private readonly Action<Game> _open;
     private int _asked;
 
-    public StorePage(Func<IEnumerable<Game>> library)
+    public StorePage(Func<IEnumerable<Game>> library, Action<Game> open)
     {
         _library = library;
+        _open = open;
         Margin = new Thickness(26, 18, 8, 12);
         _search.KeyDown += (_, e) => { if (e.Key == Key.Enter) _ = Load(_search.Text.Trim()); };
         var top = Ui.Stack(Ui.Label("Store", 22, bold: true),
@@ -32,7 +34,30 @@ public sealed class StorePage : DockPanel
         SetDock(top, Dock.Top);
         Children.Add(top);
         Children.Add(new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = _cards });
-        IsVisibleChanged += (_, _) => { if (IsVisible && _cards.Children.Count == 0) _ = Load(""); };
+        IsVisibleChanged += (_, _) => { if (IsVisible && (_cards.Children.Count == 0 || _tab == "All games" && _search.Text.Length == 0)) _ = Load(""); };
+    }
+
+    /// <summary>The first scan can finish after the page is already open.</summary>
+    public void Scanned()
+    {
+        if (IsVisible && _cards.Children.Count == 0 && _tab == "All games" && _search.Text.Length == 0) _ = Load("");
+    }
+
+    public void Search(string term)
+    {
+        _search.Text = term;
+        _ = Load(term);
+    }
+
+    /// <summary>A listed game that is not installed, with the same cover art the library used.</summary>
+    private UIElement Listed(Game game)
+    {
+        var art = new Card(game, null);
+        var picture = new Border { Height = 200, CornerRadius = new CornerRadius(12), Background = art.Tint };
+        void Paint() { if (art.Art != null) picture.Background = new ImageBrush(art.Art) { Stretch = art.ArtStretch }; }
+        art.PropertyChanged += (_, _) => Paint();
+        Paint();
+        return Tile(picture, game.Title, Ui.Label(Game.PlatformName(game.Platform), 11, Ui.Dim, margin: new Thickness(0, 6, 0, 0)), () => _open(game));
     }
 
     private async Task Load(string term)
@@ -42,6 +67,13 @@ public sealed class StorePage : DockPanel
         _tabs.Content = Ui.Segments(Tabs, term.Length > 0 ? "" : tab, name => { _tab = name; _search.Clear(); _ = Load(""); });
         _cards.Children.Clear();
         _note.Text = "Loading…";
+        if (term.Length == 0 && tab == "All games")
+        {
+            var listed = _library().Where(g => g.Install == InstallState.NotInstalled).ToList();
+            foreach (var game in listed) _cards.Children.Add(Listed(game));
+            _note.Text = listed.Count == 0 ? "Still scanning your games. Open this tab again in a moment." : "";
+            return;
+        }
         try
         {
             var items = term.Length > 0 ? await Store.Search(term) : tab switch
@@ -85,15 +117,24 @@ public sealed class StorePage : DockPanel
                 CornerRadius = new CornerRadius(6), Padding = new Thickness(6, 2, 6, 2), Margin = new Thickness(0, 0, 8, 0)
             });
         price.Children.Add(Ui.Label(item.Price, 13, Ui.Accent, true, new Thickness(0)));
-        var title = Ui.Label(item.Title, 13, bold: true, margin: new Thickness(0, 8, 0, 0));
+        return Tile(picture, item.Title, price, () =>
+        {
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(item.Url) { UseShellExecute = true }); }
+            catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { Log.Warn("Store page: " + e.Message); }
+        });
+    }
+
+    private static UIElement Tile(Border picture, string name, UIElement below, Action clicked)
+    {
+        var title = Ui.Label(name, 13, bold: true, margin: new Thickness(0, 8, 0, 0));
         title.TextWrapping = TextWrapping.NoWrap;
         title.TextTrimming = TextTrimming.CharacterEllipsis;
 
         var card = new Border
         {
-            Child = Ui.Stack(picture, title, price), Width = 262, Padding = new Thickness(8, 8, 8, 12), Margin = new Thickness(0, 0, 16, 16),
+            Child = Ui.Stack(picture, title, below), Width = 262, Padding = new Thickness(8, 8, 8, 12), Margin = new Thickness(0, 0, 16, 16),
             CornerRadius = new CornerRadius(16), Background = Ui.Brush("#121622"), BorderBrush = Ui.Line, BorderThickness = new Thickness(1),
-            Cursor = Cursors.Hand, ToolTip = item.Title, RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = new ScaleTransform()
+            Cursor = Cursors.Hand, ToolTip = name, RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = new ScaleTransform()
         };
         void Grow(double to)
         {
@@ -103,11 +144,7 @@ public sealed class StorePage : DockPanel
         }
         card.MouseEnter += (_, _) => { Grow(1.03); card.BorderBrush = Ui.Accent; };
         card.MouseLeave += (_, _) => { Grow(1); card.BorderBrush = Ui.Line; };
-        card.MouseLeftButtonUp += (_, _) =>
-        {
-            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(item.Url) { UseShellExecute = true }); }
-            catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { Log.Warn("Store page: " + e.Message); }
-        };
+        card.MouseLeftButtonUp += (_, _) => clicked();
         return card;
     }
 }

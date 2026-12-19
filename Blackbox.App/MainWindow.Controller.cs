@@ -19,6 +19,7 @@ public partial class MainWindow
     private MusicOverlay _music = null!;
     private CaptureService _captures = null!;
     private CrosshairOverlay _crosshair = null!;
+    private StorePage _store = null!;
     private Tray? _tray;
     private bool _preview, _toldAboutTray, _restarting;
     private readonly ContentControl _quick = new();
@@ -40,7 +41,7 @@ public partial class MainWindow
         CapturesHost.Content = new CapturesPage(_captures, _settings, SetClipKey);
         var storage = new StoragePage(() => _games);
         StorageHost.Content = storage;
-        StoreHost.Content = new StorePage(() => _games);
+        StoreHost.Content = _store = new StorePage(() => _games, OpenFromStore);
         _controllers.GamesChanged += () => { if (storage.IsVisible) _ = storage.Refresh(); };
         SystemHost.Content = new SystemPage(_settings, () => _controllers.Engine.Devices, Restart, Exit);
 

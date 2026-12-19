@@ -130,12 +130,12 @@
         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <Border CornerRadius="9" Background="#11141C" BorderBrush="#1F2431" BorderThickness="1" Height="38">
           <Grid>
-            <TextBlock x:Name="Hint" Text="Find a game…  (press Enter to search the Steam store)" Foreground="#596076" VerticalAlignment="Center" Margin="14,0"/>
+            <TextBlock x:Name="Hint" Text="Find a game…  (press Enter to search the Store)" Foreground="#596076" VerticalAlignment="Center" Margin="14,0"/>
             <TextBox x:Name="Search" Background="Transparent" BorderThickness="0" Foreground="#F2F4F8" CaretBrush="#F2F4F8"
                      VerticalContentAlignment="Center" Margin="11,0" TextChanged="Search_Changed" KeyDown="Search_KeyDown"/>
           </Grid>
         </Border>
-        <Button Grid.Column="1" Style="{StaticResource Ghost}" Content="SEARCH STEAM" Height="38" Margin="10,0,0,0" Click="SteamSearch_Click"/>
+        <Button Grid.Column="1" Style="{StaticResource Ghost}" Content="SEARCH STORE" Height="38" Margin="10,0,0,0" Click="SteamSearch_Click"/>
         <Button Grid.Column="2" Style="{StaticResource Ghost}" Content="REFRESH" Height="38" Margin="10,0,0,0" Click="Refresh_Click"/>
         <Button Grid.Column="3" Style="{StaticResource Primary}" Content="+ ADD GAME" Height="38" Margin="10,0,0,0" Click="AddGame_Click"/>
       </Grid>

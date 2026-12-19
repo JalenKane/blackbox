@@ -16,7 +16,6 @@ public partial class MainWindow
     private readonly StatsStore _stats = new();
     private readonly AppSettings _settings = AppSettings.Load();
     private PerformanceService _performance = null!;
-    private InputOverlays _inputs = null!;
     private Tray? _tray;
     private bool _preview, _toldAboutTray, _restarting;
     private readonly ContentControl _quick = new();
@@ -30,8 +29,7 @@ public partial class MainWindow
         _studio = new StudioPage(_controllers);
         _performance = new PerformanceService(_stats, _settings);
         StudioHost.Content = _studio;
-        _inputs = new InputOverlays(_settings, () => _controllers.Engine.Devices.FirstOrDefault());
-        PerformanceHost.Content = new PerformancePage(_performance, _stats, _inputs);
+        PerformanceHost.Content = new PerformancePage(_performance, _stats);
         SystemHost.Content = new SystemPage(_settings, () => _controllers.Engine.Devices, Restart, Exit);
 
         // Quick profile switcher in the sidebar.
@@ -43,7 +41,6 @@ public partial class MainWindow
             var keys = running.Select(r => r.Key).ToHashSet();
             if (!keys.SetEquals(_runningKeys)) { _runningKeys = keys; Render(); }
             _performance.SetRunning(running, processes);
-            _inputs.SetGameRunning(running.Count > 0);
         };
         BuildQuickSwitch();
     }
@@ -106,7 +103,6 @@ public partial class MainWindow
         }
         _monitor.Dispose();
         _performance.Dispose();
-        _inputs.Dispose();
         if (!_preview) _controllers.Dispose();
         _tray?.Dispose();
         base.OnClosed(e);

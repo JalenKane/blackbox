@@ -45,8 +45,6 @@ public static class Log
 
 public enum OverlayPosition { TopLeft, TopCenter, TopRight, CenterLeft, CenterRight, BottomLeft, BottomCenter, BottomRight }
 public enum OverlayDetail { FpsOnly, Everything }
-public enum OverlayModel { Auto, DualSense, DualShock4, XboxOne, Xbox360 }
-public enum OverlaySize { Small, Medium, Large }
 
 public static class OverlayLayout
 {
@@ -67,12 +65,6 @@ public sealed class AppSettings
     public bool Overlay { get; set; }
     public OverlayPosition OverlayPosition { get; set; } = OverlayPosition.TopLeft;
     public OverlayDetail OverlayDetail { get; set; } = OverlayDetail.Everything;
-    public bool ControllerOverlay { get; set; }
-    public bool KeyboardOverlay { get; set; }
-    public OverlayModel OverlayModel { get; set; } = OverlayModel.Auto;
-    public OverlaySize InputOverlaySize { get; set; } = OverlaySize.Medium;
-    public OverlayPosition ControllerOverlayPosition { get; set; } = OverlayPosition.BottomLeft;
-    public OverlayPosition KeyboardOverlayPosition { get; set; } = OverlayPosition.BottomRight;
     public const string OfficialRepo = "JalenKane/blackbox";
     /// <summary>GitHub "owner/name" that publishes BLACKBOX releases. Checked only when the button is pressed.</summary>
     public string UpdateRepo { get; set; } = OfficialRepo;

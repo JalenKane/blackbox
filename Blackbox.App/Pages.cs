@@ -112,7 +112,7 @@ public sealed class FrameGraph : FrameworkElement
 
 public sealed class PerformancePage : ScrollViewer
 {
-    public PerformancePage(PerformanceService service, StatsStore stats, InputOverlays inputs)
+    public PerformancePage(PerformanceService service, StatsStore stats)
     {
         VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
         Margin = new Thickness(26, 18, 8, 12);
@@ -172,31 +172,6 @@ public sealed class PerformancePage : ScrollViewer
                 ("Center left", OverlayPosition.CenterLeft), ("Center right", OverlayPosition.CenterRight),
                 ("Bottom left", OverlayPosition.BottomLeft), ("Bottom middle", OverlayPosition.BottomCenter), ("Bottom right", OverlayPosition.BottomRight)
             }, settings.OverlayPosition, v => { settings.OverlayPosition = v; Apply(); })));
-        void Changed() { settings.Save(); inputs.Preview(); }
-        (string, OverlayPosition)[] positions =
-        [
-            ("Top left", OverlayPosition.TopLeft), ("Top middle", OverlayPosition.TopCenter), ("Top right", OverlayPosition.TopRight),
-            ("Center left", OverlayPosition.CenterLeft), ("Center right", OverlayPosition.CenterRight),
-            ("Bottom left", OverlayPosition.BottomLeft), ("Bottom middle", OverlayPosition.BottomCenter), ("Bottom right", OverlayPosition.BottomRight)
-        ];
-        var input = Ui.Stack(Ui.Heading("Input overlays"),
-            Ui.Check("Show my controller while playing", settings.ControllerOverlay, v => { settings.ControllerOverlay = v; Changed(); }),
-            Ui.Label("Controller"),
-            Ui.Row(Ui.Combo(new[]
-            {
-                ("Match my controller", OverlayModel.Auto), ("DualSense", OverlayModel.DualSense), ("DualShock 4", OverlayModel.DualShock4),
-                ("Xbox One / Series", OverlayModel.XboxOne), ("Xbox 360", OverlayModel.Xbox360)
-            }, settings.OverlayModel, v => { settings.OverlayModel = v; Changed(); })),
-            Ui.Label("Controller position"),
-            Ui.Row(Ui.Combo(positions, settings.ControllerOverlayPosition, v => { settings.ControllerOverlayPosition = v; Changed(); })),
-            Ui.Check("Show my keyboard while playing", settings.KeyboardOverlay, v => { settings.KeyboardOverlay = v; Changed(); }),
-            Ui.Label("Keyboard position"),
-            Ui.Row(Ui.Combo(positions, settings.KeyboardOverlayPosition, v => { settings.KeyboardOverlayPosition = v; Changed(); })),
-            Ui.Label("Size"),
-            Ui.Row(Ui.Combo(new[] { ("Small", OverlaySize.Small), ("Medium", OverlaySize.Medium), ("Large", OverlaySize.Large) },
-                settings.InputOverlaySize, v => { settings.InputOverlaySize = v; Changed(); })),
-            Ui.Label("Photos: Evan-Amos, Wikimedia contributor 32bitmaschine (public domain); DualSense by Alex Cochrane (CC BY-SA 4.0, background removed).", 10, Ui.Dim));
-
         var history = new StackPanel();
         void BuildHistory()
         {
@@ -209,7 +184,6 @@ public sealed class PerformancePage : ScrollViewer
         Content = Ui.Stack(Ui.Label("Performance", 22, bold: true), permission, tiles,
             Ui.Card(Ui.Stack(Ui.Heading("Frame time (lines at 60 and 30 FPS)"), graph, frameText)),
             Ui.Card(overlay),
-            Ui.Card(input),
             Ui.Card(Ui.Stack(Ui.Heading("Recent sessions"), history)),
             Ui.Label("CPU temperature is not shown: Windows provides no safe way to read it without a low-level driver.", 11, Ui.Dim));
 

@@ -91,7 +91,7 @@ public partial class MainWindow : Window
         if (finished.Count > 0) Status.Text = $"Installed: {string.Join(", ", finished)}.";
         else if (_library.Errors.Count > 0) Status.Text = "Some launchers could not be read. " + string.Join("  ", _library.Errors);
         else if (Status.Text.StartsWith("Scanning"))
-            Status.Text = $"{games.Count(g => g.Install == InstallState.Installed)} installed games found. BLACKBOX opens official launchers; it never downloads games itself.";
+            Status.Text = $"{games.Count(g => g.Install == InstallState.Installed)} installed games found. STXCORE opens official launchers; it never downloads games itself.";
     }
 
     private void Render()

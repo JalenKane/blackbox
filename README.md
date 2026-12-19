@@ -1,4 +1,4 @@
-﻿# BLACKBOX
+﻿# STXCORE
 
 A Windows game hub: library across launchers, controller customization, playtime and performance tracking.
 

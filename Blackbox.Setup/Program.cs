@@ -16,8 +16,8 @@ public static class Program
 
     private static IEnumerable<string> Shortcuts() =>
     [
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "BLACKBOX.lnk"),
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "BLACKBOX.lnk")
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "STXCORE.lnk"),
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "STXCORE.lnk")
     ];
 
     [STAThread]
@@ -31,7 +31,7 @@ public static class Program
             // "--preview <png>" draws the first-install dialog, for checking the design.
             if (args is ["--preview", var png])
             {
-                Dialog.Capture(Dialog.Build("Install BLACKBOX?", "It installs for your account only and needs no administrator rights.", "Install", "Cancel", false), png);
+                Dialog.Capture(Dialog.Build("Install STXCORE?", "It installs for your account only and needs no administrator rights.", "Install", "Cancel", false), png);
                 return 0;
             }
             Install();
@@ -58,17 +58,18 @@ public static class Program
     {
         // An update asks nothing: the choices made at first install stay as they are.
         var updating = File.Exists(Path.Combine(DefaultDir, "BLACKBOX.exe"));
-        if (!updating && !Dialog.Ask("Install BLACKBOX?", "It installs for your account only and needs no administrator rights.", "Install", "Cancel")) return;
+        if (!updating && !Dialog.Ask("Install STXCORE?", "It installs for your account only and needs no administrator rights.", "Install", "Cancel")) return;
 
         // The app closes itself just after starting an update, so give it time.
         for (var i = 0; i < 40 && Running(); i++) Thread.Sleep(500);
         while (Running())
-            if (!Dialog.Ask("BLACKBOX is still open", "Right-click its tray icon and choose Exit, then continue.", "Continue", "Cancel")) return;
+            if (!Dialog.Ask("STXCORE is still open", "Right-click its tray icon and choose Exit, then continue.", "Continue", "Cancel")) return;
 
         Extract(DefaultDir);
         var app = Path.Combine(DefaultDir, "BLACKBOX.exe");
-        var setup = Path.Combine(DefaultDir, "Uninstall BLACKBOX.exe");
+        var setup = Path.Combine(DefaultDir, "Uninstall STXCORE.exe");
         File.Copy(Environment.ProcessPath!, setup, true);
+        RemoveOldNames();
 
         dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")!)!;
         foreach (var link in Shortcuts())
@@ -80,7 +81,7 @@ public static class Program
         }
         using (var key = Registry.CurrentUser.CreateSubKey(UninstallKey))
         {
-            key.SetValue("DisplayName", "BLACKBOX");
+            key.SetValue("DisplayName", "STXCORE");
             key.SetValue("DisplayVersion", Assembly.GetExecutingAssembly().GetName().Version!.ToString(3));
             key.SetValue("DisplayIcon", app);
             key.SetValue("InstallLocation", DefaultDir);
@@ -90,17 +91,24 @@ public static class Program
         using (var run = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run"))
         {
             var startup = updating ? run.GetValue("BLACKBOX") != null
-                : Dialog.Ask("Start with Windows?", "BLACKBOX can start quietly in the background when you sign in. You can change this later under System.", "Yes, start it", "No");
+                : Dialog.Ask("Start with Windows?", "STXCORE can start quietly in the background when you sign in. You can change this later under System.", "Yes, start it", "No");
             if (startup) run.SetValue("BLACKBOX", $"\"{app}\" --background");
             else run.DeleteValue("BLACKBOX", false);
         }
         Process.Start(new ProcessStartInfo(app) { UseShellExecute = true });
     }
 
+    /// <summary>Shortcuts and the uninstaller from before the app was renamed.</summary>
+    private static void RemoveOldNames()
+    {
+        foreach (var link in Shortcuts()) File.Delete(Path.Combine(Path.GetDirectoryName(link)!, "BLACKBOX.lnk"));
+        File.Delete(Path.Combine(DefaultDir, "Uninstall BLACKBOX.exe"));
+    }
+
     private static void Uninstall()
     {
-        if (!Dialog.Ask("Remove BLACKBOX?", "Your profiles and play history are kept.", "Remove", "Cancel", careful: true)) return;
-        if (Running()) { Dialog.Info("Right-click the tray icon and choose Exit, then uninstall again.", "BLACKBOX is still open"); return; }
+        if (!Dialog.Ask("Remove STXCORE?", "Your profiles and play history are kept.", "Remove", "Cancel", careful: true)) return;
+        if (Running()) { Dialog.Info("Right-click the tray icon and choose Exit, then uninstall again.", "STXCORE is still open"); return; }
 
         var dir = DefaultDir;
         var app = Path.Combine(dir, "BLACKBOX.exe");

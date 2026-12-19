@@ -5,7 +5,7 @@ using System.Windows.Media.Animation;
 
 namespace Blackbox.App.Studio;
 
-/// <summary>Small builders so the studio pages match the existing BLACKBOX look.</summary>
+/// <summary>Small builders so the studio pages match the existing STXCORE look.</summary>
 public static class Ui
 {
     public static SolidColorBrush Brush(string hex)

@@ -92,7 +92,7 @@ public sealed class ControllerConfig
     public bool AutoSwitch { get; set; } = true;
     public bool Notifications { get; set; } = true;
     public bool HidePhysical { get; set; } = true;
-    /// <summary>Keep the virtual controller plugged in while BLACKBOX is open. Some games only see pads present at launch.</summary>
+    /// <summary>Keep the virtual controller plugged in while STXCORE is open. Some games only see pads present at launch.</summary>
     public bool KeepConnected { get; set; } = true;
     /// <summary>Which controller games see. Auto matches the physical one.</summary>
     public VirtualType VirtualType { get; set; } = VirtualType.Auto;
@@ -176,8 +176,8 @@ public sealed class ProfileStore
         if (new FileInfo(path).Length > 256 * 1024) throw new InvalidDataException("That file is too large to be a profile.");
         Profile? p;
         try { p = JsonSerializer.Deserialize<Profile>(File.ReadAllText(path), Json); }
-        catch (JsonException) { throw new InvalidDataException("That file is not a BLACKBOX controller profile."); }
-        if (p == null) throw new InvalidDataException("That file is not a BLACKBOX controller profile.");
+        catch (JsonException) { throw new InvalidDataException("That file is not a STXCORE controller profile."); }
+        if (p == null) throw new InvalidDataException("That file is not a STXCORE controller profile.");
         Sanitize(p);
         p.Id = Guid.NewGuid().ToString("N");
         return Add(p);

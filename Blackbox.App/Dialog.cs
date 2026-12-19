@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -9,10 +9,10 @@ using System.Windows.Media.Imaging;
 
 namespace Blackbox.App;
 
-/// <summary>BLACKBOX's own pop-ups. Self-contained so the installer can use the same file.</summary>
+/// <summary>STXCORE's own pop-ups. Self-contained so the installer can use the same file.</summary>
 public static class Dialog
 {
-    public static void Info(string message, string title = "BLACKBOX") => Show(title, message, "OK", null, false);
+    public static void Info(string message, string title = "STXCORE") => Show(title, message, "OK", null, false);
 
     /// <param name="careful">For risky actions: Enter picks the "no" button.</param>
     public static bool Ask(string title, string message, string yes = "Yes", string no = "Not now", bool careful = false) =>
@@ -52,8 +52,8 @@ public static class Dialog
         buttons.Children.Add(accept);
 
         var body = new StackPanel();
-        body.Children.Add(Text("◼  BLACKBOX", 11, "#7C86A0", FontWeights.Bold, new Thickness(0, 0, 0, 16)));
-        if (title != "BLACKBOX") body.Children.Add(Text(title, 19, "#FFFFFF", FontWeights.SemiBold, new Thickness(0, 0, 0, 8)));
+        body.Children.Add(Text("◼  STXCORE", 11, "#7C86A0", FontWeights.Bold, new Thickness(0, 0, 0, 16)));
+        if (title != "STXCORE") body.Children.Add(Text(title, 19, "#FFFFFF", FontWeights.SemiBold, new Thickness(0, 0, 0, 8)));
         body.Children.Add(Text(message, 13, "#AEB6CA", FontWeights.Normal, new Thickness(0, 0, 0, 22)));
         body.Children.Add(buttons);
 

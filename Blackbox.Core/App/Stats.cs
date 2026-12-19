@@ -24,7 +24,7 @@ public sealed class GameStats
     public List<string>? Categories { get; set; }
 }
 
-/// <summary>Playtime, history and categories. Time is only counted while BLACKBOX is running.</summary>
+/// <summary>Playtime, history and categories. Time is only counted while STXCORE is running.</summary>
 public sealed class StatsStore
 {
     public static readonly string[] AllCategories = ["Competitive", "Story Games", "Multiplayer"];

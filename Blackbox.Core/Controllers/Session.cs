@@ -140,7 +140,7 @@ public static class Compatibility
         var list = new List<string>();
         if (Win.IsRunning("steam"))
             list.Add("Steam is running. If Steam Input is enabled for a controller or game it will translate input too; turn it off for that game to avoid doubled settings.");
-        if (Win.IsRunning("DS4Windows")) list.Add("DS4Windows is running and will conflict. Close it while using BLACKBOX profiles.");
+        if (Win.IsRunning("DS4Windows")) list.Add("DS4Windows is running and will conflict. Close it while using STXCORE profiles.");
         if (Win.IsRunning("reWASDEngine", "reWASD")) list.Add("reWASD is running and may conflict.");
         if (Win.IsRunning("DSX")) list.Add("DSX is running and may conflict.");
         if (gameKey != null && (gameKey.Contains("sugar") || gameKey.Contains("fortnite")))

@@ -1,4 +1,9 @@
-<Project>
+﻿<Project>
+  <PropertyGroup>
+    <!-- The name Windows shows. File names keep the old one so installed copies can update. -->
+    <AssemblyTitle>STXCORE</AssemblyTitle>
+    <Product>STXCORE</Product>
+  </PropertyGroup>
   <!-- Release builds must not carry the build machine's folder names. -->
   <PropertyGroup Condition="'$(Configuration)' == 'Release'">
     <DebugType>none</DebugType>

@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO.Compression;
 using System.IO.Pipes;
 using System.Net.Http;
@@ -23,7 +23,7 @@ public static class Ffmpeg
     public static async Task Install(IProgress<string>? progress = null)
     {
         using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(20) };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("BLACKBOX-App");
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("STXCORE-App");
         using var release = JsonDocument.Parse(await http.GetStringAsync("https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/latest"));
         var asset = release.RootElement.GetProperty("assets").EnumerateArray().FirstOrDefault(a => a.GetProperty("name").GetString() == Asset);
         if (asset.ValueKind != JsonValueKind.Object) throw new InvalidOperationException("The recorder download is not available right now.");

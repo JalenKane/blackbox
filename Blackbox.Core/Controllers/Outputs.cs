@@ -265,7 +265,7 @@ public static class HidHide
         return true;
     }
 
-    /// <summary>Undoes Hide. Also called at startup in case BLACKBOX was killed.</summary>
+    /// <summary>Undoes Hide. Also called at startup in case STXCORE was killed.</summary>
     public static void Restore()
     {
         try

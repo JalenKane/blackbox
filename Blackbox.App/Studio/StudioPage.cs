@@ -536,13 +536,13 @@ public sealed class StudioPage : DockPanel
         var c = Store.Config;
         var panel = Ui.Stack(Ui.Card(Ui.Stack(
             Ui.Check("Switch profiles automatically when a game starts and stops", c.AutoSwitch, v => { c.AutoSwitch = v; _hub.Save(); }),
-            Ui.Check("Keep the virtual controller connected while BLACKBOX is open (recommended)", c.KeepConnected, v => { c.KeepConnected = v; _hub.Save(); }),
+            Ui.Check("Keep the virtual controller connected while STXCORE is open (recommended)", c.KeepConnected, v => { c.KeepConnected = v; _hub.Save(); }),
             Ui.Label("Controller that games see"),
             Ui.Combo(new[] { ("Match my controller", VirtualType.Auto), ("Xbox", VirtualType.Xbox), ("PlayStation (DualShock 4)", VirtualType.PlayStation) },
                 c.VirtualType, v => { c.VirtualType = v; _hub.Save(); }),
             Ui.Check("Show controller notifications", c.Notifications, v => { c.Notifications = v; _hub.Save(); }),
             Ui.Check("Hide the physical controller from games while translating (needs HidHide)", c.HidePhysical, v => { c.HidePhysical = v; _hub.Save(); }),
-            Ui.Label("Translation runs while BLACKBOX is open (minimized is fine).", 11, Ui.Dim))));
+            Ui.Label("Translation runs while STXCORE is open (minimized is fine).", 11, Ui.Dim))));
 
         panel.Children.Add(Driver("Virtual controller driver (ViGEmBus)", _hub.Engine.ViGEmAvailable, DriverSetup.ViGEmRepo,
             "Required to change what games receive from sticks, triggers and buttons. Windows only lets a driver create a controller. "
@@ -568,7 +568,7 @@ public sealed class StudioPage : DockPanel
             button = Ui.Button("Set up…", async () =>
             {
                 if (!Dialog.Ask("Install driver?",
-                        $"BLACKBOX will download the latest installer from github.com/{repo}, check its signature and run it.\n\nIt installs a system driver, so Windows asks for administrator approval and may need a restart.",
+                        $"STXCORE will download the latest installer from github.com/{repo}, check its signature and run it.\n\nIt installs a system driver, so Windows asks for administrator approval and may need a restart.",
                         "Install", "Cancel", careful: true)) return;
                 button!.IsEnabled = false;
                 status.Text = "Downloading and verifying…";

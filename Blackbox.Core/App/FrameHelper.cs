@@ -1,12 +1,12 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO.Pipes;
 using System.Text.Json;
 
 namespace Blackbox.Core;
 
 /// <summary>
-/// Frame timing without signing out: a copy of BLACKBOX runs with administrator approval, reads the frame
-/// events and sends numbers back over a pipe. It accepts only process ids, and exits when BLACKBOX does.
+/// Frame timing without signing out: a copy of STXCORE runs with administrator approval, reads the frame
+/// events and sends numbers back over a pipe. It accepts only process ids, and exits when STXCORE does.
 /// </summary>
 public sealed class ElevatedFrames : IDisposable
 {

@@ -74,7 +74,7 @@ public static class Shortcut
         if (key is 0 or 0x10 or 0x11 or 0x12 or 0x5B or 0x5C or >= 0xA0 and <= 0xA5) return "Hold the modifiers and press another key.";
         var function = key is >= 0x70 and <= 0x87;
         if (!function && (modifiers & (1 | 2 | 8)) == 0) return "Add Ctrl, Alt or the Windows key, so typing does not trigger it. F1–F24 work on their own.";
-        if (modifiers == 3 && key is 'C' or 'S' or 'P' or 'N' or 'B') return "BLACKBOX already uses that one for clips, screenshots or music.";
+        if (modifiers == 3 && key is 'C' or 'S' or 'P' or 'N' or 'B') return "STXCORE already uses that one for clips, screenshots or music.";
         return null;
     }
 
@@ -118,7 +118,7 @@ public sealed class AppSettings
     public OverlayPosition OverlayPosition { get; set; } = OverlayPosition.TopLeft;
     public OverlayDetail OverlayDetail { get; set; } = OverlayDetail.Everything;
     public const string OfficialRepo = "JalenKane/blackbox";
-    /// <summary>GitHub "owner/name" that publishes BLACKBOX releases. Checked only when the button is pressed.</summary>
+    /// <summary>GitHub "owner/name" that publishes STXCORE releases. Checked only when the button is pressed.</summary>
     public string UpdateRepo { get; set; } = OfficialRepo;
 
     private static string FilePath => Path.Combine(AppPaths.Data, "app.json");
@@ -194,7 +194,7 @@ public static class Backup
                 catch (JsonException) { throw new InvalidDataException($"{entry.FullName} in the backup is damaged."); }
                 pending.Add((entry.FullName, bytes));
             }
-        if (pending.Count == 0) throw new InvalidDataException("That file is not a BLACKBOX backup.");
+        if (pending.Count == 0) throw new InvalidDataException("That file is not a STXCORE backup.");
         Directory.CreateDirectory(data);
         foreach (var (name, bytes) in pending)
         {
@@ -252,7 +252,7 @@ public static class Updater
     private static HttpClient Client()
     {
         var http = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("BLACKBOX-App");
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("STXCORE-App");
         return http;
     }
 }
@@ -301,7 +301,7 @@ public static class SystemChecks
     /// <summary>Plain-text report. User folder names are removed so it is safe to share.</summary>
     public static string Report(IEnumerable<Check> checks)
     {
-        var text = "BLACKBOX diagnostics " + DateTime.Now.ToString("g") + "\n\n"
+        var text = "STXCORE diagnostics " + DateTime.Now.ToString("g") + "\n\n"
                    + string.Join("\n", checks.Select(c => $"[{c.State}] {c.Name}: {c.Detail}")) + "\n\nRecent log:\n" + Log.Tail(100);
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         return text.Replace(home, "%USERPROFILE%", StringComparison.OrdinalIgnoreCase);

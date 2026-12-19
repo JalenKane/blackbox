@@ -18,7 +18,7 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
-        // Diagnostics: "BLACKBOX.exe --scan out.json" writes what was detected, without opening a window.
+        // Diagnostics: "STXCORE.exe --scan out.json" writes what was detected, without opening a window.
         if (e.Args is ["--scan", var output])
         {
             var library = new GameLibrary();
@@ -110,7 +110,7 @@ public partial class App : Application
             {
                 // Ask the running copy (possibly in the tray) to show itself.
                 if (EventWaitHandle.TryOpenExisting(ShowSignal, out var running)) running.Set();
-                else Dialog.Info("An older BLACKBOX is already running. Close it first.");
+                else Dialog.Info("An older STXCORE is already running. Close it first.");
                 Shutdown();
                 return;
             }

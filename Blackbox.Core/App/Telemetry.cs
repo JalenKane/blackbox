@@ -114,7 +114,7 @@ public sealed class FrameMonitor : IDisposable
         catch (Exception e)
         {
             Problem = e is UnauthorizedAccessException || (uint)e.HResult == 0x80070005
-                ? "Windows has not allowed BLACKBOX to read frame timing yet."
+                ? "Windows has not allowed STXCORE to read frame timing yet."
                 : "Frame timing could not start: " + e.Message;
             return false;
         }

@@ -133,7 +133,7 @@ public partial class MainWindow
     {
         _updateButton = Studio.Ui.Button($"⬆  Update to {found.Version}", async () =>
         {
-            if (!Dialog.Ask($"Version {found.Version} is ready", "BLACKBOX will close, update and reopen. Your profiles and settings are kept.", "Update now", "Later")) return;
+            if (!Dialog.Ask($"Version {found.Version} is ready", "STXCORE will close, update and reopen. Your profiles and settings are kept.", "Update now", "Later")) return;
             _updateButton!.IsEnabled = false;
             _updateButton.Content = "Downloading…";
             try
@@ -151,7 +151,7 @@ public partial class MainWindow
         }, true, 38);
         _updateButton.Margin = new Thickness(0, 0, 0, 12);
         ((StackPanel)LibraryNav.Parent).Children.Insert(0, _updateButton);
-        _tray?.Tip($"BLACKBOX {found.Version} is available.");
+        _tray?.Tip($"STXCORE {found.Version} is available.");
     }
 
     public void ShowFromTray()
@@ -361,7 +361,7 @@ public partial class MainWindow
                     try { Own.SetCover(game.Id, picker.FileName); _monitor.RefreshSoon(0); window.Close(); }
                     catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException) { Dialog.Info(ex.Message, "Cover not set"); }
                 }),
-                Studio.Ui.Button("Remove from BLACKBOX", () =>
+                Studio.Ui.Button("Remove from STXCORE", () =>
                 {
                     if (!Dialog.Ask("Remove game?", $"“{game.Title}” leaves your library. Nothing is deleted from your PC.", "Remove", "Keep", careful: true)) return;
                     Own.Remove(game.Id);

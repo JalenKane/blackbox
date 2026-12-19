@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Net.Http;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -87,7 +87,7 @@ public static class Lyrics
     private static HttpClient CreateClient()
     {
         var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("BLACKBOX-App/2.8");
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("STXCORE-App/2.8");
         return http;
     }
 }

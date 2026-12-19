@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 
 namespace Blackbox.Core;
 
@@ -56,7 +56,7 @@ public sealed class CustomProvider : Provider
         }
     }
 
-    /// <summary>Takes it out of BLACKBOX only; nothing on disk is deleted.</summary>
+    /// <summary>Takes it out of STXCORE only; nothing on disk is deleted.</summary>
     public void Remove(string id)
     {
         lock (_gate) Write(Entries().Where(e => e.Id != id).ToList());
@@ -83,7 +83,7 @@ public sealed class CustomProvider : Provider
         {
             Platform = Platform.Custom, Id = e.Id, Title = e.Title, InstallDir = Path.GetDirectoryName(e.Exe), LaunchData = e.Exe,
             Artwork = e.Cover != null && File.Exists(e.Cover) ? e.Cover : null, Install = InstallState.Installed,
-            Note = "Added by you. BLACKBOX does not track updates for it."
+            Note = "Added by you. STXCORE does not track updates for it."
         });
 
     protected override ActionResult Open(Game game, GameAction action, Launcher launcher)

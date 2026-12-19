@@ -37,12 +37,12 @@ public static class InstalledPrograms
         return found.Values.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
     }
 
-    /// <summary>Leaves out uninstallers, help links, Windows' own tools and BLACKBOX itself.</summary>
+    /// <summary>Leaves out uninstallers, help links, Windows' own tools and STXCORE itself.</summary>
     public static bool IsCandidate(string name, string exe)
     {
         if (!exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) return false;
         var text = (name + " " + Path.GetFileNameWithoutExtension(exe)).ToLowerInvariant();
-        if (new[] { "uninstall", "unins0", "readme", "documentation", "release notes", "website", "blackbox" }.Any(text.Contains)) return false;
+        if (new[] { "uninstall", "unins0", "readme", "documentation", "release notes", "website", "blackbox", "stxcore" }.Any(text.Contains)) return false;
         var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
         return windows.Length == 0 || !exe.StartsWith(windows + "\\", StringComparison.OrdinalIgnoreCase);
     }

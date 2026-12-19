@@ -102,7 +102,7 @@ public sealed class BigScreenWindow : Window
     public BigScreenWindow(Func<string, List<Card>> cards, Func<IReadOnlyList<Device>> devices, Action<Game> play)
     {
         (_cards, _devices, _play) = (cards, devices, play);
-        Title = "BLACKBOX";
+        Title = "STXCORE";
         WindowStyle = WindowStyle.None;
         WindowState = WindowState.Maximized;
         Background = Ui.Brush("#06070B");
@@ -128,7 +128,7 @@ public sealed class BigScreenWindow : Window
         _list.MouseDoubleClick += (_, _) => Play();
 
         var head = new DockPanel { Margin = new Thickness(48, 34, 48, 18) };
-        var logo = new TextBlock { Text = "◼  BLACKBOX", FontSize = 24, FontWeight = FontWeights.Bold };
+        var logo = new TextBlock { Text = "◼  STXCORE", FontSize = 24, FontWeight = FontWeights.Bold };
         DockPanel.SetDock(logo, Dock.Left);
         head.Children.Add(logo);
         _tabs.HorizontalAlignment = HorizontalAlignment.Right;

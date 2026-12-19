@@ -179,7 +179,7 @@ public static class ArtCache
     private static HttpClient CreateClient()
     {
         var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("BLACKBOX-App/2.2");
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("STXCORE-App/2.2");
         return http;
     }
 }

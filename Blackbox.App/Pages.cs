@@ -329,7 +329,7 @@ public sealed class SystemPage : ScrollViewer
             log.ScrollToEnd();
         }
 
-        var startup = Ui.Check("Launch BLACKBOX when Windows starts (in the background)", SafeStartup(), v =>
+        var startup = Ui.Check("Launch STXCORE when Windows starts (in the background)", SafeStartup(), v =>
         {
             try { Startup.Enabled = v; }
             catch (Exception e) when (e is UnauthorizedAccessException or System.Security.SecurityException) { Dialog.Info(e.Message); }
@@ -348,11 +348,11 @@ public sealed class SystemPage : ScrollViewer
             {
                 var found = await Updater.Check(settings.UpdateRepo);
                 if (found == null) result = $"✓ Up to date ({Updater.Current.ToString(3)})";
-                else if (Dialog.Ask($"Version {found.Version} is ready", "BLACKBOX will close, update and reopen. Your profiles and settings are kept.", "Update now", "Later"))
+                else if (Dialog.Ask($"Version {found.Version} is ready", "STXCORE will close, update and reopen. Your profiles and settings are kept.", "Update now", "Later"))
                 {
                     updateButton.Content = $"Downloading {found.Version}…";
                     await Updater.Install(found);
-                    exit(); // the installer needs BLACKBOX closed
+                    exit(); // the installer needs STXCORE closed
                     return;
                 }
                 else result = $"Update to {found.Version}";
@@ -370,16 +370,16 @@ public sealed class SystemPage : ScrollViewer
         var backup = Ui.Row(
             Ui.Button("Back up settings…", () =>
             {
-                var d = new SaveFileDialog { Filter = "BLACKBOX backup|*.zip", FileName = $"BLACKBOX-backup-{DateTime.Now:yyyy-MM-dd}.zip" };
+                var d = new SaveFileDialog { Filter = "STXCORE backup|*.zip", FileName = $"STXCORE-backup-{DateTime.Now:yyyy-MM-dd}.zip" };
                 if (d.ShowDialog() != true) return;
                 try { Backup.Create(d.FileName); Dialog.Info("Your settings were saved.", "Backup complete"); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Dialog.Info(e.Message, "Backup failed"); }
             }, true),
             Ui.Button("Restore…", () =>
             {
-                var d = new OpenFileDialog { Filter = "BLACKBOX backup|*.zip" };
+                var d = new OpenFileDialog { Filter = "STXCORE backup|*.zip" };
                 if (d.ShowDialog() != true) return;
-                if (!Dialog.Ask("Restore backup?", "This replaces your current settings, then BLACKBOX restarts.", "Restore", "Cancel", careful: true)) return;
+                if (!Dialog.Ask("Restore backup?", "This replaces your current settings, then STXCORE restarts.", "Restore", "Cancel", careful: true)) return;
                 try { Backup.Restore(d.FileName); restart(); }
                 catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException) { Dialog.Info(e.Message, "Restore failed"); }
             }));
@@ -391,7 +391,7 @@ public sealed class SystemPage : ScrollViewer
             Ui.Card(Ui.Stack(Ui.Heading("Compatibility and diagnostics"), checks,
                 Ui.Row(Ui.Button("Run checks again", RunChecks), Ui.Button("Save report…", () =>
                 {
-                    var d = new SaveFileDialog { Filter = "Text|*.txt", FileName = "BLACKBOX-diagnostics.txt" };
+                    var d = new SaveFileDialog { Filter = "Text|*.txt", FileName = "STXCORE-diagnostics.txt" };
                     if (d.ShowDialog() != true) return;
                     try { File.WriteAllText(d.FileName, SystemChecks.Report(last)); }
                     catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Dialog.Info(e.Message, "Report not saved"); }

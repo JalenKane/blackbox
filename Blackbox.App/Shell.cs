@@ -19,7 +19,7 @@ public sealed class Tray : IDisposable
         menu.Opening += (_, e) =>
         {
             menu.Items.Clear();
-            menu.Items.Add("Open BLACKBOX", null, (_, _) => open());
+            menu.Items.Add("Open STXCORE", null, (_, _) => open());
             var sub = new Forms.ToolStripMenuItem("Controller profile");
             foreach (var (name, active, pick) in profiles())
                 sub.DropDownItems.Add(new Forms.ToolStripMenuItem(name, null, (_, _) => pick()) { Checked = active });
@@ -28,11 +28,11 @@ public sealed class Tray : IDisposable
             menu.Items.Add("Exit", null, (_, _) => exit());
             e.Cancel = false;
         };
-        _icon = new Forms.NotifyIcon { Icon = DrawIcon(), Text = "BLACKBOX", Visible = true, ContextMenuStrip = menu };
+        _icon = new Forms.NotifyIcon { Icon = DrawIcon(), Text = "STXCORE", Visible = true, ContextMenuStrip = menu };
         _icon.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) open(); };
     }
 
-    public void Tip(string message) => _icon.ShowBalloonTip(3000, "BLACKBOX", message, Forms.ToolTipIcon.None);
+    public void Tip(string message) => _icon.ShowBalloonTip(3000, "STXCORE", message, Forms.ToolTipIcon.None);
 
     private static System.Drawing.Icon DrawIcon()
     {

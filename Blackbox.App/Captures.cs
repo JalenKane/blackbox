@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -25,9 +25,12 @@ public sealed class CaptureService : IDisposable
 
     public string Folder => !string.IsNullOrWhiteSpace(_settings.CaptureFolder) ? _settings.CaptureFolder : DefaultFolder();
 
-    private static string DefaultFolder() => Directory.Exists(@"D:\") && new DriveInfo("D").IsReady
-        ? @"D:\BLACKBOX Captures"
-        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "BLACKBOX Captures");
+    private static string DefaultFolder()
+    {
+        var root = Directory.Exists(@"D:\") && new DriveInfo("D").IsReady ? @"D:\" : Environment.GetFolderPath(Environment.SpecialFolder.MyVideos);
+        var earlier = Path.Combine(root, "BLACKBOX Captures"); // saved before the rename
+        return Directory.Exists(earlier) ? earlier : Path.Combine(root, "STXCORE Captures");
+    }
 
     private ClipOptions Options => new(_settings.ClipSeconds, _settings.ClipFps, _settings.ClipResolution, _settings.ClipQuality, _settings.ClipAudio);
 
@@ -148,7 +151,7 @@ public sealed class CapturesPage : ScrollViewer
         void Setup()
         {
             if (Ffmpeg.Installed) { setup.Content = null; return; }
-            var note = Ui.Label("Clips need FFmpeg, a free video recorder. BLACKBOX downloads it (163 MB) from BtbN's builds on GitHub and checks it before use. Screenshots work without it.", 11, Ui.Dim);
+            var note = Ui.Label("Clips need FFmpeg, a free video recorder. STXCORE downloads it (163 MB) from BtbN's builds on GitHub and checks it before use. Screenshots work without it.", 11, Ui.Dim);
             Button get = null!;
             get = Ui.Button("Set up recording", async () =>
             {

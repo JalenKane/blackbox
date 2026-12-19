@@ -21,7 +21,7 @@ public sealed class Game
     public double? Progress { get; set; }
     /// <summary>Local file path or https URL.</summary>
     public string? Artwork { get; set; }
-    /// <summary>What BLACKBOX can and cannot know about this game.</summary>
+    /// <summary>What STXCORE can and cannot know about this game.</summary>
     public string Note { get; set; } = "";
     /// <summary>Platform-specific launch data (URI, exe path or package id).</summary>
     public string? LaunchData { get; set; }

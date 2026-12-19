@@ -419,7 +419,14 @@ public sealed class MusicOverlay : IDisposable
             _window.SizeChanged += (_, _) => Move();
             _window.Show();
         }
+        ApplyHidden();
         Move();
+    }
+
+    /// <summary>Hidden rather than closed, so the playback shortcuts keep working.</summary>
+    public void ApplyHidden()
+    {
+        if (_window != null) _window.Visibility = OverlayState.Hidden ? Visibility.Hidden : Visibility.Visible;
     }
 
     private void Move()

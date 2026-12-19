@@ -59,7 +59,8 @@ public sealed class PerformanceService : IDisposable
         foreach (var (key, _) in _running)
             _stats.Sample(key, Frame?.Fps, Frame?.LowFps, Sample.Cpu, Sample.Gpu, Sample.GpuTemp);
 
-        if (Settings.Overlay && _running.Count > 0) ShowOverlay();
+        if (OverlayState.Hidden) { _overlay?.Close(); _overlay = null; }
+        else if (Settings.Overlay && _running.Count > 0) ShowOverlay();
         else if (DateTime.UtcNow >= _previewUntil) { _overlay?.Close(); _overlay = null; }
         Updated?.Invoke();
     }
@@ -239,6 +240,7 @@ public sealed class OverlaysPage : ScrollViewer
 
 
         Content = Ui.Stack(Ui.Label("Overlays", 22, bold: true),
+            Ui.Label("Press Ctrl+Alt+H at any time to hide or show every overlay.", 12, Ui.Accent),
             Ui.Label("Overlays appear over windowed and borderless games, not exclusive fullscreen.", 12, Ui.Dim, margin: new Thickness(0, 0, 0, 12)),
             Ui.Card(overlay),
             Ui.Card(player));

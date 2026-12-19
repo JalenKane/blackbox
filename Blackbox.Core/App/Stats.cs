@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 
 namespace Blackbox.Core;
 
@@ -18,6 +18,7 @@ public sealed class GameStats
     public string Title { get; set; } = "";
     public long TotalSeconds { get; set; }
     public DateTime? LastPlayed { get; set; }
+    public bool Favorite { get; set; }
     public List<PlaySession> Sessions { get; set; } = [];
     /// <summary>Null until the user edits them; suggestions are used meanwhile.</summary>
     public List<string>? Categories { get; set; }
@@ -55,6 +56,15 @@ public sealed class StatsStore
         if (!Games.TryGetValue(key, out var s)) Games[key] = s = new GameStats();
         if (title.Length > 0) s.Title = title;
         return s;
+    }
+
+    public bool IsFavorite(string key) => Games.TryGetValue(key, out var s) && s.Favorite;
+
+    public void ToggleFavorite(string key, string title)
+    {
+        var s = For(key, title);
+        s.Favorite = !s.Favorite;
+        Save();
     }
 
     public IReadOnlyList<string> Categories(string key, string title)

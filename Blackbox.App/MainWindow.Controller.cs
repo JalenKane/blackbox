@@ -57,9 +57,69 @@ public partial class MainWindow
             _controllers.Start();
             _performance.Start();
             _music.Apply();
+            RegisterHideKey();
+            _ = WatchForUpdates();
             _monitor.Start();
         }
         if (!background) Show();
+    }
+
+    private void RegisterHideKey()
+    {
+        var handle = new System.Windows.Interop.WindowInteropHelper(this).EnsureHandle(); // works while only in the tray
+        System.Windows.Interop.HwndSource.FromHwnd(handle)!.AddHook((IntPtr _, int message, IntPtr id, IntPtr _, ref bool handled) =>
+        {
+            if (message != 0x0312 || id.ToInt32() != HideKeyId) return IntPtr.Zero;
+            OverlayState.Hidden = !OverlayState.Hidden;
+            _music.ApplyHidden();
+            handled = true;
+            return IntPtr.Zero;
+        });
+        if (!RegisterHotKey(handle, HideKeyId, 0x0001 | 0x0002 | 0x4000, 0x48)) Log.Warn("Ctrl+Alt+H is already used by another program.");
+    }
+
+    private const int HideKeyId = 40;
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool RegisterHotKey(IntPtr window, int id, uint modifiers, uint key);
+
+    /// <summary>Looks at start and every six hours; the button appears only when there is something newer.</summary>
+    private async Task WatchForUpdates()
+    {
+        while (true)
+        {
+            try
+            {
+                if (await Updater.Check(_settings.UpdateRepo) is { } found && _updateButton == null) OfferUpdate(found);
+            }
+            catch (Exception e) { Log.Warn("Update check: " + e.Message); }
+            await Task.Delay(TimeSpan.FromHours(6));
+        }
+    }
+
+    private Button? _updateButton;
+
+    private void OfferUpdate(UpdateInfo found)
+    {
+        _updateButton = Studio.Ui.Button($"⬆  Update to {found.Version}", async () =>
+        {
+            if (!Dialog.Ask($"Version {found.Version} is ready", "BLACKBOX will close, update and reopen. Your profiles and settings are kept.", "Update now", "Later")) return;
+            _updateButton!.IsEnabled = false;
+            _updateButton.Content = "Downloading…";
+            try
+            {
+                await Updater.Install(found);
+                Exit();
+            }
+            catch (Exception e)
+            {
+                Log.Warn("Update failed: " + e.Message);
+                Dialog.Info(e.Message, "Update failed");
+                _updateButton.Content = $"⬆  Update to {found.Version}";
+                _updateButton.IsEnabled = true;
+            }
+        }, true, 38);
+        _updateButton.Margin = new Thickness(0, 0, 0, 12);
+        ((StackPanel)LibraryNav.Parent).Children.Insert(0, _updateButton);
+        _tray?.Tip($"BLACKBOX {found.Version} is available.");
     }
 
     public void ShowFromTray()
@@ -245,6 +305,22 @@ public partial class MainWindow
             Studio.Ui.Card(Studio.Ui.Stack(Studio.Ui.Heading("Categories"), categories)),
             Studio.Ui.Card(Studio.Ui.Stack(new UIElement[] { Studio.Ui.Heading("Performance history") }
                 .Concat(sessions.Length > 0 ? sessions : [Studio.Ui.Label("No sessions recorded yet.", color: Studio.Ui.Dim)]).ToArray())));
+        if (game.Platform == Platform.Custom)
+            panel.Children.Add(Studio.Ui.Row(
+                Studio.Ui.Button("Choose cover picture", () =>
+                {
+                    var picker = new Microsoft.Win32.OpenFileDialog { Filter = "Pictures|*.jpg;*.jpeg;*.png" };
+                    if (picker.ShowDialog(window) != true) return;
+                    try { Own.SetCover(game.Id, picker.FileName); _monitor.RefreshSoon(0); window.Close(); }
+                    catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException) { Dialog.Info(ex.Message, "Cover not set"); }
+                }),
+                Studio.Ui.Button("Remove from BLACKBOX", () =>
+                {
+                    if (!Dialog.Ask("Remove game?", $"“{game.Title}” leaves your library. Nothing is deleted from your PC.", "Remove", "Keep", careful: true)) return;
+                    Own.Remove(game.Id);
+                    _monitor.RefreshSoon(0);
+                    window.Close();
+                })));
         foreach (var warning in Core.Controllers.Compatibility.Warnings(game.Key))
             panel.Children.Add(Studio.Ui.Label(warning, 11, Studio.Ui.Warn));
         window.Content = new ScrollViewer

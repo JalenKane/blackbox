@@ -52,7 +52,7 @@ public partial class MainWindow : Window
 
     private void BuildFilters()
     {
-        var names = new[] { "All games", "Installed", "Updates", "Recently played" }
+        var names = new[] { "All games", "Favorites", "Installed", "Updates", "Recently played" }
             .Concat(StatsStore.AllCategories)
             .Concat(_library.Providers.Select(p => Game.PlatformName(p.Platform)));
         foreach (var name in names)
@@ -74,7 +74,7 @@ public partial class MainWindow : Window
         _games = games;
         _controllers.SetGames(games);
         Launchers.Children.Clear();
-        foreach (var p in _library.Providers)
+        foreach (var p in _library.Providers.Where(x => x.Platform != Platform.Custom))
         {
             var found = p.Find().Installed;
             var open = running.Contains(p.Platform);
@@ -103,17 +103,20 @@ public partial class MainWindow : Window
                 "All games" => true,
                 "Installed" => g.Install != InstallState.NotInstalled,
                 "Updates" => g.Update is UpdateState.UpdateAvailable or UpdateState.Updating,
+                "Favorites" => _stats.IsFavorite(g.Key),
                 "Recently played" => _stats.Games.GetValueOrDefault(g.Key)?.LastPlayed != null,
                 _ when StatsStore.AllCategories.Contains(_filter) => g.Install != InstallState.NotInstalled && _stats.Categories(g.Key, g.Title).Contains(_filter),
                 _ => Game.PlatformName(g.Platform) == _filter
             }).ToList();
+        wanted = wanted.OrderByDescending(g => _stats.IsFavorite(g.Key)).ToList(); // favorites first, otherwise the same order
         if (_filter == "Recently played") wanted = wanted.OrderByDescending(g => _stats.Games[g.Key].LastPlayed).ToList();
 
         // Update cards in place so hover and animations survive background refreshes.
         var cards = wanted.Select(g =>
         {
             if (_cards.TryGetValue(g.Key, out var card)) card.Update(g);
-            else _cards[g.Key] = card = new Card(g, _logos[g.Platform]);
+            else _cards[g.Key] = card = new Card(g, g.Platform == Platform.Custom ? Card.ExeIcon(g.LaunchData) : _logos[g.Platform]);
+            card.Favorite = _stats.IsFavorite(g.Key);
             card.Running = _runningKeys.Contains(g.Key);
             card.SetPlayed(_stats.Games.GetValueOrDefault(g.Key) is { LastPlayed: { } at } s ? $"{StatsStore.Format(s.TotalSeconds)} played · last {at:MMM d}" : " ");
             return card;
@@ -127,6 +130,33 @@ public partial class MainWindow : Window
             else if (at != i) _visible.Move(at, i);
         }
         Empty.Visibility = cards.Count == 0 && _games.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void Favorite_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not Card card) return;
+        _stats.ToggleFavorite(card.Game.Key, card.Title);
+        Render();
+    }
+
+    private CustomProvider Own => (CustomProvider)_library.For(Platform.Custom);
+
+    private void AddGame_Click(object sender, RoutedEventArgs e)
+    {
+        var picker = new Microsoft.Win32.OpenFileDialog { Filter = "Games and shortcuts|*.exe;*.lnk", Title = "Choose the game", DereferenceLinks = true };
+        if (picker.ShowDialog(this) != true) return;
+        var name = Studio.Ui.Prompt(this, "Name this game", System.IO.Path.GetFileNameWithoutExtension(picker.FileName));
+        if (name == null) return;
+        try
+        {
+            Own.Add(name, picker.FileName);
+            Status.Text = $"Added {name}.";
+            _monitor.RefreshSoon(0);
+        }
+        catch (Exception ex) when (ex is IOException or System.IO.InvalidDataException or UnauthorizedAccessException)
+        {
+            Dialog.Info(ex.Message, "Game not added");
+        }
     }
 
     private void Primary_Click(object sender, RoutedEventArgs e)

@@ -59,6 +59,12 @@ public static class OverlayLayout
     }
 }
 
+/// <summary>Set by the hide-overlays shortcut; not saved, so overlays return after a restart.</summary>
+public static class OverlayState
+{
+    public static bool Hidden { get; set; }
+}
+
 public static class MusicTime
 {
     public static string Format(TimeSpan t)
@@ -126,7 +132,7 @@ public static class Startup
 
 public static class Backup
 {
-    private static readonly string[] Files = ["app.json", "controller.json", "stats.json", "saved-games.json"];
+    private static readonly string[] Files = ["app.json", "controller.json", "stats.json", "saved-games.json", "custom-games.json"];
 
     public static void Create(string zip, string? data = null)
     {
@@ -250,7 +256,7 @@ public static class SystemChecks
         }
         Add("CPU temperature", CheckState.Warning, "Not available: it needs a low-level driver that anti-cheat software can block.");
         foreach (var warning in Controllers.Compatibility.Warnings()) Add("Possible conflict", CheckState.Warning, warning);
-        foreach (var p in new GameLibrary().Providers)
+        foreach (var p in new GameLibrary().Providers.Where(x => x.Platform != Platform.Custom))
         {
             var l = p.Find();
             Add(Game.PlatformName(p.Platform), l.Installed ? CheckState.Good : CheckState.Warning, l.Installed ? "Found" : "Not installed");

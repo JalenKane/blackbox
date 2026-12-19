@@ -1,4 +1,4 @@
-# BLACKBOX
+﻿# BLACKBOX
 
 A Windows game hub: library across launchers, controller customization, playtime and performance tracking.
 
@@ -11,13 +11,13 @@ dotnet run --project Blackbox.Tests
 ```
 
 ```powershell
-dotnet publish Blackbox.App -c Release -o dist
+dotnet publish Blackbox.App -c Release -r win-x64 --self-contained true -o dist
 ```
 
 To build the installer, zip the contents of `dist` to `Blackbox.Setup/payload.zip`, then:
 
 ```powershell
-dotnet publish Blackbox.Setup -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o installer
+dotnet publish Blackbox.Setup -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o installer
 ```
 
 ## Controller features

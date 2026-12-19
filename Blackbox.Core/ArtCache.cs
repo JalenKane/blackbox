@@ -55,6 +55,8 @@ public static class ArtCache
     {
         var cached = FileFor(g);
         if (File.Exists(cached)) return cached;
+        // Added games use only the cover the user picks; their names are not looked up online.
+        if (g.Platform == Platform.Custom) return g.Artwork != null && File.Exists(g.Artwork) ? g.Artwork : null;
         var title = Game.Normalize(g.Title);
         // Curated covers beat the generic splash screens some store packages ship.
         if (SteamArt.ContainsKey(title) || WikiPage.ContainsKey(title)) return null;
@@ -64,6 +66,7 @@ public static class ArtCache
     public static async Task<string?> Fetch(Game g)
     {
         if (Local(g) is { } ready) return ready;
+        if (g.Platform == Platform.Custom) return null;
         await Limit.WaitAsync();
         try
         {

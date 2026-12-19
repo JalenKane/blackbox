@@ -100,6 +100,24 @@ static class AppTests
         using var found = JsonDocument.Parse("""[{"duration":300,"syncedLyrics":"[00:01.00]long edit"},{"duration":201,"syncedLyrics":"[00:01.00]right one"},{"duration":200,"syncedLyrics":null}]""");
         Check("closest synced version chosen", Lyrics.Pick(found.RootElement, TimeSpan.FromSeconds(200)) is [{ Text: "right one" }]
             && Lyrics.Pick(found.RootElement, TimeSpan.FromSeconds(100)).Count == 0);
+        var exe = Path.Combine(dir, "Game.exe");
+        File.WriteAllText(exe, "x");
+        var own = new CustomProvider(Path.Combine(dir, "custom.json"));
+        var added = own.Add("", exe);
+        own.Add("My Game", exe); // same program again only renames it
+        var mine = own.Scan([]).ToList();
+        Check("own game added once", mine is [{ Title: "My Game", Install: InstallState.Installed }] && mine[0].Id == added.Id);
+        Check("own game matched only by its own program",
+            Blackbox.Core.Controllers.RunningGames.Find(mine, [exe]).Count == 1
+            && Blackbox.Core.Controllers.RunningGames.Find(mine, [Path.Combine(dir, "Other.exe")]).Count == 0);
+        var refused = false;
+        try { own.Add("x", Path.Combine(dir, "missing.exe")); } catch (InvalidDataException) { refused = true; }
+        Check("missing program refused", refused);
+        own.Remove(added.Id);
+        Check("own game removed, file kept", !own.Scan([]).Any() && File.Exists(exe));
+        var fav = new StatsStore(Path.Combine(dir, "fav.json"));
+        fav.ToggleFavorite("steam:1", "A");
+        Check("favorite remembered", new StatsStore(Path.Combine(dir, "fav.json")).IsFavorite("steam:1"));
         Directory.Delete(dir, true);
     }
 }

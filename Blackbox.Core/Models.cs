@@ -1,6 +1,6 @@
-namespace Blackbox.Core;
+﻿namespace Blackbox.Core;
 
-public enum Platform { Steam, Epic, Ubisoft, EA, Riot, Xbox, BattleNet, Gog }
+public enum Platform { Steam, Epic, Ubisoft, EA, Riot, Xbox, BattleNet, Gog, Custom }
 
 public enum InstallState { NotInstalled, Installing, Installed }
 
@@ -40,6 +40,7 @@ public sealed class Game
         Platform.Xbox => "Xbox / Microsoft Store",
         Platform.BattleNet => "Battle.net",
         Platform.Gog => "GOG Galaxy",
+        Platform.Custom => "My games",
         _ => "Steam"
     };
 }

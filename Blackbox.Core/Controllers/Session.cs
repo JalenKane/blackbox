@@ -86,10 +86,15 @@ public static class RunningGames
             if (g.Install != InstallState.Installed || string.IsNullOrEmpty(g.InstallDir)) continue;
             var dir = g.InstallDir.TrimEnd('\\', '/') + "\\";
             if (dir.Length < 8) continue; // never treat a drive root as a game
-            if (processPaths.Any(p => p.StartsWith(dir, StringComparison.OrdinalIgnoreCase) && !IsHelper(p))) result.Add((g.Key, g.Title));
+            if (processPaths.Any(p => Belongs(g, dir, p))) result.Add((g.Key, g.Title));
         }
         return result;
     }
+
+    // An added game may sit in a shared folder such as Downloads, so only its own program counts.
+    private static bool Belongs(Game g, string dir, string path) => g.Platform == Platform.Custom
+        ? path.Equals(g.LaunchData, StringComparison.OrdinalIgnoreCase)
+        : path.StartsWith(dir, StringComparison.OrdinalIgnoreCase) && !IsHelper(path);
 
     private static bool IsHelper(string path)
     {
@@ -99,8 +104,8 @@ public static class RunningGames
 
     public static List<int> IdsFor(IReadOnlyList<Game> games, IReadOnlyList<(string Key, string Title)> running, IReadOnlyList<(int Id, string Path)> processes)
     {
-        var dirs = games.Where(g => running.Any(r => r.Key == g.Key)).Select(g => g.InstallDir!.TrimEnd('\\', '/') + "\\").ToList();
-        return processes.Where(p => !IsHelper(p.Path) && dirs.Any(d => p.Path.StartsWith(d, StringComparison.OrdinalIgnoreCase))).Select(p => p.Id).ToList();
+        var live = games.Where(g => running.Any(r => r.Key == g.Key)).ToList();
+        return processes.Where(p => live.Any(g => Belongs(g, g.InstallDir!.TrimEnd('\\', '/') + "\\", p.Path))).Select(p => p.Id).ToList();
     }
 
     public static List<(int Id, string Path)> Processes()

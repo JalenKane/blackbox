@@ -52,6 +52,20 @@ public sealed class Card : INotifyPropertyChanged
     }
     public Visibility OptionsVisible => Show(Options.Count > 0);
 
+    private bool _favorite;
+    public bool Favorite
+    {
+        get => _favorite;
+        set
+        {
+            if (_favorite == value) return;
+            _favorite = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
+        }
+    }
+    public string Star => _favorite ? "★" : "☆";
+    public Brush StarBrush => Brush(_favorite ? "#FFC947" : "#FFFFFF");
+
     private bool _running;
     // Covers fill the card; wide logos are shown whole with some breathing room.
     private bool Wide => Art is { } a && a.Width > a.Height;
@@ -107,7 +121,7 @@ public sealed class Card : INotifyPropertyChanged
     public string Monogram => Game.Platform switch
     {
         Platform.Steam => "ST", Platform.Epic => "EG", Platform.Ubisoft => "UB", Platform.EA => "EA",
-        Platform.Riot => "RI", Platform.Xbox => "XB", Platform.BattleNet => "BN", _ => "GG"
+        Platform.Riot => "RI", Platform.Xbox => "XB", Platform.BattleNet => "BN", Platform.Custom => "PC", _ => "GG"
     };
     public Brush Tint => Brush(Game.Platform switch
     {

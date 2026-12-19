@@ -38,7 +38,7 @@ public sealed class GameLibrary
     public IReadOnlyList<Provider> Providers { get; } =
     [
         new SteamProvider(), new EpicProvider(), new UbisoftProvider(), new EaProvider(),
-        new RiotProvider(), new XboxProvider(), new BattleNetProvider(), new GogProvider()
+        new RiotProvider(), new XboxProvider(), new BattleNetProvider(), new GogProvider(), new CustomProvider()
     ];
 
     private readonly string _saveFile;

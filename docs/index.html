@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BLACKBOX — controller deadzones, overlays and your games in one place</title>
+<meta name="description" content="Free Windows app: custom controller deadzones, FPS and music overlays, clips, and one library for your games.">
+<style>
+  :root { --bg:#08090c; --panel:#11141c; --line:#232a3b; --text:#f2f4f8; --dim:#9aa3ba; --accent:linear-gradient(135deg,#6e7bff,#9a6bff); }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:var(--bg); color:var(--text); font:16px/1.6 "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif; }
+  .wrap { max-width:1060px; margin:0 auto; padding:0 22px; }
+  header { padding:22px 0; font-weight:700; letter-spacing:.04em; }
+  .hero { text-align:center; padding:56px 0 34px; }
+  h1 { font-size:clamp(34px,6vw,60px); line-height:1.1; letter-spacing:-.02em; }
+  h1 span { background:var(--accent); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .hero p { color:var(--dim); font-size:19px; max-width:620px; margin:18px auto 30px; }
+  .button { display:inline-block; background:var(--accent); color:#fff; text-decoration:none; font-weight:600; padding:15px 34px; border-radius:14px; }
+  .button:hover { filter:brightness(1.1); }
+  .button:focus-visible, a:focus-visible { outline:3px solid #c3cbff; outline-offset:3px; }
+  .small { color:var(--dim); font-size:13px; margin-top:12px; }
+  img { max-width:100%; height:auto; display:block; margin:0 auto; border-radius:16px; }
+  .shot { border:1px solid var(--line); box-shadow:0 30px 80px rgba(80,70,200,.22); }
+  h2 { font-size:28px; margin:70px 0 22px; text-align:center; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:16px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:18px; padding:22px; }
+  .card h3 { font-size:17px; margin-bottom:6px; }
+  .card p, li { color:var(--dim); font-size:15px; }
+  .notes { max-width:720px; margin:0 auto; }
+  .notes ul { padding-left:20px; }
+  .notes li { margin-bottom:8px; }
+  a { color:#a9b4ff; }
+  footer { border-top:1px solid var(--line); margin-top:70px; padding:26px 0 40px; color:var(--dim); font-size:13px; text-align:center; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>◼&nbsp; BLACKBOX</header>
+
+  <section class="hero">
+    <h1>Your controller.<br><span>Your deadzones.</span></h1>
+    <p>A free Windows app that changes what your game receives from your controller, and keeps your games, overlays and clips in one place.</p>
+    <a class="button" href="https://github.com/JalenKane/blackbox/releases/latest/download/BLACKBOX-Setup.exe">Download for Windows</a>
+    <div class="small">Free · Windows 10 (2004) or newer · about 150 MB</div>
+  </section>
+
+  <img class="shot" src="controller.png" width="1264" height="781" alt="BLACKBOX Controller Studio with stick deadzone settings and a controller diagram">
+
+  <h2>What it does</h2>
+  <div class="grid">
+    <div class="card"><h3>Controller Studio</h3><p>Circle, square and cross deadzones, response curves, trigger settings, button remapping, turbo and per-game profiles.</p></div>
+    <div class="card"><h3>One library</h3><p>Finds games from Steam, Epic and other launchers, and lets you add any program yourself.</p></div>
+    <div class="card"><h3>Overlays</h3><p>An FPS counter and a music card with playback buttons, volume and lyrics when available.</p></div>
+    <div class="card"><h3>Clips and screenshots</h3><p>Save the last moments with a shortcut, with sound, using your graphics card's encoder.</p></div>
+    <div class="card"><h3>Big screen mode</h3><p>Browse and launch your games with a controller.</p></div>
+    <div class="card"><h3>Playtime and storage</h3><p>See how long you have played and what is filling your drives.</p></div>
+  </div>
+
+  <h2>Music without leaving the game</h2>
+  <img src="music-lyrics.png" width="342" height="163" alt="The music overlay showing a song, lyrics, playback buttons and a volume bar">
+
+  <h2>Before you install</h2>
+  <div class="notes card">
+    <ul>
+      <li>The installer is not code-signed, so Windows may show a SmartScreen warning.</li>
+      <li>Changing controller input needs two third-party drivers, <a href="https://github.com/nefarius/ViGEmBus">ViGEmBus</a> and <a href="https://github.com/nefarius/HidHide">HidHide</a>. The app offers to set them up and Windows asks for your approval.</li>
+      <li>Recording clips needs a one-time FFmpeg download from inside the app.</li>
+      <li>Overlays show over windowed and borderless games, not exclusive fullscreen.</li>
+      <li>Some online games restrict macros or turbo buttons. Check a game's rules before using them.</li>
+      <li>BLACKBOX goes online for cover art (Steam and Wikipedia), lyrics if you turn them on (lrclib.net), and updates (GitHub).</li>
+      <li>It is a young project. Please <a href="https://github.com/JalenKane/blackbox/issues">report problems</a>.</li>
+    </ul>
+  </div>
+
+  <footer>BLACKBOX is an independent project, not affiliated with Sony, Microsoft, Valve, Epic Games or any other company named here.<br>
+    <a href="https://github.com/JalenKane/blackbox">Source and release notes</a></footer>
+</div>
+</body>
+</html>

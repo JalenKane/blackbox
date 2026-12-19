@@ -34,8 +34,12 @@ public sealed class SonyDevice : Device
     private volatile bool _closing;
     public long Reports { get; private set; }
 
-    public SonyDevice(FileStream stream, bool bluetooth, int reportLength, AutoResetEvent signal)
+    private readonly int _outputLength, _featureLength;
+    private int _basic;
+
+    public SonyDevice(FileStream stream, bool bluetooth, int reportLength, int outputLength, int featureLength, AutoResetEvent signal)
     {
+        (_outputLength, _featureLength) = (outputLength, featureLength);
         _stream = stream;
         _bluetooth = bluetooth;
         _signal = signal;
@@ -57,7 +61,12 @@ public sealed class SonyDevice : Device
                 if (!SonyReport.Parse(buffer.AsSpan(0, n), Kind, _bluetooth, out var s, out var battery, out var charging)) continue;
                 lock (_gate) { _state = s; Reports++; }
                 if (battery != null) { Battery = battery; Charging = charging; }
-                if (!s.HasGyro) Limitation = "Bluetooth basic mode: no gyro or battery data.";
+                if (!s.HasGyro)
+                {
+                    Limitation = "Bluetooth basic mode: no gyro or battery data.";
+                    // A pad that has just reconnected can miss the first request for full reports.
+                    if (_bluetooth && ++_basic % 250 == 0 && _basic <= 2000) Hid.Feature(_stream.SafeFileHandle, 0x05, Math.Max(_featureLength, 41));
+                }
                 else Limitation = "";
                 _signal.Set();
             }
@@ -72,22 +81,15 @@ public sealed class SonyDevice : Device
 
     public override void Rumble(byte large, byte small)
     {
-        if (_bluetooth || !Connected) return; // Bluetooth output needs a signed report; not supported
+        if (!Connected) return;
         try
         {
-            if (Kind == ControllerKind.DualSense)
+            var report = SonyOutput.Rumble(Kind, _bluetooth, large, small, _outputLength);
+            lock (_stream)
             {
-                var o = new byte[48];
-                o[0] = 0x02; o[1] = 0x03; o[3] = small; o[4] = large;
-                _stream.Write(o, 0, o.Length);
+                _stream.Write(report, 0, report.Length);
+                _stream.Flush();
             }
-            else
-            {
-                var o = new byte[32];
-                o[0] = 0x05; o[1] = 0x01; o[4] = small; o[5] = large;
-                _stream.Write(o, 0, o.Length);
-            }
-            _stream.Flush();
         }
         catch (Exception e) when (e is IOException or ObjectDisposedException or UnauthorizedAccessException or NotSupportedException) { }
     }
@@ -229,10 +231,10 @@ public sealed class DeviceManager : IDeviceSource
                 if (_devices.Any(d => d.Id == h.Path) || Hid.Open(h.Path) is not { } stream) continue;
                 var kind = SonyKind(h.Product)!.Value;
                 var bt = h.Path.Contains("00001124-0000-1000-8000-00805f9b34fb", StringComparison.OrdinalIgnoreCase);
-                if (!Hid.Describe(stream.SafeFileHandle, out var length)) { stream.Dispose(); continue; }
+                if (!Hid.Describe(stream.SafeFileHandle, out var length, out var outLength, out var featureLength)) { stream.Dispose(); continue; }
                 // Reading this feature report switches Bluetooth pads into full reports.
-                if (bt) Hid.Feature(stream.SafeFileHandle, 0x05, 41);
-                var device = new SonyDevice(stream, bt, length, _signal)
+                if (bt) Hid.Feature(stream.SafeFileHandle, 0x05, Math.Max(featureLength, 41));
+                var device = new SonyDevice(stream, bt, length, outLength, featureLength, _signal)
                 {
                     Id = h.Path, Kind = kind,
                     Name = kind == ControllerKind.DualSense ? (h.Product == 0x0DF2 ? "DualSense Edge" : "DualSense") : "DualShock 4"
@@ -324,12 +326,18 @@ public static class Hid
                 var id = new char[512];
                 if (!Native.SetupDiGetDeviceInstanceId(set, ref dev, id, id.Length, out var length)) continue;
                 var instance = new string(id, 0, Math.Max(0, length - 1));
-                var m = Regex.Match(path, @"vid(?:_|&\d{2})([0-9a-f]{4}).*?pid[_&]([0-9a-f]{4})", RegexOptions.IgnoreCase);
-                if (!m.Success) continue;
-                yield return new(path, instance, Convert.ToInt32(m.Groups[1].Value, 16), Convert.ToInt32(m.Groups[2].Value, 16), IsVirtual(dev.DevInst));
+                if (ParseIds(path) is not var (vendor, product)) continue;
+                yield return new(path, instance, vendor, product, IsVirtual(dev.DevInst));
             }
         }
         finally { Native.SetupDiDestroyDeviceInfoList(set); }
+    }
+
+    /// <summary>USB paths say VID_054C; Bluetooth ones prefix the id source, as in VID&amp;0002054C.</summary>
+    public static (int Vendor, int Product)? ParseIds(string path)
+    {
+        var m = Regex.Match(path, @"vid(?:_|&[0-9a-f]*?)([0-9a-f]{4})(?![0-9a-f]).*?pid[_&]([0-9a-f]{4})", RegexOptions.IgnoreCase);
+        return m.Success ? (Convert.ToInt32(m.Groups[1].Value, 16), Convert.ToInt32(m.Groups[2].Value, 16)) : null;
     }
 
     private static bool IsVirtual(int devInst)
@@ -356,13 +364,13 @@ public static class Hid
         return new FileStream(handle, FileAccess.ReadWrite, 1, true);
     }
 
-    public static bool Describe(SafeFileHandle handle, out int inputLength)
+    public static bool Describe(SafeFileHandle handle, out int inputLength, out int outputLength, out int featureLength)
     {
-        inputLength = 0;
+        inputLength = outputLength = featureLength = 0;
         if (!Native.HidD_GetPreparsedData(handle, out var data)) return false;
         var ok = Native.HidP_GetCaps(data, out var caps) == 0x00110000;
         Native.HidD_FreePreparsedData(data);
-        inputLength = caps.InputReportByteLength;
+        (inputLength, outputLength, featureLength) = (caps.InputReportByteLength, caps.OutputReportByteLength, caps.FeatureReportByteLength);
         // usage page 1, usage 4/5 = joystick / gamepad
         return ok && caps.UsagePage == 1 && caps.Usage is 4 or 5;
     }

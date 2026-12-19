@@ -113,6 +113,15 @@ static class ControllerTests
         Check("DualShock 4 USB report", SonyReport.Parse(ds4, ControllerKind.DualShock4, false, out st, out _, out _)
             && st.Buttons == (Pad.Right | Pad.North | Pad.L3) && st.RT == 1 && st.HasGyro);
         Check("short or unknown report rejected", !SonyReport.Parse(new byte[5], ControllerKind.DualSense, false, out _, out _, out _));
+        Check("USB and Bluetooth ids parsed", Hid.ParseIds(@"\\?\hid#vid_054c&pid_0ce6&mi_03#x") == (0x054C, 0x0CE6)
+            && Hid.ParseIds(@"\\?\hid#{00001124-0000-1000-8000-00805f9b34fb}_vid&0002054c_pid&0ce6#x") == (0x054C, 0x0CE6)
+            && Hid.ParseIds(@"\\?\hid#{00001812-0000-1000-8000-00805f9b34fb}_dev_vid&02045e_pid&0b13&ig_00#x") == (0x045E, 0x0B13));
+        Check("crc32 matches the standard check value",
+            (SonyOutput.Crc32(0xFFFFFFFF, "123456789"u8) ^ 0xFFFFFFFF) == 0xCBF43926);
+        var wireless = SonyOutput.Rumble(ControllerKind.DualSense, true, 200, 100, 547);
+        var expected = SonyOutput.Crc32(0xFFFFFFFF, new byte[] { 0xA2 }.Concat(wireless.Take(74)).ToArray()) ^ 0xFFFFFFFF;
+        Check("bluetooth rumble report is signed", wireless is [0x31, 0, 0x10, 0x03, ..] && wireless.Length == 547 && wireless[6] == 200
+            && BitConverter.ToUInt32(wireless, 74) == expected);
         var xi = XInputDevice.FromRaw(0x1000, 255, 0, short.MinValue, 32767, 0, 0);
         Check("XInput mapping", xi.Buttons == (Pad.South | Pad.LT) && xi.LX == -1 && xi.LY == 1);
 

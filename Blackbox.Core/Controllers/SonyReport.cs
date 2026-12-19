@@ -70,3 +70,36 @@ public static class SonyReport
         return true;
     }
 }
+
+/// <summary>Builds rumble reports. Bluetooth ones must end in a checksum or the pad ignores them.</summary>
+public static class SonyOutput
+{
+    public static byte[] Rumble(ControllerKind kind, bool bluetooth, byte large, byte small, int reportLength)
+    {
+        var sense = kind == ControllerKind.DualSense;
+        var r = new byte[Math.Max(reportLength, bluetooth ? 78 : sense ? 48 : 32)];
+        if (!bluetooth)
+        {
+            if (sense) { r[0] = 0x02; r[1] = 0x03; r[3] = small; r[4] = large; }
+            else { r[0] = 0x05; r[1] = 0x01; r[4] = small; r[5] = large; }
+            return r;
+        }
+        if (sense) { r[0] = 0x31; r[2] = 0x10; r[3] = 0x03; r[5] = small; r[6] = large; }
+        else { r[0] = 0x11; r[1] = 0xC0; r[3] = 0x01; r[6] = small; r[7] = large; }
+        // The checksum covers a 0xA2 header byte plus the first 74 bytes.
+        var crc = Crc32(Crc32(0xFFFFFFFF, [0xA2]), r.AsSpan(0, 74)) ^ 0xFFFFFFFF;
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(r.AsSpan(74), crc);
+        return r;
+    }
+
+    /// <summary>Running CRC-32 (reflected, polynomial 0xEDB88320); start with all ones and invert at the end.</summary>
+    public static uint Crc32(uint crc, ReadOnlySpan<byte> data)
+    {
+        foreach (var b in data)
+        {
+            crc ^= b;
+            for (var i = 0; i < 8; i++) crc = (crc >> 1) ^ (0xEDB88320 & (0 - (crc & 1)));
+        }
+        return crc;
+    }
+}

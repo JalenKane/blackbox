@@ -31,6 +31,7 @@ public sealed class CounterStyle
     /// <summary>"text": one outlined line over the video. "card": a panel with a progress bar. Empty until first used.</summary>
     public string Look { get; set; } = "";
     public string Pill { get; set; } = "#4A4A4A";
+    public bool Outline { get; set; }
 
     /// <summary>The plain stream-text look.</summary>
     public CounterStyle AsText()
@@ -57,6 +58,20 @@ public sealed class Counter
     public string Name { get; set; } = "Counter";
     /// <summary>Small text shown above the counter, for example what a gift or like goal does.</summary>
     public string Note { get; set; } = "";
+    /// <summary>The words around the numbers. Null until a counter from before these existed is loaded.</summary>
+    public string? Before { get; set; }
+    public string Between { get; set; } = "/";
+    public string? After { get; set; }
+
+    /// <summary>The counter as it reads on stream.</summary>
+    public string Sentence() => string.Join(" ", new[] { Before, Value.ToString(), Target > 0 ? $"{Between} {Target}" : "", After }.Where(p => !string.IsNullOrWhiteSpace(p)));
+
+    /// <summary>The name used in gift rules and webhooks follows the words.</summary>
+    public void Rename()
+    {
+        var words = $"{Before} {After}".Trim();
+        Name = words.Length > 0 ? words : "Counter";
+    }
     public int Value { get; set; }
     public int Target { get; set; } = 10;
     public int Step { get; set; } = 1;

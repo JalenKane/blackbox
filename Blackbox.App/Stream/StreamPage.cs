@@ -20,15 +20,15 @@ namespace Blackbox.App.Streaming;
 /// <summary>Counters, their look and layout, gift rules and connections.</summary>
 public sealed class StreamPage : DockPanel
 {
-    private static readonly string[] Tabs = ["Dashboard", "Counters", "Design", "Layout", "Gifts", "Connect"];
+    private static readonly string[] Tabs = ["Counters", "Layout", "Gifts"];
     private readonly StreamService _service;
     private readonly AppSettings _settings;
     private StreamEngine Engine => _service.Engine;
     private readonly ContentControl _header = new() { Focusable = false }, _picker = new() { Focusable = false }, _body = new() { Focusable = false };
     private readonly Dictionary<string, TextBlock> _values = [];
-    private readonly ContentControl _designPanel = new() { Focusable = false }, _layoutPanel = new() { Focusable = false };
-    private Grid? _design, _layout;
-    private string _tab = "Dashboard", _styleFor = "";
+    private readonly ContentControl _layoutPanel = new() { Focusable = false };
+    private Grid? _layout;
+    private string _tab = "Counters";
     private bool _pending;
 
     public StreamPage(StreamService service, AppSettings settings)
@@ -44,7 +44,7 @@ public sealed class StreamPage : DockPanel
         service.TikFinity.Changed += Refresh;
         service.Socket.Changed += Refresh;
         IsVisibleChanged += (_, _) => { if (IsVisible) Show(_tab); };
-        Show("Dashboard");
+        Show("Counters");
     }
 
     /// <summary>Something changed, possibly from another thread: update what is on screen without stealing focus.</summary>
@@ -57,8 +57,7 @@ public sealed class StreamPage : DockPanel
             _pending = false;
             if (!IsVisible) return;
             foreach (var counter in Engine.Profile.Counters)
-                if (_values.TryGetValue(counter.Id, out var text)) text.Text = $"{counter.Value} / {counter.Target}";
-            if (_tab is "Dashboard") _body.Content = Dashboard();
+                if (_values.TryGetValue(counter.Id, out var text)) text.Text = counter.Sentence();
             Header();
         }, System.Windows.Threading.DispatcherPriority.Background);
     }
@@ -69,12 +68,15 @@ public sealed class StreamPage : DockPanel
         _values.Clear();
         Header();
         _picker.Content = Ui.Segments(Tabs, tab, Show);
-        if (tab is "Design" or "Layout" && !_service.Server.Running) _service.Server.Start();
+        if (!_service.Server.Running && IsVisible && Engine.Profile.Counters.Count > 0) _service.Server.Start();
+        if (tab == "Layout" && !_service.Server.Running) _service.Server.Start();
         _body.Content = tab switch
         {
-            "Counters" => Scroll(Counters()), "Design" => Design(), "Layout" => LayoutEditor(),
-            "Gifts" => Scroll(Gifts()), "Connect" => Scroll(Connect()), _ => Dashboard()
+            "Layout" => LayoutEditor(),
+            "Gifts" => Scroll(Ui.Stack(Gifts(), Connect())),
+            _ => Scroll(Counters())
         };
+        Header();
     }
 
     private static ScrollViewer Scroll(UIElement content) => new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = content };
@@ -122,36 +124,17 @@ public sealed class StreamPage : DockPanel
         return row;
     }
 
-    // ---------- header: profile and overlay state ----------
+    // ---------- header ----------
 
     private void Header()
     {
         if (_header.IsKeyboardFocusWithin) return;
-        var profiles = Engine.Data.Profiles.Select(p => (p.Name, p.Id)).ToArray();
-        var profile = Engine.Profile;
         var running = _service.Server.Running;
-        var right = Ui.Row(
-            Pick(profiles, profile.Id, id => { Engine.Edit(d => d.ProfileId = id); _styleFor = ""; Show(_tab); }, 170),
-            Ui.Button("New", () => { Engine.Edit(d => { var p = new StreamProfile { Name = $"Profile {d.Profiles.Count + 1}" }; d.Profiles.Add(p); d.ProfileId = p.Id; }); Show(_tab); }),
-            Ui.Button("Duplicate", () =>
-            {
-                Engine.Edit(d =>
-                {
-                    var copy = JsonSerializer.Deserialize<StreamProfile>(JsonSerializer.Serialize(Engine.Profile))!;
-                    (copy.Id, copy.Name) = (Ids.New(), Engine.Profile.Name + " copy");
-                    d.Profiles.Add(copy);
-                    d.ProfileId = copy.Id;
-                });
-                Show(_tab);
-            }),
-            Ui.Button("Delete", () =>
-            {
-                if (!Dialog.Ask($"Delete {profile.Name}?", "Its counters, design, layouts and rules are removed.", "Delete", "Cancel", careful: true)) return;
-                Engine.Edit(d => d.Profiles.RemoveAll(p => p.Id == profile.Id));
-                Show(_tab);
-            }));
+        var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        if (Engine.Data.Profiles.Count > 1)
+            right.Children.Add(Pick(Engine.Data.Profiles.Select(p => (p.Name, p.Id)).ToArray(), Engine.Profile.Id, id => { Engine.Edit(d => d.ProfileId = id); Show(_tab); }, 170));
         var title = Ui.Stack(Ui.Label("Streaming", 22, bold: true),
-            Ui.Label(running ? $"Overlay is on  •  {_service.Server.Watchers} viewing" : "Overlay is off", 12, running ? Ui.Good : Ui.Dim));
+            Ui.Label(running ? "Your overlay is on" : "Your overlay is off", 12, running ? Ui.Good : Ui.Warn));
         var row = new DockPanel { Margin = new Thickness(0, 0, 10, 10) };
         SetDock(right, Dock.Right);
         row.Children.Add(right);
@@ -159,72 +142,15 @@ public sealed class StreamPage : DockPanel
         _header.Content = row;
     }
 
-    // ---------- dashboard ----------
-
-    private UIElement Dashboard()
-    {
-        _values.Clear();
-        var data = Engine.Data;
-        var note = Ui.Label("", 11, Ui.Accent);
-        var server = Ui.Stack(Ui.Heading("Overlay for TikTok LIVE Studio"),
-            Ui.Label(_service.Server.SecureUrl, 14, Ui.Accent, true),
-            Ui.Row(Ui.Button(_service.Server.Running ? "Stop overlay" : "Start overlay", () =>
-                {
-                    if (_service.Server.Running) _service.Server.Stop(); else _service.Server.Start();
-                    Show("Dashboard");
-                }, !_service.Server.Running),
-                Ui.Button("Copy TikTok link", () => Copy(_service.Server.SecureUrl, note)),
-                Ui.Button("Copy OBS link", () => Copy(_service.Server.OverlayUrl, note))),
-            Ui.Check("Start the overlay when STXCORE opens", data.AutoStart, v => Engine.Edit(d => d.AutoStart = v)),
-            Ui.Label("In TikTok LIVE Studio press + next to Sources, choose Link and paste the TikTok link. Keep STXCORE running with the overlay started. In OBS, add the OBS link as a Browser source.", 11, Ui.Dim),
-            Ui.Label(_service.Server.Problem, 11, Ui.Warn), note);
-
-        var counters = new StackPanel();
-        foreach (var counter in Engine.Profile.Counters)
-        {
-            var id = counter.Id;
-            var value = Ui.Label($"{counter.Value} / {counter.Target}", 18, bold: true, margin: new Thickness(0, 0, 14, 0));
-            value.VerticalAlignment = VerticalAlignment.Center;
-            _values[id] = value;
-            var buttons = Ui.Row(value,
-                Ui.Button("−", () => Engine.Apply(id, "subtract", counter.Step, "button")),
-                Ui.Button("+", () => Engine.Apply(id, "add", counter.Step, "button"), true),
-                Ui.Button("Reset", () => Engine.Apply(id, "reset", 0, "button")));
-            counters.Children.Add(Line(counter.Name, buttons));
-        }
-        if (counters.Children.Count == 0) counters.Children.Add(Ui.Row(Ui.Button("Create your first counter", () => Show("Counters"), true)));
-
-        var c = data.Connections;
-        UIElement State(string name, bool on, string status) =>
-            Line(name, Ui.Label(on ? status : "Off", 12, on && status is "Connected" or "Listening" ? Ui.Good : on ? Ui.Warn : Ui.Dim));
-        var connections = Ui.Stack(Ui.Heading("Connections"),
-            State("TikFinity", c.TikFinity, _service.TikFinity.Status),
-            State("Custom WebSocket", c.Socket, _service.Socket.Status),
-            State("Webhook", c.Webhook, _service.Server.Running ? "Listening" : "Start the overlay to receive calls"));
-
-        UIElement History(string title, List<Entry> entries, string empty)
-        {
-            var list = Ui.Stack(Ui.Heading(title));
-            foreach (var entry in entries.Take(8))
-                list.Children.Add(Ui.Label($"{entry.At:HH:mm:ss}   {entry.Text}", 12, entry.Problem ? Ui.Warn : Ui.Dim));
-            if (entries.Count == 0) list.Children.Add(Ui.Label(empty, 12, Ui.Dim));
-            return list;
-        }
-
-        return Scroll(Ui.Stack(Ui.Card(server), Ui.Card(Ui.Stack(Ui.Heading("Counters"), counters)), Ui.Card(connections),
-            Ui.Card(History("Recent gifts", Engine.RecentGifts, "No gifts yet.")),
-            Ui.Card(History("Recent actions", Engine.RecentActions, "Nothing has happened yet."))));
-    }
-
     // ---------- counters ----------
 
-    private Button KeyButton(Key key, TextBlock note)
+    private Button KeyButton(string what, Key key, TextBlock note)
     {
-        string Text() => key.Code == 0 ? "Set key" : Hotkeys.Name(key.Modifiers, key.Code);
+        string Text() => $"{what}: {(key.Code == 0 ? "set key" : Hotkeys.Name(key.Modifiers, key.Code))}";
         var listening = false;
         Button button = null!;
-        button = Ui.Button(Text(), () => { listening = true; button.Content = "Press keys… (Esc clears)"; button.Focus(); });
-        button.Width = 190;
+        button = Ui.Button(Text(), () => { listening = true; button.Content = "Press a key… (Esc clears)"; button.Focus(); });
+        button.MinWidth = 180;
         button.LostKeyboardFocus += (_, _) => { if (listening) { listening = false; button.Content = Text(); } };
         button.PreviewKeyDown += (_, e) =>
         {
@@ -247,72 +173,78 @@ public sealed class StreamPage : DockPanel
         return button;
     }
 
-    private UIElement KeyRow(string name, Key key, TextBlock note)
-    {
-        var on = new CheckBox { IsChecked = key.Enabled, Width = 44, VerticalAlignment = VerticalAlignment.Center, ToolTip = "Switch this shortcut on or off" };
-        on.Click += (_, _) => { Engine.Edit(_ => key.Enabled = on.IsChecked == true); _service.RegisterKeys(); };
-        return Line(name, Ui.Row(KeyButton(key, note), on));
-    }
-
     private UIElement Counters()
     {
         var data = Engine.Data;
         var note = Ui.Label("", 12, Ui.Warn);
-        var top = Ui.Stack(Ui.Heading("Shortcuts"),
-            Ui.Check("Shortcuts work (also while you play)", data.Hotkeys, v => { Engine.Edit(d => d.Hotkeys = v); _service.RegisterKeys(); }),
-            KeyRow("Key that switches them on and off", data.ToggleHotkeys, note),
-            Ui.Label("A shortcut key is taken away from games and typing, so pick F-keys, the number pad or combinations.", 11, Ui.Dim), note);
-        var list = Ui.Stack(Ui.Card(top), Ui.Row(Ui.Button("+ Add counter", () => { Engine.Edit(_ => Engine.Profile.Counters.Add(new Counter { Name = $"Counter {Engine.Profile.Counters.Count + 1}" })); Show("Counters"); }, true, 38)));
+        var copied = Ui.Label("", 12, Ui.Accent);
+        var link = Ui.Stack(Ui.Heading("1. Put it on your stream"),
+            Ui.Row(Ui.Button("Copy TikTok link", () =>
+                {
+                    if (!_service.Server.Running) _service.Server.Start();
+                    Copy(_service.Server.SecureUrl, copied);
+                    Header();
+                }, true, 40),
+                Ui.Button("Copy OBS link", () => { if (!_service.Server.Running) _service.Server.Start(); Copy(_service.Server.OverlayUrl, copied); Header(); }, false, 40)),
+            Ui.Label("TikTok LIVE Studio: press +, choose Link, paste. Turn on Custom resolution and set 1080 × 1920 so the text is sharp.", 12, Ui.Dim),
+            copied, Ui.Label(_service.Server.Problem, 11, Ui.Warn));
 
-        var counters = Engine.Profile.Counters;
-        foreach (var counter in counters.ToList())
+        var style = Engine.Profile.Style;
+        void Style(Action<CounterStyle> change) => Engine.Edit(_ => change(Engine.Profile.Style));
+        var fonts = new[] { "Arial Black", "Segoe UI", "Bahnschrift", "Impact", "Verdana", "Trebuchet MS", "Calibri", "Century Gothic", "Comic Sans MS", "Consolas" }
+            .Select(f => (f, f)).ToArray();
+        var colours = new[] { ("White", "#FFFFFF"), ("Yellow", "#FFD84D"), ("Red", "#FF5D73"), ("Green", "#3DDC97"), ("Blue", "#5CC8FF"), ("Purple", "#B08CFF"), ("Black", "#111111") };
+        var look = Ui.Stack(Ui.Heading("2. Choose how the text looks"),
+            Ui.Row(Field("Font", Pick(fonts, style.Font, v => Style(s => s.Font = v), 200)),
+                Field("Colour", Pick(colours, style.Number, v => Style(s => s.Number = v), 130))),
+            Ui.Slider("Size", style.Size, 20, 140, v => Style(s => s.Size = Math.Round(v)), "0", 1),
+            Ui.Check("Black outline around the text", style.Outline, v => Style(s => s.Outline = v)));
+
+        var list = Ui.Stack(Ui.Card(link), Ui.Card(look), Ui.Card(Ui.Stack(Ui.Heading("3. Your counters"),
+            Ui.Check("Keys work while you play", data.Hotkeys, v => { Engine.Edit(d => d.Hotkeys = v); _service.RegisterKeys(); }),
+            Ui.Row(Ui.Button("+ New counter", () =>
+            {
+                Engine.Edit(_ => Engine.Profile.Counters.Add(new Counter { Name = "Wins", Before = "", After = "wins" }));
+                Show("Counters");
+            }, true, 38)), note)));
+
+        foreach (var counter in Engine.Profile.Counters.ToList())
         {
             var id = counter.Id;
-            var index = counters.IndexOf(counter);
-            var value = Ui.Label($"{counter.Value} / {counter.Target}", 22, bold: true, margin: new Thickness(0, 0, 14, 0));
-            _values[id] = value;
-            void Set(Action change, bool redraw = false) { Engine.Edit(_ => change()); if (redraw) Show("Counters"); }
-            void Move(int by) => Set(() => { var at = counters.IndexOf(counter); var to = Math.Clamp(at + by, 0, counters.Count - 1); counters.RemoveAt(at); counters.Insert(to, counter); }, true);
-            var up = Ui.Button("▲", () => Move(-1));
-            var down = Ui.Button("▼", () => Move(1));
-            up.IsEnabled = index > 0;
-            down.IsEnabled = index < counters.Count - 1;
+            var shown = Ui.Label(counter.Sentence(), 24, bold: true, margin: new Thickness(0, 0, 0, 8));
+            _values[id] = shown;
+            void Set(Action change) => Engine.Edit(_ => { change(); counter.Rename(); });
 
-            list.Children.Add(Ui.Card(Ui.Stack(
-                Ui.Row(value,
-                    Ui.Button("−", () => Engine.Apply(id, "subtract", counter.Step, "button")),
+            var fields = Ui.Row(
+                Field("Text before", Input(counter.Before ?? "", v => Set(() => counter.Before = v), 150)),
+                Field("Current", Number(counter.Value, v => Set(() => counter.Value = v), 80, -999_999)),
+                Field("Between", Input(counter.Between, v => Set(() => counter.Between = v), 80)),
+                Field("Target", Number(counter.Target, v => Set(() => counter.Target = v), 80)),
+                Field("Text after", Input(counter.After ?? "", v => Set(() => counter.After = v), 150)),
+                Field("Step", Number(counter.Step, v => Set(() => counter.Step = Math.Max(1, v)), 60)));
+            var card = Ui.Stack(shown, fields,
+                Ui.Row(KeyButton("Add", counter.Add, note), KeyButton("Remove", counter.Subtract, note), KeyButton("Reset", counter.Reset, note)),
+                Ui.Row(Ui.Button("−", () => Engine.Apply(id, "subtract", counter.Step, "button")),
                     Ui.Button("+", () => Engine.Apply(id, "add", counter.Step, "button"), true),
-                    Ui.Button("Reset", () => Engine.Apply(id, "reset", 0, "button")),
-                    up, down,
-                    Ui.Button("Duplicate", () => Set(() =>
-                    {
-                        var copy = JsonSerializer.Deserialize<Counter>(JsonSerializer.Serialize(counter))!;
-                        (copy.Id, copy.Name, copy.Add, copy.Subtract, copy.Reset) = (Ids.New(), counter.Name + " copy", new(), new(), new());
-                        counters.Insert(counters.IndexOf(counter) + 1, copy);
-                    }, true)),
+                    Ui.Button("Reset to 0", () => Engine.Apply(id, "reset", 0, "button")),
                     Ui.Button("Delete", () =>
                     {
-                        if (Dialog.Ask($"Delete {counter.Name}?", "The counter and its shortcuts are removed.", "Delete", "Cancel", careful: true))
-                            Set(() => counters.Remove(counter), true);
-                    })),
-                Ui.Row(Field("Name", Input(counter.Name, v => { if (v.Length > 0) Set(() => counter.Name = v); }, 220)),
-                    Field("Current", Number(counter.Value, v => Set(() => counter.Value = v), 80, -999_999)),
-                    Field("Target (0 = none)", Number(counter.Target, v => Set(() => counter.Target = v), 100)),
-                    Field("Step", Number(counter.Step, v => Set(() => counter.Step = Math.Max(1, v)))),
-                    Field("At target", Pick([("Confetti", "confetti"), ("Pulse", "pulse"), ("Flash", "flash"), ("Shake", "shake"), ("Nothing", "none")], counter.Completion, v => Set(() => counter.Completion = v), 130))),
-                Field("Label above it (optional, e.g. 50K LIKES= -10)", Input(counter.Note, v => Set(() => counter.Note = v), 320)),
-                Ui.Check("Show on the overlay", counter.Visible, v => Set(() => counter.Visible = v)),
-                KeyRow("Add", counter.Add, note), KeyRow("Remove", counter.Subtract, note), KeyRow("Reset", counter.Reset, note))));
+                        if (!Dialog.Ask("Delete this counter?", counter.Sentence(), "Delete", "Cancel", careful: true)) return;
+                        Engine.Edit(_ => Engine.Profile.Counters.Remove(counter));
+                        Show("Counters");
+                    })));
+            if (counter.Note.Length > 0) card.Children.Insert(2, Field("Small line above (clear it to remove)", Input(counter.Note, v => Set(() => counter.Note = v), 320)));
+            list.Children.Add(Ui.Card(card));
         }
         return list;
     }
 
-    // ---------- design and layout: controls on the left, the real overlay on the right ----------
+    // ---------- layout: a few choices on the left, the real overlay on the right ----------
 
     private static Grid Split(ContentControl panel, UIElement preview)
     {
         var grid = new Grid();
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(400) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(360) });
         grid.ColumnDefinitions.Add(new ColumnDefinition());
         var left = Scroll(panel);
         left.Margin = new Thickness(0, 0, 12, 0);
@@ -351,101 +283,6 @@ public sealed class StreamPage : DockPanel
         return new Border { Child = holder, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), Margin = new Thickness(0, 0, 8, 0) };
     }
 
-    private UIElement Design()
-    {
-        _design ??= Split(_designPanel, Preview(() => _service.Server.OverlayUrl));
-        _designPanel.Content = DesignControls();
-        return _design;
-    }
-
-    private CounterStyle Style => Engine.Profile.Counters.FirstOrDefault(c => c.Id == _styleFor)?.Style ?? Engine.Profile.Style;
-
-    private UIElement DesignControls()
-    {
-        var profile = Engine.Profile;
-        var own = profile.Counters.FirstOrDefault(c => c.Id == _styleFor);
-        var style = Style;
-        void Change(Action<CounterStyle> change) => Engine.Edit(_ => change(Style));
-        void Redraw() => _designPanel.Content = DesignControls();
-
-        var targets = profile.Counters.Select(c => (c.Name, c.Id)).Prepend(("All counters", "")).ToArray();
-        var presets = Ui.Row(CounterStyle.Presets.Select(p => (UIElement)Ui.Button(p.Name, () =>
-        {
-            Engine.Edit(_ =>
-            {
-                var copy = p.Style.Copy();
-                if (own != null) own.Style = copy; else profile.Style = copy;
-            });
-            Redraw();
-        })).ToArray());
-
-        UIElement Colour(string name, string value, Action<string> set)
-        {
-            var swatch = new Border { Width = 46, Height = 26, CornerRadius = new CornerRadius(7), Background = new SolidColorBrush(CrosshairOverlay.Parse(value)), BorderBrush = Ui.Line, BorderThickness = new Thickness(1), Cursor = Cursors.Hand };
-            var wheel = new ColorWheel();
-            TextBox hex = null!;
-            hex = Input(value, v => { if (v.Length == 7 && v[0] == '#') Apply(v); }, 150);
-            void Apply(string colour)
-            {
-                swatch.Background = new SolidColorBrush(CrosshairOverlay.Parse(colour));
-                hex.Text = colour;
-                set(colour);
-            }
-            wheel.Picked += Apply;
-            var popup = new Popup
-            {
-                PlacementTarget = swatch, Placement = PlacementMode.Right, StaysOpen = false, AllowsTransparency = true,
-                Child = new Border
-                {
-                    Background = Ui.Brush("#161B29"), BorderBrush = Ui.Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(14), Padding = new Thickness(14),
-                    Child = Ui.Stack(wheel, Ui.Slider("Brightness", 1, 0, 1, v => wheel.Brightness = v), hex)
-                }
-            };
-            swatch.MouseLeftButtonUp += (_, _) => { wheel.Set(hex.Text); popup.IsOpen = true; };
-            return Line(name, swatch);
-        }
-
-        UIElement Slide(string name, double value, double min, double max, Action<CounterStyle, double> set, string format = "0", double step = 1) =>
-            Ui.Slider(name, value, min, max, v => Change(s => set(s, v)), format, step);
-
-        var fonts = new[] { "Arial Black", "Segoe UI Variable Display", "Segoe UI", "Bahnschrift", "Impact", "Trebuchet MS", "Verdana", "Calibri", "Century Gothic", "Consolas" }
-            .Select(f => (f, f)).ToArray();
-
-        var scope = Ui.Stack(Ui.Heading("Styling"), Pick(targets, _styleFor, v => { _styleFor = v; Redraw(); }, 240));
-        if (own != null)
-            scope.Children.Add(Ui.Check("Give this counter its own style", own.Style != null, v => { Engine.Edit(_ => own.Style = v ? profile.Style.Copy() : null); Redraw(); }));
-        var panel = Ui.Stack(Ui.Card(scope));
-        if (own != null && own.Style == null) return panel;
-
-        panel.Children.Add(Ui.Card(Ui.Stack(Ui.Heading("Presets"), presets,
-            Line("Look", Pick([("Stream text", "text"), ("Card", "card")], style.Look, v => { Change(s => s.Look = v); Redraw(); }, 150)),
-            Ui.Label("Stream text uses the Number colour for the whole line.", 11, Ui.Dim))));
-        panel.Children.Add(Ui.Card(Ui.Stack(Ui.Heading("Colours"),
-            Colour("Label pill", style.Pill, v => Change(s => s.Pill = v)),
-            Colour("Background", style.Background, v => Change(s => s.Background = v)),
-            Colour("Title", style.Title, v => Change(s => s.Title = v)),
-            Colour("Number", style.Number, v => Change(s => s.Number = v)),
-            Colour("Target", style.Target, v => Change(s => s.Target = v)),
-            Colour("Divider", style.Text, v => Change(s => s.Text = v)),
-            Colour("Progress bar", style.Bar, v => Change(s => s.Bar = v)),
-            Colour("Border", style.Border, v => Change(s => s.Border = v)),
-            Colour("Glow", style.Glow, v => Change(s => s.Glow = v)))));
-        panel.Children.Add(Ui.Card(Ui.Stack(Ui.Heading("Text"),
-            Line("Font", Pick(fonts, style.Font, v => Change(s => s.Font = v))),
-            Slide("Size", style.Size, 16, 140, (s, v) => s.Size = v),
-            Slide("Weight", style.Weight, 300, 900, (s, v) => s.Weight = (int)Math.Round(v / 100) * 100, "0", 100),
-            Slide("Title letter spacing", style.Spacing, 0, 12, (s, v) => s.Spacing = v))));
-        panel.Children.Add(Ui.Card(Ui.Stack(Ui.Heading("Shape and effects"),
-            Slide("Rounded corners", style.Radius, 0, 60, (s, v) => s.Radius = v),
-            Slide("Border thickness", style.BorderWidth, 0, 8, (s, v) => s.BorderWidth = v),
-            Slide("Background opacity", style.Opacity, 0, 1, (s, v) => s.Opacity = v, "P0", 0.01),
-            Slide("Shadow", style.Shadow, 0, 1, (s, v) => s.Shadow = v, "P0", 0.01),
-            Slide("Glow", style.GlowStrength, 0, 1, (s, v) => s.GlowStrength = v, "P0", 0.01),
-            Line("When a number changes", Pick([("Pop", "pop"), ("Slide", "slide"), ("Flash", "flash"), ("Nothing", "none")], style.Animation, v => Change(s => s.Animation = v), 120)),
-            Ui.Check("Progress bar", style.ShowBar, v => Change(s => s.ShowBar = v)))));
-        return panel;
-    }
-
     private UIElement LayoutEditor()
     {
         _layout ??= Split(_layoutPanel, Preview(() => $"{_service.Server.OverlayUrl}?edit={_service.Server.EditToken}"));
@@ -455,55 +292,19 @@ public sealed class StreamPage : DockPanel
 
     private UIElement LayoutControls()
     {
-        var profile = Engine.Profile;
         var layout = Engine.Layout;
         void Change(Action<Layout> change) => Engine.Edit(_ => change(Engine.Layout));
         void Redraw() => _layoutPanel.Content = LayoutControls();
-        void Add(Layout made) { Engine.Edit(_ => { profile.Layouts.Add(made); profile.LayoutId = made.Id; }); Redraw(); }
 
-        var saved = Ui.Stack(Ui.Heading("Saved layouts"),
-            Pick(profile.Layouts.Select(l => (l.Name, l.Id)).ToArray(), layout.Id, v => { Engine.Edit(_ => profile.LayoutId = v); Redraw(); }, 240),
-            Field("Name", Input(layout.Name, v => { if (v.Length > 0) { Change(l => l.Name = v); Redraw(); } }, 240)),
-            Ui.Row(Ui.Button("New", () => Add(new Layout { Name = $"Layout {profile.Layouts.Count + 1}" })),
-                Ui.Button("Duplicate", () =>
-                {
-                    var copy = JsonSerializer.Deserialize<Layout>(JsonSerializer.Serialize(layout))!;
-                    (copy.Id, copy.Name) = (Ids.New(), layout.Name + " copy");
-                    Add(copy);
-                }),
-                Ui.Button("Delete", () => { if (profile.Layouts.Count > 1) { Engine.Edit(_ => profile.Layouts.Remove(layout)); Redraw(); } })));
-
-        UIElement Slide(string name, double value, double min, double max, Action<Layout, double> set, string format = "0", double step = 1) =>
-            Ui.Slider(name, value, min, max, v => Change(l => set(l, v)), format, step);
-
-        var arrange = Ui.Stack(Ui.Heading("Arrange"),
-            Ui.Label("Drag counters in the preview to place them yourself. Pull the dot to resize.", 11, Ui.Dim),
-            Line("Arrangement", Pick([("Stacked", "vertical"), ("In a row", "horizontal"), ("Grid", "grid"), ("Free", "free")], layout.Direction, v => { Change(l => { l.Direction = v; if (v != "free") l.Positions.Clear(); }); Redraw(); })),
-            Line("Grid columns", Number(layout.Columns, v => Change(l => l.Columns = Math.Clamp(v, 1, 8)))),
-            Line("Position", Pick([("Top left", "top-left"), ("Top middle", "top-center"), ("Top right", "top-right"), ("Middle left", "center-left"), ("Centre", "center"), ("Middle right", "center-right"), ("Bottom left", "bottom-left"), ("Bottom middle", "bottom-center"), ("Bottom right", "bottom-right")], layout.Anchor, v => Change(l => l.Anchor = v))),
-            Line("Text alignment", Pick([("Left", "left"), ("Centre", "center"), ("Right", "right")], layout.Align, v => Change(l => l.Align = v))),
-            Slide("Space between counters", layout.Gap, 0, 80, (l, v) => l.Gap = v),
-            Slide("Distance from the edge", layout.Margin, 0, 300, (l, v) => l.Margin = v),
-            Slide("Size of everything", layout.Scale, 0.4, 3, (l, v) => l.Scale = v, "P0", 0.05),
-            Line("Resolution", Pick([("1080 × 1920 (upright)", "1080x1920"), ("720 × 1280 (upright)", "720x1280"), ("1920 × 1080 (wide)", "1920x1080"), ("2560 × 1440 (wide)", "2560x1440")],
-                $"{layout.Width}x{layout.Height}", v => { var p = v.Split('x'); Change(l => (l.Width, l.Height, l.Positions) = (int.Parse(p[0]), int.Parse(p[1]), [])); Redraw(); })));
-
-        var file = Ui.Label(layout.File.Length > 0 ? Path.GetFileName(layout.File) : "No picture or video chosen.", 11, Ui.Dim);
-        var background = Ui.Stack(Ui.Heading("Background"),
-            Pick([("Transparent", "transparent"), ("Solid colour", "color"), ("Picture or video", "media"), ("Animated", "animated")], layout.Background, v => { Change(l => l.Background = v); Redraw(); }, 240));
-        if (layout.Background == "color") background.Children.Add(Field("Colour (#RRGGBB)", Input(layout.Color, v => { if (v.Length == 7 && v[0] == '#') Change(l => l.Color = v); }, 150)));
-        if (layout.Background == "media")
-        {
-            background.Children.Add(Ui.Row(Ui.Button("Choose file", () =>
-            {
-                var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "Pictures and video|*.png;*.jpg;*.jpeg;*.gif;*.webp;*.mp4;*.webm" };
-                if (dialog.ShowDialog() != true) return;
-                Change(l => l.File = dialog.FileName);
-                Redraw();
-            })));
-            background.Children.Add(file);
-        }
-        return Ui.Stack(Ui.Card(saved), Ui.Card(arrange), Ui.Card(background));
+        return Ui.Card(Ui.Stack(Ui.Heading("Where your counters go"),
+            Ui.Label("Drag a counter in the picture to move it.", 12, Ui.Dim),
+            Line("Arrange", Pick([("One under another", "vertical"), ("Side by side", "horizontal"), ("Where I drag them", "free")], layout.Direction,
+                v => { Change(l => { l.Direction = v; if (v != "free") l.Positions.Clear(); }); Redraw(); }, 190)),
+            Line("Place", Pick([("Top left", "top-left"), ("Top middle", "top-center"), ("Top right", "top-right"), ("Middle", "center"), ("Bottom left", "bottom-left"), ("Bottom middle", "bottom-center"), ("Bottom right", "bottom-right")], layout.Anchor,
+                v => { Change(l => { l.Anchor = v; if (l.Direction == "free") { l.Direction = "vertical"; l.Positions.Clear(); } }); Redraw(); }, 190)),
+            Line("Stream shape", Pick([("Upright (phone)", "1080x1920"), ("Wide (PC)", "1920x1080")], $"{layout.Width}x{layout.Height}",
+                v => { var p = v.Split('x'); Change(l => (l.Width, l.Height, l.Positions) = (int.Parse(p[0]), int.Parse(p[1]), [])); Redraw(); }, 190)),
+            Ui.Slider("Space between counters", layout.Gap, 0, 80, v => Change(l => l.Gap = Math.Round(v)), "0", 1)));
     }
 
     // ---------- gift rules ----------

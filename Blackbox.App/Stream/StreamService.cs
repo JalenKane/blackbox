@@ -48,7 +48,7 @@ public sealed class StreamService : IDisposable
             return IntPtr.Zero;
         });
         RegisterKeys();
-        if (Engine.Data.AutoStart) Server.Start();
+        if (Engine.Data.AutoStart || Engine.Profile.Counters.Count > 0) Server.Start();
         ApplyConnections();
     }
 

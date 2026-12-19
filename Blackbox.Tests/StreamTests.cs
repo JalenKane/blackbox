@@ -19,6 +19,9 @@ public static class StreamTests
         engine.Edit(_ => engine.Profile.Counters.AddRange([psychos, resets]));
         int Value(Counter c) => engine.Profile.Counters.First(x => x.Id == c.Id).Value;
 
+        var words = new Counter { Before = "cycles", Between = "out of", Value = 10, Target = 10, After = "" };
+        Check("words go before or after the numbers", words.Sentence() == "cycles 10 out of 10" && new Counter { Before = "", After = "cycles", Value = 10, Target = 10 }.Sentence() == "10 / 10 cycles");
+        Check("older counters keep their name after the numbers", engine.Profile.Counters[0] is { After: "Psychos", Before: "" });
         engine.Apply(psychos.Id, "add", 1, "t");
         engine.Apply("psychos", "add", 5, "t");
         engine.Apply(psychos.Id, "subtract", 100, "t");

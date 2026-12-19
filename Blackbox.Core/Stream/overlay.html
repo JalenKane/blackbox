@@ -18,10 +18,10 @@
   .pill:empty { display:none; }
   .card.text { min-width:0; padding:.1em .2em; }
   .text .fill { display:none; }
-  .text .nums, .text .name { display:inline-block; vertical-align:baseline; }
-  .text .name { text-transform:uppercase; margin-left:.28em; }
+  .text .line { display:flex; justify-content:center; align-items:baseline; gap:.28em; text-transform:uppercase; }
   .text .slash, .text .target { font-size:1em; }
-  .text .outline { paint-order:stroke fill; -webkit-text-stroke:.14em #111; text-shadow:0 .08em .12em rgba(0,0,0,.6); }
+  .text .in { text-rendering:geometricPrecision; -webkit-font-smoothing:antialiased; text-shadow:0 1px 3px rgba(0,0,0,.45); }
+  .text.outlined .in { paint-order:stroke fill; -webkit-text-stroke:.09em #000; text-shadow:none; }
   .text.done-flash, .text.done-pulse { transform-origin:center; }
   .in { position:relative; }
   .title { font-size:.42em; text-transform:uppercase; }
@@ -69,7 +69,9 @@ function fit() {
   const l = state.layout, scale = Math.min(innerWidth / l.width, innerHeight / l.height) || 1;
   stage.style.width = l.width + "px";
   stage.style.height = l.height + "px";
-  stage.style.transform = `translate(${(innerWidth - l.width * scale) / 2}px, ${(innerHeight - l.height * scale) / 2}px) scale(${scale})`;
+  stage.style.zoom = scale;
+  stage.style.left = (innerWidth - l.width * scale) / 2 / scale + "px";
+  stage.style.top = (innerHeight - l.height * scale) / 2 / scale + "px";
   stage.dataset.scale = scale;
 }
 
@@ -93,9 +95,9 @@ function background() {
 function make(id) {
   const root = document.createElement("div");
   root.className = "card";
-  root.innerHTML = '<div class="fill"></div><div class="in"><div class="pill outline"></div><div class="title"></div><div class="line"><div class="nums outline"><span class="value"></span><span class="slash"> / </span><span class="target"></span></div><div class="name outline"></div></div><div class="bar"><i></i></div></div>';
+  root.innerHTML = '<div class="fill"></div><div class="in"><div class="pill"></div><div class="title"></div><div class="line"><div class="before"></div><div class="nums"><span class="value"></span><span class="slash"> / </span><span class="target"></span></div><div class="name"></div></div><div class="bar"><i></i></div></div>';
   const q = s => root.querySelector(s);
-  const card = { root, pill: q(".pill"), nameText: q(".name"), fill: q(".fill"), title: q(".title"), value: q(".value"), slash: q(".slash"), target: q(".target"), bar: q(".bar"), done: q(".bar i"), number: null };
+  const card = { root, pill: q(".pill"), nameText: q(".name"), before: q(".before"), fill: q(".fill"), title: q(".title"), value: q(".value"), slash: q(".slash"), target: q(".target"), bar: q(".bar"), done: q(".bar i"), number: null };
   if (editing) {
     const grip = document.createElement("div");
     grip.className = "grip";
@@ -139,7 +141,14 @@ function paint(card, c, s) {
   card.pill.style.color = s.number;
   card.title.hidden = asText;
   card.nameText.hidden = !asText;
-  card.nameText.textContent = c.name;
+  card.before.hidden = !asText || !c.before;
+  card.before.textContent = c.before || "";
+  card.before.style.color = s.number;
+  card.nameText.textContent = c.after ?? c.name;
+  card.slash.textContent = " " + (asText ? (c.between || "/") : "/") + " ";
+  card.slash.hidden = card.target.hidden = !(c.target > 0);
+  card.slash.style.whiteSpace = "pre";
+  card.root.classList.toggle("outlined", !!s.outline);
   if (asText) {
     card.bar.hidden = true;
     card.root.style.textShadow = "";

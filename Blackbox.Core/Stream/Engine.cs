@@ -50,6 +50,14 @@ public sealed class StreamEngine
             if (profile.Layouts.All(l => l.Id != profile.LayoutId)) profile.LayoutId = profile.Layouts[0].Id;
             foreach (var style in profile.Counters.Select(c => c.Style).Append(profile.Style))
                 if (style is { Look: "" }) style.AsText();
+            // one simple look for every counter; older per-counter designs are dropped
+            profile.Style.Look = "text";
+            foreach (var layout in profile.Layouts) layout.Background = "transparent";
+            foreach (var counter in profile.Counters)
+            {
+                counter.Style = null;
+                if (counter.After == null) (counter.Before, counter.After) = ("", counter.Name);
+            }
         }
         if (data.Profiles.All(p => p.Id != data.ProfileId)) data.ProfileId = data.Profiles[0].Id;
         data.Port = data.Port is >= 1024 and <= 65535 ? data.Port : 8787;

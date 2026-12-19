@@ -167,15 +167,16 @@ public sealed class StreamPage : DockPanel
         var data = Engine.Data;
         var note = Ui.Label("", 11, Ui.Accent);
         var server = Ui.Stack(Ui.Heading("Overlay for TikTok LIVE Studio"),
-            Ui.Label(_service.Server.OverlayUrl, 14, Ui.Accent, true),
+            Ui.Label(_service.Server.SecureUrl, 14, Ui.Accent, true),
             Ui.Row(Ui.Button(_service.Server.Running ? "Stop overlay" : "Start overlay", () =>
                 {
                     if (_service.Server.Running) _service.Server.Stop(); else _service.Server.Start();
                     Show("Dashboard");
                 }, !_service.Server.Running),
-                Ui.Button("Copy address", () => Copy(_service.Server.OverlayUrl, note))),
+                Ui.Button("Copy TikTok link", () => Copy(_service.Server.SecureUrl, note)),
+                Ui.Button("Copy OBS link", () => Copy(_service.Server.OverlayUrl, note))),
             Ui.Check("Start the overlay when STXCORE opens", data.AutoStart, v => Engine.Edit(d => d.AutoStart = v)),
-            Ui.Label("In TikTok LIVE Studio press + next to Sources, choose Link and paste the address. If it shows tiny or blank there, add it as a Browser source in OBS instead.", 11, Ui.Dim),
+            Ui.Label("In TikTok LIVE Studio press + next to Sources, choose Link and paste the TikTok link. Keep STXCORE running with the overlay started. In OBS, add the OBS link as a Browser source.", 11, Ui.Dim),
             Ui.Label(_service.Server.Problem, 11, Ui.Warn), note);
 
         var counters = new StackPanel();

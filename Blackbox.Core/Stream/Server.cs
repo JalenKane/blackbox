@@ -24,6 +24,9 @@ public sealed class OverlayServer : IDisposable
     public int Watchers => _watchers.Count;
     public int Port { get; private set; }
     public string OverlayUrl => $"http://127.0.0.1:{(Running ? Port : _engine.Data.Port)}/overlay";
+    /// <summary>The same overlay from the STXCORE website, for programs that refuse a local address.</summary>
+    public const string SiteOrigin = "https://stxcore-app.github.io";
+    public string SecureUrl => $"{SiteOrigin}/overlay/?port={(Running ? Port : _engine.Data.Port)}";
     public string WebhookUrl => $"http://localhost:{(Running ? Port : _engine.Data.Port)}/hook/{_engine.Data.Connections.WebhookToken}";
 
     public OverlayServer(StreamEngine engine)
@@ -102,6 +105,13 @@ public sealed class OverlayServer : IDisposable
             var path = request.Url!.AbsolutePath;
             response.Headers["Cache-Control"] = "no-store";
             response.Headers["X-Content-Type-Options"] = "nosniff";
+            // Only our own website may read the overlay from a browser; other sites get no permission.
+            if (path is "/events" or "/state" or "/bg" && request.Headers["Origin"] == SiteOrigin)
+            {
+                response.Headers["Access-Control-Allow-Origin"] = SiteOrigin;
+                response.Headers["Access-Control-Allow-Private-Network"] = "true";
+                if (request.HttpMethod == "OPTIONS") { response.StatusCode = 204; return; }
+            }
             if (path is "/overlay" or "/") await Reply(response, 200, "text/html; charset=utf-8", Page());
             else if (path == "/state") await Reply(response, 200, "application/json", State());
             else if (path == "/events") await Watch(response);

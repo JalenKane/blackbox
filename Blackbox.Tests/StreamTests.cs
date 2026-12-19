@@ -68,6 +68,14 @@ public static class StreamTests
         Check("overlay answers by number and by name", server.OverlayUrl.StartsWith("http://127.0.0.1:") && (await http.GetAsync("http://localhost:8931/overlay")).IsSuccessStatusCode);
         Check("overlay page is transparent and served", page.Contains("background:transparent") && page.Contains("EventSource"));
 
+        async Task<string> Allowed(string origin)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "http://127.0.0.1:8931/state");
+            request.Headers.Add("Origin", origin);
+            using var response = await http.SendAsync(request);
+            return response.Headers.TryGetValues("Access-Control-Allow-Origin", out var v) ? v.First() : "";
+        }
+        Check("only the STXCORE website may read the overlay", await Allowed("https://stxcore-app.github.io") == "https://stxcore-app.github.io" && await Allowed("https://evil.example") == "");
         using var stream = await http.GetStreamAsync("http://localhost:8931/events");
         using var reader = new StreamReader(stream);
         async Task<string> NextData()

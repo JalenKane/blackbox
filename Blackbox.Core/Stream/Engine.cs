@@ -27,7 +27,7 @@ public sealed class StreamEngine
         _file = file ?? Path.Combine(AppPaths.Data, "stream.json");
         Data = Load(_file);
         Repair(Data);
-        (Data.Connections.TikFinity, Data.Connections.Socket) = (false, false);
+        (Data.Connections.TikFinity, Data.Connections.Socket, Data.Connections.Webhook) = (false, false, false);
         foreach (var rule in Data.Profiles.SelectMany(p => p.Rules)) rule.Action = "subtract";
     }
 

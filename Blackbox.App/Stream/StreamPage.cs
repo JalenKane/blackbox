@@ -17,10 +17,10 @@ using Layout = Blackbox.Core.Streaming.Layout;
 
 namespace Blackbox.App.Streaming;
 
-/// <summary>Counters, their look and layout, gift rules and connections.</summary>
+/// <summary>Counters, their text and where they sit on the stream.</summary>
 public sealed class StreamPage : DockPanel
 {
-    private static readonly string[] Tabs = ["Counters", "Layout", "Gifts"];
+    private static readonly string[] Tabs = ["Counters", "Layout"];
     private readonly StreamService _service;
     private readonly AppSettings _settings;
     private StreamEngine Engine => _service.Engine;
@@ -73,7 +73,6 @@ public sealed class StreamPage : DockPanel
         _body.Content = tab switch
         {
             "Layout" => LayoutEditor(),
-            "Gifts" => Scroll(Ui.Stack(Gifts(), Connect())),
             _ => Scroll(Counters())
         };
         Header();
@@ -305,127 +304,5 @@ public sealed class StreamPage : DockPanel
             Line("Stream shape", Pick([("Upright (phone)", "1080x1920"), ("Wide (PC)", "1920x1080")], $"{layout.Width}x{layout.Height}",
                 v => { var p = v.Split('x'); Change(l => (l.Width, l.Height, l.Positions) = (int.Parse(p[0]), int.Parse(p[1]), [])); Redraw(); }, 190)),
             Ui.Slider("Space between counters", layout.Gap, 0, 80, v => Change(l => l.Gap = Math.Round(v)), "0", 1)));
-    }
-
-    // ---------- gift rules ----------
-
-    private UIElement Gifts()
-    {
-        var profile = Engine.Profile;
-        var counters = profile.Counters.Select(c => (c.Name, c.Id)).ToArray();
-        var note = Ui.Label("", 12, Ui.Accent);
-        var list = Ui.Stack(Ui.Row(Ui.Button("+ Add rule", () =>
-        {
-            if (profile.Counters.Count == 0) { note.Text = "Create a counter first."; return; }
-            Engine.Edit(_ => profile.Rules.Add(new Rule { Gift = "Rose", Action = "subtract", CounterId = profile.Counters[0].Id }));
-            Show("Gifts");
-        }, true, 38)), note);
-
-        foreach (var rule in profile.Rules.ToList())
-        {
-            void Set(Action change) => Engine.Edit(_ => change());
-            var result = Ui.Label("", 11, Ui.Accent);
-            list.Children.Add(Ui.Card(Ui.Stack(
-                Ui.Check("Rule is on", rule.Enabled, v => Set(() => rule.Enabled = v)),
-                Ui.Row(Field("Gift (empty = any gift)", Input(rule.Gift, v => Set(() => rule.Gift = v), 170)),
-                    Field("When", Pick([("every", "every"), ("at least", "atleast")], rule.When, v => Set(() => rule.When = v), 110)),
-                    Field("Gifts", Number(rule.Quantity, v => Set(() => rule.Quantity = Math.Max(1, v))))),
-                Ui.Row(Field("Remove", Number(rule.Amount, v => Set(() => rule.Amount = v))),
-                    Field("Counter", Pick(counters, rule.CounterId, v => Set(() => rule.CounterId = v), 200))),
-                Ui.Row(Ui.Button("Test this rule", () =>
-                    {
-                        if (!rule.Enabled) { result.Text = "Switch the rule on to test it."; return; }
-                        var ran = Engine.Receive(new GiftEvent("Test", rule.Gift.Length > 0 ? rule.Gift : "Rose", "test_viewer", Math.Max(1, rule.Quantity)));
-                        result.Text = ran > 0 ? "It ran. Every rule for this gift runs, so others may have too." : "Nothing ran. Check the counter is chosen.";
-                    }),
-                    Ui.Button("Delete", () => { Engine.Edit(_ => profile.Rules.Remove(rule)); Show("Gifts"); })),
-                result)));
-        }
-
-        string gift = "Rose", sender = "viewer";
-        var count = 1;
-        var history = Ui.Stack();
-        void History()
-        {
-            history.Children.Clear();
-            foreach (var entry in Engine.RecentGifts.Take(20)) history.Children.Add(Ui.Label($"{entry.At:HH:mm:ss}   {entry.Text}", 12, Ui.Dim));
-            if (history.Children.Count == 0) history.Children.Add(Ui.Label("No gifts yet.", 12, Ui.Dim));
-        }
-        History();
-        list.Children.Add(Ui.Card(Ui.Stack(Ui.Heading("Pretend a viewer sends a gift"),
-            Ui.Row(Field("Gift", Input(gift, v => gift = v, 170)), Field("How many", Number(count, v => count = Math.Max(1, v))), Field("Viewer", Input(sender, v => sender = v, 170))),
-            Ui.Row(Ui.Button("Send", () => { Engine.Receive(new GiftEvent("Test", gift, sender, count)); History(); }, true)))));
-        list.Children.Add(Ui.Card(Ui.Stack(Ui.Heading("Gift history"), history)));
-        return list;
-    }
-
-    // ---------- connections ----------
-
-    private UIElement Connect()
-    {
-        var c = Engine.Data.Connections;
-        void Set(Action<Connections> change) { Engine.Edit(d => change(d.Connections)); _service.ApplyConnections(); }
-        var note = Ui.Label("", 12, Ui.Accent);
-
-        UIElement MappingFields(Mapping m)
-        {
-            UIElement One(string name, string value, Action<string> set) => Field(name, Input(value, v => Set(_ => set(v)), 150));
-            return Ui.Stack(Ui.Label("Where to find things in their JSON (dot paths)", 11, Ui.Dim),
-                Ui.Row(One("Event type at", m.TypePath, v => m.TypePath = v), One("Gift events are", m.TypeValue, v => m.TypeValue = v), One("Gift name", m.Gift, v => m.Gift = v),
-                    One("Sender", m.Sender, v => m.Sender = v), One("Count", m.Count, v => m.Count = v), One("Event id", m.Id, v => m.Id = v)));
-        }
-
-        var webhook = Ui.Stack(Ui.Heading("Webhook"),
-            Ui.Label("For tools that can call a web address, such as TikOps or a button deck. Calls can only take away from counters. Only programs on this PC can reach it, and the address is a secret.", 11, Ui.Dim),
-            Ui.Check("Accept webhook calls", c.Webhook, v => { Set(x => x.Webhook = v); if (v && !_service.Server.Running) _service.Server.Start(); Show("Connect"); }),
-            Ui.Label(_service.Server.WebhookUrl, 12, Ui.Accent),
-            Ui.Row(Ui.Button("Copy address", () => Copy(_service.Server.WebhookUrl, note)),
-                Ui.Button("New secret", () => { Set(x => x.WebhookToken = Ids.Secret()); Show("Connect"); })),
-            Ui.Row(Field("Method", Pick([("POST", "POST"), ("GET", "GET")], c.WebhookMethod, v => Set(x => x.WebhookMethod = v), 100)),
-                Field("Required header (optional)", Input(c.HeaderName, v => Set(x => x.HeaderName = v), 180)),
-                Field("Header value", Input(c.HeaderValue, v => Set(x => x.HeaderValue = v), 220))),
-            MappingFields(c.WebhookMapping),
-            Ui.Label("Or send a direct command: {\"counter\":\"wins\",\"action\":\"subtract\",\"amount\":1}.", 11, Ui.Dim),
-            Ui.Row(Ui.Button("Send a test gift to it", () => _ = TestWebhook(note), true)));
-
-        return Ui.Stack(note, Ui.Card(webhook));
-    }
-
-    /// <summary>Calls our own webhook the way another program would, and shows what came back.</summary>
-    private async Task TestWebhook(TextBlock note)
-    {
-        var c = Engine.Data.Connections;
-        if (!c.Webhook || !_service.Server.Running) { note.Text = "Switch webhooks on and start the overlay first."; return; }
-        var map = c.WebhookMapping;
-        var body = new Dictionary<string, object>();
-        void Put(string path, object value)
-        {
-            if (path.Length == 0) return;
-            var parts = path.Split('.');
-            var at = body;
-            foreach (var part in parts[..^1]) at = (Dictionary<string, object>)(at.TryGetValue(part, out var child) && child is Dictionary<string, object> d ? d : at[part] = new Dictionary<string, object>());
-            at[parts[^1]] = value;
-        }
-        Put(map.TypePath, map.TypeValue);
-        Put(map.Gift, "Rose");
-        Put(map.Sender, "test_viewer");
-        Put(map.Count, 1);
-        Put(map.Id, Ids.New());
-        try
-        {
-            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
-            var get = c.WebhookMethod == "GET";
-            var url = _service.Server.WebhookUrl;
-            if (get) url += "?" + string.Join("&", new[] { (map.Gift, "Rose"), (map.Sender, "test_viewer"), (map.Count, "1") }.Select(p => $"{Uri.EscapeDataString(p.Item1)}={p.Item2}"));
-            using var request = new HttpRequestMessage(get ? HttpMethod.Get : HttpMethod.Post, url);
-            if (!get) request.Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
-            if (c.HeaderName.Length > 0) request.Headers.TryAddWithoutValidation(c.HeaderName, c.HeaderValue);
-            using var response = await http.SendAsync(request);
-            note.Text = $"The webhook answered {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync()}";
-        }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidOperationException or FormatException)
-        {
-            note.Text = "The test call failed: " + e.Message;
-        }
     }
 }

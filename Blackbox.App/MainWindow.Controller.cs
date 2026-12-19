@@ -274,6 +274,7 @@ public partial class MainWindow
 
     private void Launch(Game game, LaunchOption option)
     {
+        if (option.Steps != null && !Dialog.Ask(option.Label, option.Steps + "\n\nOnline play is off in that mode. Your next normal launch has anti-cheat on as usual.", "Open Epic", "Cancel")) return;
         _controllers.Launching(game);
         Status.Text = option.Run().Message;
     }

@@ -50,12 +50,9 @@ static class AppTests
             && Updater.Parse(doc.RootElement, "a/b", new Version(3, 1)) == null
             && Updater.Parse(doc.RootElement, "other/repo", new Version(2, 0)) == null);
         Check("repo name validated", Updater.ValidRepo("me/blackbox") && !Updater.ValidRepo("https://x/y") && !Updater.ValidRepo("../x"));
-        var fake = Path.Combine(dir, "Binaries", "Win64");
-        Directory.CreateDirectory(fake);
-        File.WriteAllText(Path.Combine(fake, "Launcher.exe"), "x -noeac y");
         Game RL(string id, Platform p = Platform.Epic) => new() { Platform = p, Id = id, Title = "t", InstallDir = dir, Install = InstallState.Installed };
         Check("no-anti-cheat option only where the launcher supports it",
-            LaunchOptions.For(RL("Sugar")) is [{ Argument: "-noeac" }] && LaunchOptions.For(RL("Fortnite")).Count == 0);
+            LaunchOptions.For(RL("Sugar")) is [{ Target: "com.epicgames.launcher://library", Steps: not null }] && LaunchOptions.For(RL("Fortnite")).Count == 0);
         Check("steam games open Steam's option dialog", LaunchOptions.For(RL("252950", Platform.Steam)) is [{ Target: "steam://launch/252950/dialog" }]);
         var all = Catalog.BuiltIn;
         Check($"catalog has many games ({all.Length}) and no duplicates",

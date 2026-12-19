@@ -1,15 +1,15 @@
-namespace Blackbox.Core;
+﻿namespace Blackbox.Core;
 
 /// <summary>A way of starting a game that its developer or launcher actually offers.</summary>
-public sealed record LaunchOption(string Label, string Description, string Target, string? Argument = null)
+/// <param name="Steps">What the person still has to click in the launcher, when it cannot be done for them.</param>
+public sealed record LaunchOption(string Label, string Description, string Target, string? Steps = null)
 {
     public ActionResult Run()
     {
         try
         {
-            if (Argument == null) Win.Open(Target);
-            else Win.Open(Target, Argument);
-            return new(true, $"Started: {Label}.");
+            Win.Open(Target);
+            return new(true, Steps == null ? $"Started: {Label}." : Steps);
         }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
         {
@@ -28,26 +28,12 @@ public static class LaunchOptions
         if (game.Platform == Platform.Steam && game.Id.All(char.IsAsciiDigit))
             list.Add(new("Choose a launch option in Steam", "Steam lists the options this game's developer provides.", $"steam://launch/{game.Id}/dialog"));
 
-        // Epic build of Rocket League: its own bootstrapper has a switch that skips Easy Anti-Cheat.
-        if (game.Platform == Platform.Epic && game.Id.Equals("Sugar", StringComparison.OrdinalIgnoreCase) && game.InstallDir != null)
-        {
-            var launcher = Path.Combine(game.InstallDir, "Binaries", "Win64", "Launcher.exe");
-            if (Supports(launcher, "-noeac"))
-                list.Add(new("Play without Easy Anti-Cheat", "Offline only: training, offline matches and replays. Online play is disabled.", launcher, "-noeac"));
-        }
+        // Epic only honours "without Anti-Cheat" when it is picked in its own launcher: starting the game's
+        // program directly hands it back to Epic, which restarts it with anti-cheat on.
+        if (game.Platform == Platform.Epic && game.Id.Equals("Sugar", StringComparison.OrdinalIgnoreCase))
+            list.Add(new("Play without Easy Anti-Cheat", "Opens your Epic library; you pick it there. Offline only, and just for that launch.",
+                "com.epicgames.launcher://library",
+                "In Epic, click the arrow next to Rocket League's play button and choose “Launch without Anti-Cheat”."));
         return list;
-    }
-
-    /// <summary>Only offer a switch the installed program actually contains.</summary>
-    public static bool Supports(string exe, string argument)
-    {
-        try
-        {
-            if (!File.Exists(exe) || new FileInfo(exe).Length > 5_000_000) return false;
-            var bytes = File.ReadAllBytes(exe);
-            return new[] { System.Text.Encoding.ASCII, System.Text.Encoding.Unicode }
-                .Any(enc => bytes.AsSpan().IndexOf(enc.GetBytes(argument)) >= 0);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
     }
 }

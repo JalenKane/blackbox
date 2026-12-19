@@ -15,7 +15,4 @@
     <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="3.1.21" />
     <InternalsVisibleTo Include="Blackbox.Tests" />
   </ItemGroup>
-  <ItemGroup>
-    <EmbeddedResource Include="Stream\overlay.html" LogicalName="overlay.html" />
-  </ItemGroup>
 </Project>

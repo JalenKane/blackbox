@@ -22,9 +22,6 @@ public static class VolumeRamp
 /// <summary>Every key STXCORE uses, so two things are never given the same one.</summary>
 public static class UsedKeys
 {
-    /// <summary>Keys that live outside the app settings, such as the stream counters'.</summary>
-    public static Func<IEnumerable<(object Owner, uint Modifiers, uint Key)>>? Extra { get; set; }
-
     public static bool Taken(AppSettings s, uint modifiers, uint key, object? mine = null)
     {
         if (key == 0) return false;
@@ -36,7 +33,6 @@ public static class UsedKeys
         };
         used.AddRange(s.VolumePresets.Select(p => ((object)p, p.Modifiers, p.Key)));
         used.AddRange(s.Sounds.Select(p => ((object)p, p.Modifiers, p.Key)));
-        used.AddRange(Extra?.Invoke() ?? []);
         return used.Any(u => !Equals(u.Owner, mine) && u.Modifiers == modifiers && u.Key == key);
     }
 }

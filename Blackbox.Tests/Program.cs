@@ -2,15 +2,6 @@
 
 if (args is ["--hardware"]) return Hardware.Run();
 if (args is ["--live"]) return LiveTests.Run();
-if (args is ["--overlay-demo", var demoFile])
-{
-    var engine = new Blackbox.Core.Streaming.StreamEngine(demoFile);
-    engine.Edit(d => { d.Port = 8933; engine.Profile.Counters.Clear(); engine.Profile.Counters.AddRange([new() { Name = "cycles", Before = "cycles", Between = "out of", After = "", Value = 10, Target = 10 }, new() { Name = "Flip Resets", Value = 3, Target = 10 }, new() { Name = "Wins", Value = 41, Target = 100 }]); });
-    using var server = new Blackbox.Core.Streaming.OverlayServer(engine);
-    Console.WriteLine(server.Start() ? server.OverlayUrl + "?edit=" + server.EditToken : server.Problem);
-    await Task.Delay(TimeSpan.FromMinutes(4));
-    return 0;
-}
 if (args is ["--display"])
 {
     var now = Display.Current();

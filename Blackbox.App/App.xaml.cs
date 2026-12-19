@@ -51,6 +51,7 @@ public partial class App : Application
             var card = new MusicCard();
             card.Show("Song title goes here", "Artist name", TimeSpan.FromSeconds(83), TimeSpan.FromSeconds(214), true);
             card.ShowVolume(0.6f, true);
+            if (picture.Contains("open")) card.ExpandVolume();
             card.Measure(new Size(360, 400));
             card.Arrange(new Rect(card.DesiredSize));
             card.UpdateLayout();

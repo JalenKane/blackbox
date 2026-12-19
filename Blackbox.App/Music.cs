@@ -14,6 +14,86 @@ using Session = Windows.Media.Control.GlobalSystemMediaTransportControlsSession;
 
 namespace Blackbox.App;
 
+/// <summary>A thin vertical volume bar that grows when pointed at. Click or drag to set it; the wheel nudges it.</summary>
+public sealed class VolumeBar : Border
+{
+    private const double SmallHeight = 32, LargeHeight = 112;
+    private readonly Border _track = new() { Background = Ui.Brush("#2A3146"), HorizontalAlignment = HorizontalAlignment.Center };
+    private readonly Border _fill = new() { Background = Ui.Brush("#8B7CFF"), VerticalAlignment = VerticalAlignment.Bottom };
+    private readonly TextBlock _percent = new() { FontSize = 10, Foreground = Ui.Brush("#C9D0E3"), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 4) };
+    private double _level;
+    private bool _open;
+
+    /// <summary>Raised only for the person's own changes.</summary>
+    public event Action<float>? Changed;
+
+    public VolumeBar()
+    {
+        Background = Brushes.Transparent; // the whole area is clickable, not just the thin line
+        CornerRadius = new CornerRadius(10);
+        Cursor = Cursors.Hand;
+        _track.Child = _fill;
+        var layout = new DockPanel();
+        DockPanel.SetDock(_percent, Dock.Top);
+        layout.Children.Add(_percent);
+        layout.Children.Add(_track);
+        Child = layout;
+        Expand(false, animate: false);
+        _track.SizeChanged += (_, _) => Draw();
+        MouseEnter += (_, _) => Expand(true);
+        MouseLeave += (_, _) => { if (!IsMouseCaptured) Expand(false); };
+        MouseLeftButtonDown += (_, e) => { Expand(true); CaptureMouse(); Pick(e.GetPosition(_track).Y); e.Handled = true; };
+        MouseMove += (_, e) => { if (IsMouseCaptured) Pick(e.GetPosition(_track).Y); };
+        MouseLeftButtonUp += (_, _) => { ReleaseMouseCapture(); if (!IsMouseOver) Expand(false); };
+        MouseWheel += (_, e) => { Apply(_level + Math.Sign(e.Delta) * 0.05); e.Handled = true; };
+    }
+
+    public void Set(double level, bool appOnly)
+    {
+        ToolTip = appOnly ? "Music volume (your game is not affected)" : "Windows volume";
+        if (IsMouseCaptured) return; // never fight a drag
+        _level = Math.Clamp(level, 0, 1);
+        Draw();
+    }
+
+    public void Expand(bool open, bool animate = true)
+    {
+        _open = open;
+        Margin = new Thickness(0, 0, open ? 37 : 46, 0); // stays centred just right of Skip
+        Background = open ? Ui.Brush("#FA1B2132") : Brushes.Transparent;
+        Padding = open ? new Thickness(0, 6, 0, 8) : new Thickness(0);
+        _percent.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        _track.Width = _fill.Width = open ? 9 : 4;
+        _track.CornerRadius = _fill.CornerRadius = new CornerRadius(open ? 4.5 : 2);
+        var (w, h) = (open ? 32.0 : 14.0, open ? LargeHeight : SmallHeight);
+        if (animate)
+        {
+            BeginAnimation(WidthProperty, new System.Windows.Media.Animation.DoubleAnimation(w, TimeSpan.FromMilliseconds(130)));
+            BeginAnimation(HeightProperty, new System.Windows.Media.Animation.DoubleAnimation(h, TimeSpan.FromMilliseconds(130)));
+        }
+        else (Width, Height) = (w, h);
+        Draw();
+    }
+
+    private void Pick(double y)
+    {
+        if (_track.ActualHeight > 0) Apply(1 - y / _track.ActualHeight);
+    }
+
+    private void Apply(double level)
+    {
+        _level = Math.Clamp(level, 0, 1);
+        Draw();
+        Changed?.Invoke((float)_level);
+    }
+
+    private void Draw()
+    {
+        _percent.Text = $"{_level:P0}".Replace(" ", "");
+        _fill.Height = Math.Max(0, _level * (_open && _track.ActualHeight <= SmallHeight ? LargeHeight - 34 : _track.ActualHeight));
+    }
+}
+
 /// <summary>The card itself: cover, song, time and the three controls.</summary>
 public sealed class MusicCard : Border
 {
@@ -25,9 +105,7 @@ public sealed class MusicCard : Border
 
     public event Action? Previous, PlayPause, Next;
     public event Action<float>? VolumeChanged;
-    private readonly Slider _volume = new() { Minimum = 0, Maximum = 1, IsMoveToPointEnabled = true, Focusable = false, Margin = new Thickness(8, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
-    private readonly TextBlock _percent = Line(10, "#9AA3BA", FontWeights.Normal);
-    private bool _setting;
+    private readonly VolumeBar _volume = new();
 
     public MusicCard()
     {
@@ -72,35 +150,19 @@ public sealed class MusicCard : Border
         body.Children.Add(times);
         body.Children.Add(buttons);
 
-        var speaker = new TextBlock { Text = "🔊", FontFamily = new FontFamily("Segoe UI Symbol"), FontSize = 12, Foreground = Ui.Brush("#9AA3BA"), VerticalAlignment = VerticalAlignment.Center };
-        _percent.Width = 32;
-        _percent.TextAlignment = TextAlignment.Right;
-        _percent.VerticalAlignment = VerticalAlignment.Center;
-        var sound = new DockPanel { Margin = new Thickness(2, 6, 2, 0) };
-        DockPanel.SetDock(speaker, Dock.Left);
-        DockPanel.SetDock(_percent, Dock.Right);
-        sound.Children.Add(speaker);
-        sound.Children.Add(_percent);
-        sound.Children.Add(_volume);
-        body.Children.Add(sound);
-        _volume.ValueChanged += (_, e) =>
-        {
-            _percent.Text = $"{e.NewValue:P0}";
-            if (!_setting) VolumeChanged?.Invoke((float)e.NewValue); // only the person's own changes
-        };
-        Child = body;
+        // The bar sits beside Skip, aligned to the bottom, so it grows upwards over the card without moving anything.
+        _volume.HorizontalAlignment = HorizontalAlignment.Right;
+        _volume.VerticalAlignment = VerticalAlignment.Bottom;
+        _volume.Changed += level => VolumeChanged?.Invoke(level);
+        var layers = new Grid();
+        layers.Children.Add(body);
+        layers.Children.Add(_volume);
+        Child = layers;
     }
 
-    /// <summary>Reflects the current level without fighting a drag in progress.</summary>
-    public void ShowVolume(float level, bool appOnly)
-    {
-        if (_volume.IsMouseCaptureWithin) return;
-        _setting = true;
-        _volume.Value = level;
-        _percent.Text = $"{level:P0}";
-        _volume.ToolTip = appOnly ? "Music volume (your game is not affected)" : "Windows volume";
-        _setting = false;
-    }
+    public void ShowVolume(float level, bool appOnly) => _volume.Set(level, appOnly);
+
+    public void ExpandVolume() => _volume.Expand(true, animate: false);
 
     public void Show(string title, string artist, TimeSpan position, TimeSpan duration, bool playing)
     {

@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 namespace Blackbox.Core.Controllers;
 
 public enum CurveType { Linear, Aggressive, Relaxed, Custom }
-public enum DeadzoneShape { Circle, Square, Cross }
+public enum DeadzoneShape { Circle, Square, Cross, SnapCross }
 public enum VirtualType { Auto, Xbox, PlayStation }
 public enum BindKind { Pad, Key, Mouse }
 public enum GyroMode { Off, Always, WhileHeld, Toggle }

@@ -37,6 +37,12 @@ public static class Transform
             float Axis(float v) => (float)(Math.Sign(v) * Magnitude(Math.Min(Math.Abs(v), 1), s));
             return (Axis(x), Axis(y));
         }
+        // The "Cross" option: a plus-shaped dead area that snaps an axis to zero, then the true angle is kept.
+        if (s.Shape == DeadzoneShape.SnapCross)
+        {
+            if (Math.Abs(x) <= s.Inner) x = 0;
+            if (Math.Abs(y) <= s.Inner) y = 0;
+        }
         // Square: distance is the larger axis; circle: true distance. Both keep the stick direction.
         var m = s.Shape == DeadzoneShape.Square ? Math.Max(Math.Abs(x), Math.Abs(y)) : Math.Sqrt(x * x + y * y);
         if (m < 1e-6) return (0, 0);

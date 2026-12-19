@@ -56,6 +56,10 @@ static class ControllerTests
         var (sx, sy) = Transform.Stick(0.6f, 0.3f, square);
         Check("square keeps direction", Near(sx, 0.5) && Near(sy, 0.25));
         var (cx, cy) = Transform.Stick(0.6f, -0.15f, cross);
+        var snap = new StickSettings { Inner = 0.2, Outer = 0, Shape = DeadzoneShape.SnapCross };
+        var (nx, ny) = Transform.Stick(0.6f, -0.15f, snap);
+        var (kx, ky) = Transform.Stick(0.6f, 0.3f, snap);
+        Check("new cross snaps drift and keeps the angle", nx > 0 && ny == 0 && Near(ky / kx, 0.5) && Transform.Stick(0.1f, 0.1f, snap) == (0, 0));
         Check("cross snaps drift off the other axis", Near(cx, 0.5) && cy == 0);
         var steam = new StickSettings { Inner = 0.12, Outer = 0.53, Shape = DeadzoneShape.Cross };
         Check("Steam 12-47 cross: dead, ramp, max", Transform.Stick(0.11f, 0, steam).X == 0 && Near(Transform.Stick(0.295f, 0, steam).X, 0.5)

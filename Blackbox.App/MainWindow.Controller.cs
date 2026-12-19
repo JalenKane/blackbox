@@ -36,7 +36,7 @@ public partial class MainWindow
         _music = new MusicOverlay(_settings);
         PerformanceHost.Content = new PerformancePage(_performance, _stats);
         _crosshair = new CrosshairOverlay(_settings);
-        OverlaysHost.Content = new OverlaysPage(_performance, _music, _crosshair, SetHideKey);
+        OverlaysHost.Content = new OverlaysPage(_performance, _music, _crosshair, SetHideKey, SetVolumeKey);
         _captures = new CaptureService(_settings);
         CapturesHost.Content = new CapturesPage(_captures, _settings, SetClipKey);
         var storage = new StoragePage(() => _games);
@@ -93,6 +93,8 @@ public partial class MainWindow
                     break;
                 case ClipKeyId: _ = _captures.SaveClip(); break;
                 case ShotKeyId: _captures.Screenshot(); break;
+                case LouderKeyId: _ = _music.Nudge(0.02f); break;
+                case QuieterKeyId: _ = _music.Nudge(-0.02f); break;
                 default: return IntPtr.Zero;
             }
             handled = true;
@@ -101,17 +103,23 @@ public partial class MainWindow
         if (!SetHideKey(_settings.HideModifiers, _settings.HideKey)) Log.Warn("The hide-overlays shortcut is already used by another program.");
         if (!SetClipKey(_settings.ClipModifiers, _settings.ClipKey)) Log.Warn("The clip shortcut is already used by another program.");
         if (!RegisterHotKey(handle, ShotKeyId, 0x0001 | 0x0002 | 0x4000, 'S')) Log.Warn("Ctrl+Alt+S is already used by another program.");
+        // no "no repeat" flag on these two, so holding the keys keeps changing the volume
+        if (!SetVolumeKey(true, _settings.VolumeUpModifiers, _settings.VolumeUpKey)) Log.Warn("The volume up shortcut is already used by another program.");
+        if (!SetVolumeKey(false, _settings.VolumeDownModifiers, _settings.VolumeDownKey)) Log.Warn("The volume down shortcut is already used by another program.");
     }
 
     /// <summary>Takes the new shortcut; if another program owns it, the previous one stays.</summary>
     private bool SetHideKey(uint modifiers, uint key) => SetKey(HideKeyId, modifiers, key, _settings.HideModifiers, _settings.HideKey);
     private bool SetClipKey(uint modifiers, uint key) => SetKey(ClipKeyId, modifiers, key, _settings.ClipModifiers, _settings.ClipKey);
 
-    private bool SetKey(int id, uint modifiers, uint key, uint oldModifiers, uint oldKey)
+    private bool SetVolumeKey(bool up, uint modifiers, uint key) => up
+        ? SetKey(LouderKeyId, modifiers, key, _settings.VolumeUpModifiers, _settings.VolumeUpKey, 0)
+        : SetKey(QuieterKeyId, modifiers, key, _settings.VolumeDownModifiers, _settings.VolumeDownKey, 0);
+
+    private bool SetKey(int id, uint modifiers, uint key, uint oldModifiers, uint oldKey, uint noRepeat = 0x4000)
     {
         if (_preview) return true;
         var handle = new System.Windows.Interop.WindowInteropHelper(this).EnsureHandle();
-        const uint noRepeat = 0x4000;
         UnregisterHotKey(handle, id);
         if (RegisterHotKey(handle, id, modifiers | noRepeat, key)) return true;
         RegisterHotKey(handle, id, oldModifiers | noRepeat, oldKey);
@@ -120,7 +128,7 @@ public partial class MainWindow
 
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool UnregisterHotKey(IntPtr window, int id);
 
-    private const int HideKeyId = 40, ClipKeyId = 41, ShotKeyId = 42;
+    private const int HideKeyId = 40, ClipKeyId = 41, ShotKeyId = 42, LouderKeyId = 43, QuieterKeyId = 44;
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool RegisterHotKey(IntPtr window, int id, uint modifiers, uint key);
 
     /// <summary>Looks at start and every six hours; the button appears only when there is something newer.</summary>

@@ -207,7 +207,7 @@ public sealed class OverlaysPage : ScrollViewer
 {
 
 
-    public OverlaysPage(PerformanceService service, MusicOverlay music, CrosshairOverlay crosshair, Func<uint, uint, bool> setHideKey)
+    public OverlaysPage(PerformanceService service, MusicOverlay music, CrosshairOverlay crosshair, Func<uint, uint, bool> setHideKey, Func<bool, uint, uint, bool> setVolumeKey)
     {
         VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
         Margin = new Thickness(26, 18, 8, 12);
@@ -277,12 +277,30 @@ public sealed class OverlaysPage : ScrollViewer
                 Ui.Button("Disconnect", () => { music.Spotify.Disconnect(); status.Text = "Not connected."; })),
             status);
 
+        UIElement VolumeKey(bool up)
+        {
+            (uint, uint) Mine() => up ? (settings.VolumeUpModifiers, settings.VolumeUpKey) : (settings.VolumeDownModifiers, settings.VolumeDownKey);
+            return Hotkeys.Editor(up ? "Volume up" : "Volume down", "Hold it to keep going. Changes the music player's volume, or Windows' if nothing is playing.",
+                Mine, (3, up ? 0x21u : 0x22u),
+                (m, k) => Shortcut.Problem(m, k) ?? ((m, k) == (up ? (settings.VolumeDownModifiers, settings.VolumeDownKey) : (settings.VolumeUpModifiers, settings.VolumeUpKey))
+                    || (m, k) == (settings.HideModifiers, settings.HideKey) || (m, k) == (settings.ClipModifiers, settings.ClipKey) ? "Another STXCORE shortcut uses that." : null),
+                (m, k) =>
+                {
+                    if (!setVolumeKey(up, m, k)) return false;
+                    if (up) (settings.VolumeUpModifiers, settings.VolumeUpKey) = (m, k);
+                    else (settings.VolumeDownModifiers, settings.VolumeDownKey) = (m, k);
+                    settings.Save();
+                    return true;
+                });
+        }
+
         Content = Ui.Stack(Ui.Label("Overlays", 22, bold: true),
 
             Ui.Label("Overlays appear over windowed and borderless games, not exclusive fullscreen.", 12, Ui.Dim, margin: new Thickness(0, 0, 0, 12)),
             Ui.Card(CrosshairEditor.Build(settings, crosshair)),
             Ui.Card(overlay),
             Ui.Card(player),
+            Ui.Card(Ui.Stack(VolumeKey(true), VolumeKey(false))),
             Ui.Card(spotify),
             Ui.Card(Hotkeys.Editor("Hide all overlays", "Press this at any time, also in a game, to hide or show every overlay.",
                 () => (service.Settings.HideModifiers, service.Settings.HideKey), (3, 'H'),
@@ -302,6 +320,7 @@ public static class Hotkeys
     public static string Name(uint modifiers, uint key)
     {
         var k = System.Windows.Input.KeyInterop.KeyFromVirtualKey((int)key);
+        if (key is 0x21 or 0x22) return Shortcut.Describe(modifiers, key == 0x21 ? "Page Up" : "Page Down");
         var text = k is >= System.Windows.Input.Key.D0 and <= System.Windows.Input.Key.D9 ? k.ToString()[1..] : k.ToString();
         return Shortcut.Describe(modifiers, text);
     }

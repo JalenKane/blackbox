@@ -105,6 +105,11 @@ public sealed class AppSettings
     public bool Overlay { get; set; }
     public bool MusicOverlay { get; set; }
     public string SpotifyClientId { get; set; } = "";
+    // Ctrl+Alt+Page Up / Page Down (not the arrows: some graphics drivers rotate the screen with those)
+    public uint VolumeUpModifiers { get; set; } = 3;
+    public uint VolumeUpKey { get; set; } = 0x21;
+    public uint VolumeDownModifiers { get; set; } = 3;
+    public uint VolumeDownKey { get; set; } = 0x22;
     public bool CrosshairOn { get; set; }
     public bool CrosshairOnlyInGame { get; set; }
     public List<CrosshairStyle> Crosshairs { get; set; } = [];

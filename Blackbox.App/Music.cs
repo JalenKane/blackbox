@@ -333,7 +333,7 @@ public sealed class MusicCard : Border
 
     public void ShowVolume(float level, bool appOnly) => _volume.Set(level, appOnly);
 
-    public void ExpandVolume() => _volume.Expand(true, animate: false);
+    public void ExpandVolume(bool open = true) => _volume.Expand(open, animate: false);
 
     public void Show(string title, string artist, TimeSpan position, TimeSpan duration, bool playing)
     {
@@ -409,6 +409,35 @@ public sealed class MusicOverlay : IDisposable
         _card.Previous += () => _ = Send(s => s.TrySkipPreviousAsync().AsTask());
         _card.PlayPause += () => _ = Send(s => s.TryTogglePlayPauseAsync().AsTask());
         _card.Next += () => _ = Send(s => s.TrySkipNextAsync().AsTask());
+    }
+
+    private DispatcherTimer? _fade;
+
+    /// <summary>One step of the volume shortcut: the music player's own volume when there is one, otherwise Windows'.</summary>
+    public async Task Nudge(float step)
+    {
+        try
+        {
+            if (_app.Length == 0 && await Current() is { } session) _app = session.SourceAppUserModelId ?? "";
+            if (Volume.Get(_app) is not var (level, appOnly)) return;
+            var next = Math.Clamp(level + step, 0f, 1f);
+            Volume.Set(_app, next);
+            // open the bar for a moment so the change can be seen
+            _card.ShowVolume(next, appOnly);
+            _card.ExpandVolume(true);
+            _fade ??= new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.2) };
+            _fade.Stop();
+            _fade.Tick -= Fold;
+            _fade.Tick += Fold;
+            _fade.Start();
+        }
+        catch (Exception e) { Log.Warn("Volume shortcut: " + e.Message); }
+    }
+
+    private void Fold(object? sender, EventArgs e)
+    {
+        _fade!.Stop();
+        _card.ExpandVolume(false);
     }
 
     public Spotify Spotify { get; }

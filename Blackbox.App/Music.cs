@@ -173,13 +173,59 @@ public sealed class MusicCard : Border
     {
         if (_searchRow.Visibility == Visibility.Visible)
         {
-            _search.Clear();
-            _searchRow.Visibility = Visibility.Collapsed;
+            CloseSearch();
             SearchDone?.Invoke();
             return;
         }
         _searchRow.Visibility = Visibility.Visible;
         SearchClicked?.Invoke();
+    }
+
+    public event Action<Song>? Picked;
+    private readonly StackPanel _results = new() { Margin = new Thickness(0, 4, 0, 0) };
+
+    public void CloseSearch()
+    {
+        _search.Clear();
+        _results.Children.Clear();
+        _searchRow.Visibility = Visibility.Collapsed;
+    }
+
+    /// <summary>A line of text under the box: progress or what went wrong.</summary>
+    public void ShowNote(string text)
+    {
+        _results.Children.Clear();
+        var note = Line(11, "#9AA3BA", FontWeights.Normal);
+        note.Text = text;
+        note.TextWrapping = TextWrapping.Wrap;
+        note.Margin = new Thickness(4, 2, 4, 0);
+        _results.Children.Add(note);
+    }
+
+    public void ShowResults(IReadOnlyList<Song> songs)
+    {
+        if (songs.Count == 0) { ShowNote("No songs found."); return; }
+        _searchRow.Visibility = Visibility.Visible;
+        _results.Children.Clear();
+        foreach (var song in songs)
+        {
+            var name = Line(12, "#FFFFFF", FontWeights.SemiBold);
+            name.Text = song.Title;
+            var by = Line(10, "#9AA3BA", FontWeights.Normal);
+            by.Text = song.Artist;
+            var words = new StackPanel();
+            words.Children.Add(name);
+            words.Children.Add(by);
+            var row = new Border
+            {
+                Child = words, Padding = new Thickness(8, 4, 8, 4), CornerRadius = new CornerRadius(8),
+                Background = Brushes.Transparent, Cursor = System.Windows.Input.Cursors.Hand
+            };
+            row.MouseEnter += (_, _) => row.Background = Ui.Brush("#232B42");
+            row.MouseLeave += (_, _) => row.Background = Brushes.Transparent;
+            row.MouseLeftButtonUp += (_, _) => Picked?.Invoke(song);
+            _results.Children.Add(row);
+        }
     }
 
     private UIElement SearchBox()
@@ -196,10 +242,9 @@ public sealed class MusicCard : Border
             if (e.Key is not (System.Windows.Input.Key.Enter or System.Windows.Input.Key.Escape)) return;
             e.Handled = true;
             var query = _search.Text;
-            _search.Clear();
-            _searchRow.Visibility = Visibility.Collapsed;
-            SearchDone?.Invoke();
-            if (e.Key == System.Windows.Input.Key.Enter) Search?.Invoke(query);
+            if (e.Key == System.Windows.Input.Key.Escape) CloseSearch();
+            SearchDone?.Invoke(); // the keyboard goes back to the game; results are picked with the mouse
+            if (e.Key == System.Windows.Input.Key.Enter && !string.IsNullOrWhiteSpace(query)) Search?.Invoke(query);
         };
         _searchRow.Children.Add(_search);
         _searchRow.Children.Add(hint);
@@ -282,6 +327,7 @@ public sealed class MusicCard : Border
         var whole = new StackPanel { Width = 314 };
         whole.Children.Add(layers);
         whole.Children.Add(SearchBox()); // below the layers, so the volume bar stays beside Skip
+        whole.Children.Add(_results);
         Child = whole;
     }
 
@@ -345,17 +391,38 @@ public sealed class MusicOverlay : IDisposable
         _card.VolumeChanged += level => Volume.Set(_app, level);
         _card.SearchClicked += () => Typing(true);
         _card.SearchDone += () => Typing(false);
-        _card.Search += query =>
+        Spotify = new Spotify(() => _settings.SpotifyClientId);
+        _card.Search += query => _ = Ask(async number =>
         {
-            if (MusicSearch.Url(_app, query) is not { } url) return;
-            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }); }
-            catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { Log.Warn("Song search: " + e.Message); }
-        };
+            _card.ShowNote("Searching…");
+            var songs = await Spotify.Search(query);
+            if (number == _asked) _card.ShowResults(songs); // a newer search wins
+        });
+        _card.Picked += song => _ = Ask(async number =>
+        {
+            _card.ShowNote($"Playing {song.Title}…");
+            await Spotify.Play(song);
+            if (number == _asked) _card.CloseSearch();
+        });
         // Lines change between the half-second refreshes, so keep time in smaller steps.
         _lyricTimer.Tick += (_, _) => _card.Lyrics.At(_playing ? _position + (DateTime.UtcNow - _positionAt) : _position);
         _card.Previous += () => _ = Send(s => s.TrySkipPreviousAsync().AsTask());
         _card.PlayPause += () => _ = Send(s => s.TryTogglePlayPauseAsync().AsTask());
         _card.Next += () => _ = Send(s => s.TrySkipNextAsync().AsTask());
+    }
+
+    public Spotify Spotify { get; }
+    private int _asked;
+
+    private async Task Ask(Func<int, Task> work)
+    {
+        var number = ++_asked;
+        try { await work(number); }
+        catch (Exception e)
+        {
+            Log.Warn("Spotify: " + e.Message);
+            if (number == _asked) _card.ShowNote(e is SpotifyProblem ? e.Message : "Could not reach Spotify.");
+        }
     }
 
     /// <summary>Diagnostic: can Windows' media controls be read here? Song names are not written.</summary>

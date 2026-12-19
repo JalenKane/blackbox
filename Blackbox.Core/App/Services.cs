@@ -90,20 +90,6 @@ public static class Shortcut
     }
 }
 
-/// <summary>Where a typed song search is opened: in the player being used, when it can take one.</summary>
-public static class MusicSearch
-{
-    public static string? Url(string player, string query)
-    {
-        query = query.Trim();
-        if (query.Length == 0) return null;
-        var text = Uri.EscapeDataString(query);
-        if (player.Contains("Spotify", StringComparison.OrdinalIgnoreCase)) return "spotify:search:" + text;
-        if (player.Contains("AppleMusic", StringComparison.OrdinalIgnoreCase)) return "https://music.apple.com/us/search?term=" + text;
-        return "https://music.youtube.com/search?q=" + text;
-    }
-}
-
 public static class MusicTime
 {
     public static string Format(TimeSpan t)
@@ -118,6 +104,7 @@ public sealed class AppSettings
     public bool BackgroundOnClose { get; set; } = true;
     public bool Overlay { get; set; }
     public bool MusicOverlay { get; set; }
+    public string SpotifyClientId { get; set; } = "";
     public uint HideModifiers { get; set; } = 3;
     public uint HideKey { get; set; } = 'H';
     public uint ClipModifiers { get; set; } = 3;

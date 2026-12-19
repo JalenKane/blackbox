@@ -168,8 +168,16 @@ static class AppTests
         var chime = Chime.Wave();
         var peak = Enumerable.Range(0, (chime.Length - 44) / 2).Max(i => Math.Abs((int)BitConverter.ToInt16(chime, 44 + i * 2)));
         Check("chime is a valid, soft sound", chime.Length is > 40000 and < 70000 && peak is > 1000 and < 9000);
-        Check("song search opens in the current player", MusicSearch.Url("Spotify.exe", " a & b ") == "spotify:search:a%20%26%20b"
-            && MusicSearch.Url("chrome.exe", "x")!.StartsWith("https://music.youtube.com/search?q=x") && MusicSearch.Url("Spotify.exe", "  ") == null);
+        // Expected value worked out separately from the app's own code.
+        Check("spotify sign-in challenge", Spotify.Challenge("abcdefghijklmnopqrstuvwxyzABCDEFGHIJ0123456") == "IeThmbsK3EjPh47vIASAjzqgd6UVkkjokbmHy1-gHBw");
+        Check("spotify client id shape", Spotify.LooksLikeClientId(new string('a', 32)) && !Spotify.LooksLikeClientId("hello"));
+        Check("spotify callback read", Spotify.CallbackValues("GET /callback?code=abc&state=s%3D1 HTTP/1.1") is var v && v["code"] == "abc" && v["state"] == "s=1"
+            && Spotify.CallbackValues("GET /favicon.ico HTTP/1.1").Count == 0);
+        Check("spotify results read", Spotify.ParseSongs("""{"tracks":{"items":[{"name":"Maps","uri":"spotify:track:1","artists":[{"name":"A"},{"name":"B"}]},null]}}""")
+            is [{ Title: "Maps", Artist: "A, B", Uri: "spotify:track:1" }]);
+        Check("spotify picks the playing device, then a PC", Spotify.PickDevice("""{"devices":[{"id":"p","is_active":false,"type":"Smartphone"},{"id":"c","is_active":false,"type":"Computer"}]}""") == "c"
+            && Spotify.PickDevice("""{"devices":[{"id":"p","is_active":true,"type":"Smartphone"},{"id":"c","is_active":false,"type":"Computer"}]}""") == "p"
+            && Spotify.PickDevice("""{"devices":[]}""") == null);
         Directory.Delete(dir, true);
     }
 }

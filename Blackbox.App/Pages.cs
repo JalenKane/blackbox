@@ -241,11 +241,51 @@ public sealed class OverlaysPage : ScrollViewer
             Ui.Label("Shows while something is playing in Spotify, Apple Music, a browser or another player. In a game: Ctrl+Alt+P pause, Ctrl+Alt+N next, Ctrl+Alt+B back.", 11, Ui.Dim));
 
 
+        var idBox = new TextBox { Text = settings.SpotifyClientId, Width = 320, Height = 30, MaxLength = 32, VerticalContentAlignment = VerticalAlignment.Center };
+        var status = Ui.Label(music.Spotify.Connected ? "Spotify is connected." : "Not connected.", 12, Ui.Accent);
+        void Open(string url)
+        {
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }); }
+            catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { status.Text = "Could not open your browser."; }
+        }
+        var connecting = false;
+        async void Connect()
+        {
+            if (connecting) { status.Text = "Finish signing in in your browser."; return; }
+            connecting = true;
+            settings.SpotifyClientId = idBox.Text.Trim();
+            settings.Save();
+            status.Text = "Waiting for you to sign in in your browser…";
+            try { await music.Spotify.Connect(Open); status.Text = "Spotify is connected."; }
+            catch (Exception e)
+            {
+                Log.Warn("Spotify sign-in: " + e.Message);
+                status.Text = e is SpotifyProblem ? e.Message : "Could not reach Spotify.";
+            }
+            finally { connecting = false; }
+        }
+        var spotify = Ui.Stack(Ui.Heading("Spotify song search"),
+            Ui.Label("Lets the magnifying glass on the music overlay show results and play them. Needs Spotify Premium, and Spotify running in the background.", 11, Ui.Dim),
+            Ui.Label("1. Open Spotify's developer page, sign in and create an app. Choose Web API.", 12),
+            Ui.Label($"2. As its redirect address, enter exactly: {Spotify.RedirectUri}", 12),
+            Ui.Row(Ui.Button("Open developer page", () => Open("https://developer.spotify.com/dashboard")),
+                Ui.Button("Copy redirect address", () =>
+                {
+                    try { Clipboard.SetText(Spotify.RedirectUri); status.Text = "Copied."; }
+                    catch (System.Runtime.InteropServices.COMException) { status.Text = "The clipboard is busy. Try again."; }
+                })),
+            Ui.Label("3. Copy the app's Client ID, paste it here and press Connect.", 12),
+            Ui.Row(idBox),
+            Ui.Row(Ui.Button("Connect Spotify", Connect, true),
+                Ui.Button("Disconnect", () => { music.Spotify.Disconnect(); status.Text = "Not connected."; })),
+            status);
+
         Content = Ui.Stack(Ui.Label("Overlays", 22, bold: true),
 
             Ui.Label("Overlays appear over windowed and borderless games, not exclusive fullscreen.", 12, Ui.Dim, margin: new Thickness(0, 0, 0, 12)),
             Ui.Card(overlay),
             Ui.Card(player),
+            Ui.Card(spotify),
             Ui.Card(Hotkeys.Editor("Hide all overlays", "Press this at any time, also in a game, to hide or show every overlay.",
                 () => (service.Settings.HideModifiers, service.Settings.HideKey), (3, 'H'),
                 (m, k) => Shortcut.Problem(m, k) ?? ((m, k) == (service.Settings.ClipModifiers, service.Settings.ClipKey) ? "That is your clip shortcut." : null),

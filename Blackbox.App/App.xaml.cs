@@ -35,6 +35,13 @@ public partial class App : Application
             _ = Task.Run(() => ElevatedFrames.RunHelper(pipe)).ContinueWith(_ => Dispatcher.BeginInvoke(() => Shutdown()));
             return;
         }
+        // Design check: draw one input view with everything lit.
+        if (e.Args is ["--overlay-shot", var file, var which])
+        {
+            RenderOverlay(file, which);
+            Shutdown();
+            return;
+        }
         // Used by the uninstaller so a controller is never left hidden.
         if (e.Args is ["--restore-devices"]) { HidHide.Restore(); Shutdown(); return; }
 
@@ -75,6 +82,40 @@ public partial class App : Application
             SessionEnding += (_, _) => window.ExitRequested = true;
         }
         window.Start(background: e.Args.Contains("--background"));
+    }
+
+    private static void RenderOverlay(string file, string which)
+    {
+        System.Windows.Controls.Viewbox view;
+        if (which == "Keyboard")
+        {
+            var keyboard = new KeyboardPhoto();
+            keyboard.LightAll();
+            view = keyboard;
+        }
+        else
+        {
+            var photo = new ControllerPhoto(Enum.Parse<OverlayModel>(which));
+            photo.Show(new PadState { Buttons = PadNames.All.Aggregate(Pad.None, (a, b) => a | b), LT = 0.6f, RT = 1, LX = 0.9f, RY = 0.9f });
+            view = photo;
+        }
+        view.Width = 900;
+        view.Measure(new Size(900, double.PositiveInfinity));
+        view.Arrange(new Rect(view.DesiredSize));
+        view.UpdateLayout();
+        var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap((int)view.DesiredSize.Width, (int)view.DesiredSize.Height, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+        var visual = new System.Windows.Media.DrawingVisual();
+        using (var dc = visual.RenderOpen())
+        {
+            var area = new Rect(view.DesiredSize);
+            dc.DrawRectangle(System.Windows.Media.Brushes.DarkSlateGray, null, area);
+            dc.DrawRectangle(new System.Windows.Media.VisualBrush(view), null, area);
+        }
+        bitmap.Render(visual);
+        var png = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+        using var stream = File.Create(file);
+        png.Save(stream);
     }
 
     /// <summary>Unhide the controller, record the fault and start again, at most three times in ten minutes.</summary>

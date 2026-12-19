@@ -4,7 +4,7 @@
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
-    <Version>2.3.0</Version>
+    <Version>2.4.0</Version>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>BLACKBOX</AssemblyName>
@@ -12,6 +12,7 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- WinForms is only used for the tray icon; keep its names out of the way. -->
+    <Resource Include="Assets\*.png" />
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />
     <ProjectReference Include="..\Blackbox.Core\Blackbox.Core.csproj" />

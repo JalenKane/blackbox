@@ -236,7 +236,13 @@ public partial class MainWindow : Window
     /// <summary>A game picked in the Store: its Steam page, or the other launcher's own page for it.</summary>
     private void OpenFromStore(Game game)
     {
-        if (game.Platform != Platform.Steam) Act(game, new Card(game, null).Primary);
+        if (game.Platform == Platform.Epic && game.StoreData == null)
+        {
+            // no exact store address for this one, so search Epic for it
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://store.epicgames.com/browse?q=" + Uri.EscapeDataString(game.Title)) { UseShellExecute = true }); }
+            catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { Status.Text = "Could not open your browser."; }
+        }
+        else if (game.Platform != Platform.Steam) Act(game, new Card(game, null).Primary);
         else if (_library.For(Platform.Steam).Find().Installed) Status.Text = SteamProvider.OpenStorePage(game.Id).Message;
         else Status.Text = "Steam was not found on this PC.";
     }

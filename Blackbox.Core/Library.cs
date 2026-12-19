@@ -9,7 +9,8 @@ public sealed record CatalogEntry(Platform Platform, string Id, string Title, st
 /// <summary>Games that can be found before they are installed.</summary>
 public static class Catalog
 {
-    public static readonly CatalogEntry[] BuiltIn = MoreGames.All().ToArray();
+    public static readonly CatalogEntry[] BuiltIn = MoreGames.All().Concat(ExtraGames.All())
+        .DistinctBy(c => Game.Normalize(c.Title)).ToArray(); // each game is listed once
 
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(8) };
 

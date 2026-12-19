@@ -78,6 +78,12 @@ public static class ArtCache
                 // Newer games use hashed image paths, which the store's details service reports.
                 if (await StoreHeader(steamId) is { } header && await Save(header, g)) return FileFor(g);
             }
+            if (g.Platform != Platform.Steam && !SteamArt.ContainsKey(title) && !WikiPage.ContainsKey(title)
+                && (await Catalog.SearchSteam(g.Title)).FirstOrDefault(c => Game.Normalize(c.Title) == title) is { } twin)
+            {
+                if (await Save(SteamProvider.RemoteArt(twin.Id), g)) return FileFor(g);
+                if (await StoreHeader(twin.Id) is { } found && await Save(found, g)) return FileFor(g);
+            }
             var page = WikiPage.GetValueOrDefault(title) ?? g.Title;
             if (await WikiImage(page) is { } wiki && await SavePolitely(wiki, g)) return FileFor(g);
             return g.Artwork != null && File.Exists(g.Artwork) ? g.Artwork : null;

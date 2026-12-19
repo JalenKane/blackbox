@@ -1,9 +1,11 @@
+﻿using System.Net;
 using System.Net.Http;
+using System.Text.RegularExpressions;
 using System.Text.Json;
 
 namespace Blackbox.Core;
 
-public sealed record StoreItem(string Title, string Price, int Discount, string Image, string Url);
+public sealed record StoreItem(string Title, string Price, int Discount, string Image, string Url, string Fallback = "");
 
 /// <summary>What is for sale, read from Steam's and Epic's public store feeds. Buying happens on their own pages.</summary>
 public static class Store
@@ -91,6 +93,55 @@ public static class Store
         }
         return items;
     }
+
+    public const int PageSize = 48;
+
+    /// <summary>Steam's search page as rows of markup: every game it sells, a page at a time.</summary>
+    public static List<StoreItem> ParseSteamRows(string html)
+    {
+        var items = new List<StoreItem>();
+        foreach (var row in html.Split("<a href=\"https://store.steampowered.com/app/").Skip(1))
+        {
+            var id = new string(row.TakeWhile(char.IsAsciiDigit).ToArray());
+            var title = Regex.Match(row, "<span class=\"title\">([^<]*)</span>").Groups[1].Value;
+            if (id.Length == 0 || title.Length == 0) continue;
+            var price = Regex.Match(row, "class=\"discount_final_price[^\"]*\">([^<]*)<").Groups[1].Value.Trim();
+            _ = int.TryParse(Regex.Match(row, "data-discount=\"(\\d+)\"").Groups[1].Value, out var discount);
+            var small = Regex.Match(row, "<img src=\"(https://[^\"]+)\"").Groups[1].Value;
+            items.Add(new StoreItem(WebUtility.HtmlDecode(title), price.Length > 0 ? WebUtility.HtmlDecode(price) : "See price", discount,
+                $"https://cdn.cloudflare.steamstatic.com/steam/apps/{id}/header.jpg", $"https://store.steampowered.com/app/{id}/", small));
+        }
+        return items;
+    }
+
+    public static List<StoreItem> ParseGog(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        var items = new List<StoreItem>();
+        foreach (var game in document.RootElement.GetProperty("products").EnumerateArray())
+        {
+            var (title, link) = (Text(game, "title"), Text(game, "storeLink"));
+            if (title.Length == 0 || !link.StartsWith("https://www.gog.com/")) continue;
+            var (price, discount) = ("See price", 0);
+            if (game.TryGetProperty("price", out var p) && p.ValueKind == JsonValueKind.Object)
+            {
+                price = Text(p, "final");
+                _ = int.TryParse(Text(p, "discount").Trim('-', '%'), out discount);
+            }
+            items.Add(new StoreItem(title, price, discount, Text(game, "coverHorizontal"), link, Text(game, "coverVertical")));
+        }
+        return items;
+    }
+
+    public static async Task<List<StoreItem>> SteamPage(int page)
+    {
+        var json = await Http.GetStringAsync($"https://store.steampowered.com/search/results/?infinite=1&category1=998&l=english&cc={Country}&start={page * PageSize}&count={PageSize}");
+        using var document = JsonDocument.Parse(json);
+        return ParseSteamRows(document.RootElement.GetProperty("results_html").GetString() ?? "");
+    }
+
+    public static async Task<List<StoreItem>> GogPage(int page) =>
+        ParseGog(await Http.GetStringAsync($"https://catalog.gog.com/v1/catalog?limit={PageSize}&page={page + 1}&order=desc:trending&productType=in:game&countryCode={Country}&currencyCode=USD&locale=en-US"));
 
     public static async Task<List<StoreItem>> Featured(string category) =>
         ParseFeatured(await Http.GetStringAsync("https://store.steampowered.com/api/featuredcategories?l=english&cc=" + Country), category);

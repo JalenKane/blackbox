@@ -215,6 +215,9 @@ static class AppTests
         try { Updater.Copy(new MemoryStream(new byte[10]), new MemoryStream(), 100, null).GetAwaiter().GetResult(); }
         catch (IOException) { cut = true; }
         Check("a download that stops early is an error", cut);
+        var rows = Store.ParseSteamRows("<a href=\"https://store.steampowered.com/app/10/x\" data-discount=\"20\"><img src=\"https://s/capsule.jpg\"><span class=\"title\">A &amp; B</span><div class=\"discount_final_price\">$11.99</div></a>");
+        Check("steam catalogue rows read", rows is [{ Title: "A & B", Price: "$11.99", Fallback: "https://s/capsule.jpg" }] && rows[0].Url == "https://store.steampowered.com/app/10/");
+        Check("gog catalogue read", Store.ParseGog("""{"products":[{"title":"C","storeLink":"https://www.gog.com/en/game/c","coverHorizontal":"https://i/c.png","price":{"final":"$4.99","discount":"-50%"}},{"title":"bad","storeLink":"http://evil"}]}""") is [{ Title: "C", Discount: 50 }]);
         Directory.Delete(dir, true);
     }
 }

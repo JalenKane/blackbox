@@ -2,6 +2,16 @@
 
 if (args is ["--hardware"]) return Hardware.Run();
 if (args is ["--live"]) return LiveTests.Run();
+if (args is ["--catalogs"])
+{
+    var steam = await Store.SteamPage(0); var later = await Store.SteamPage(3); var gog = await Store.GogPage(0);
+    Console.WriteLine($"steam page: {steam.Count} (first: {steam.FirstOrDefault()?.Title}); page 4: {later.Count}; gog page: {gog.Count} (with covers: {gog.Count(g => g.Image.StartsWith("https"))})");
+    Console.WriteLine("listed titles: " + string.Join(", ", Catalog.BuiltIn.GroupBy(c => c.Platform).Select(g => $"{g.Key} {g.Count()}")));
+    var found = 0; var sample = Catalog.BuiltIn.Where(c => c.Platform is Platform.Ubisoft or Platform.EA).Take(16).ToList();
+    foreach (var c in sample) if (await ArtCache.Fetch(GameLibrary.FromCatalog(c)) != null) found++;
+    Console.WriteLine($"covers found for a sample of {sample.Count}: {found}");
+    return 0;
+}
 if (args is ["--display"])
 {
     var now = Display.Current();

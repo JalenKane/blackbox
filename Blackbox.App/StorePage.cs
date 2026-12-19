@@ -11,13 +11,13 @@ namespace Blackbox.App;
 /// <summary>Games you don't have, from Steam and Epic. A click opens the game's own store page.</summary>
 public sealed class StorePage : DockPanel
 {
-    private static readonly string[] Tabs = ["All games", "Deals", "Top sellers", "New", "Coming soon", "Free on Epic"];
+    private static readonly string[] Tabs = ["Steam", "GOG", "By launcher", "Deals", "Top sellers", "New", "Coming soon", "Free on Epic"];
     private readonly Func<IEnumerable<Game>> _library;
     private readonly ContentControl _tabs = new() { Focusable = false };
     private readonly WrapPanel _cards = new();
     private readonly TextBlock _note = Ui.Label("", 12, Ui.Dim);
     private readonly TextBox _search = new() { Height = 36, Width = 360, Padding = new Thickness(12, 0, 12, 0), VerticalContentAlignment = VerticalAlignment.Center };
-    private string _tab = "All games";
+    private string _tab = "Steam", _launcher = "Epic Games";
     private readonly Action<Game> _open;
     private int _asked;
 
@@ -34,13 +34,13 @@ public sealed class StorePage : DockPanel
         SetDock(top, Dock.Top);
         Children.Add(top);
         Children.Add(new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = _cards });
-        IsVisibleChanged += (_, _) => { if (IsVisible && (_cards.Children.Count == 0 || _tab == "All games" && _search.Text.Length == 0)) _ = Load(""); };
+        IsVisibleChanged += (_, _) => { if (IsVisible && (_cards.Children.Count == 0 || _tab == "By launcher" && _search.Text.Length == 0)) _ = Load(""); };
     }
 
     /// <summary>The first scan can finish after the page is already open.</summary>
     public void Scanned()
     {
-        if (IsVisible && _cards.Children.Count == 0 && _tab == "All games" && _search.Text.Length == 0) _ = Load("");
+        if (IsVisible && _cards.Children.Count == 0 && _tab == "By launcher" && _search.Text.Length == 0) _ = Load("");
     }
 
     public void Search(string term)
@@ -67,11 +67,14 @@ public sealed class StorePage : DockPanel
         _tabs.Content = Ui.Segments(Tabs, term.Length > 0 ? "" : tab, name => { _tab = name; _search.Clear(); _ = Load(""); });
         _cards.Children.Clear();
         _note.Text = "Loading…";
-        if (term.Length == 0 && tab == "All games")
+        if (term.Length == 0 && tab == "By launcher")
         {
-            var listed = _library().Where(g => g.Install == InstallState.NotInstalled).ToList();
-            foreach (var game in listed) _cards.Children.Add(Listed(game));
-            _note.Text = listed.Count == 0 ? "Still scanning your games. Open this tab again in a moment." : "";
+            ShowListed(0);
+            return;
+        }
+        if (term.Length == 0 && tab is "Steam" or "GOG")
+        {
+            await More(number, tab, 0);
             return;
         }
         try
@@ -97,6 +100,57 @@ public sealed class StorePage : DockPanel
         }
     }
 
+    /// <summary>One page of a whole catalogue, with a button for the next.</summary>
+    private async Task More(int number, string tab, int page)
+    {
+        _note.Text = "Loading…";
+        try
+        {
+            var items = tab == "GOG" ? await Store.GogPage(page) : await Store.SteamPage(page);
+            if (number != _asked) return;
+            var have = _library().Where(g => g.Install != InstallState.NotInstalled).Select(g => Game.Normalize(g.Title)).ToHashSet();
+            foreach (var item in items.Where(i => !have.Contains(Game.Normalize(i.Title)))) _cards.Children.Add(Card(item));
+            _note.Text = "";
+            if (items.Count > 0) Next(() => _ = More(number, tab, page + 1));
+        }
+        catch (Exception e)
+        {
+            Log.Warn("Store: " + e.Message);
+            if (number != _asked) return;
+            _note.Text = "Could not reach the store. Check your internet and try again.";
+            Next(() => _ = More(number, tab, page));
+        }
+    }
+
+    private void Next(Action load)
+    {
+        Button button = null!;
+        button = Ui.Button("Show more", () => { _cards.Children.Remove(button); load(); }, true, 44);
+        button.Width = 262;
+        button.VerticalAlignment = VerticalAlignment.Center;
+        _cards.Children.Add(button);
+    }
+
+    /// <summary>The titles kept in the app, for the launcher picked, a screenful at a time.</summary>
+    private void ShowListed(int page)
+    {
+        var all = _library().Where(g => g.Install == InstallState.NotInstalled).ToList();
+        if (page == 0)
+        {
+            _cards.Children.Clear();
+            var names = all.Select(g => Game.PlatformName(g.Platform)).Distinct().ToList();
+            if (names.Count > 0 && !names.Contains(_launcher)) _launcher = names[0];
+            var picker = Ui.Segments(names, _launcher, name => { _launcher = name; ShowListed(0); });
+            picker.Width = double.NaN;
+            var row = new Border { Child = picker, Width = 1100, HorizontalAlignment = HorizontalAlignment.Left };
+            _cards.Children.Add(row);
+        }
+        var mine = all.Where(g => Game.PlatformName(g.Platform) == _launcher).OrderBy(g => g.Title).ToList();
+        foreach (var game in mine.Skip(page * Store.PageSize).Take(Store.PageSize)) _cards.Children.Add(Listed(game));
+        _note.Text = all.Count == 0 ? "Still scanning your games. Open this tab again in a moment." : $"{mine.Count} games for {_launcher}";
+        if (mine.Count > (page + 1) * Store.PageSize) Next(() => ShowListed(page + 1));
+    }
+
     private static UIElement Card(StoreItem item)
     {
         var picture = new Border { Height = 122, CornerRadius = new CornerRadius(12), Background = Ui.Brush("#1C2234") };
@@ -107,7 +161,10 @@ public sealed class StorePage : DockPanel
             image.UriSource = address;
             image.DecodePixelWidth = 520;
             image.EndInit();
-            picture.Background = new ImageBrush(image) { Stretch = Stretch.UniformToFill };
+            var brush = new ImageBrush(image) { Stretch = Stretch.UniformToFill };
+            picture.Background = brush;
+            if (Uri.TryCreate(item.Fallback, UriKind.Absolute, out var other) && other.Scheme == Uri.UriSchemeHttps)
+                image.DownloadFailed += (_, _) => brush.ImageSource = new BitmapImage(other);
         }
         var price = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
         if (item.Discount > 0)

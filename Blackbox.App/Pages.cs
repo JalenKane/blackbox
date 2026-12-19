@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -216,11 +216,9 @@ public sealed class OverlaysPage : ScrollViewer
         void Apply() { settings.Save(); service.PreviewOverlay(); }
         var overlay = Ui.Stack(Ui.Heading("FPS overlay"),
             Ui.Check("Show while playing (windowed or borderless games)", settings.Overlay, v => { settings.Overlay = v; if (v) Apply(); else settings.Save(); }),
-            Ui.Label("Show"),
-            Ui.Row(Ui.Combo(new[] { ("FPS only", OverlayDetail.FpsOnly), ("Everything (FPS, CPU, GPU, RAM)", OverlayDetail.Everything) },
+            Ui.Setting("Show", Ui.Combo(new[] { ("FPS only", OverlayDetail.FpsOnly), ("Everything (FPS, CPU, GPU, RAM)", OverlayDetail.Everything) },
                 settings.OverlayDetail, v => { settings.OverlayDetail = v; Apply(); })),
-            Ui.Label("Position"),
-            Ui.Row(Ui.Combo(new[]
+            Ui.Setting("Position", Ui.Combo(new[]
             {
                 ("Top left", OverlayPosition.TopLeft), ("Top middle", OverlayPosition.TopCenter), ("Top right", OverlayPosition.TopRight),
                 ("Center left", OverlayPosition.CenterLeft), ("Center right", OverlayPosition.CenterRight),
@@ -229,8 +227,7 @@ public sealed class OverlaysPage : ScrollViewer
         void MusicChanged() { settings.Save(); music.Apply(); }
         var player = Ui.Stack(Ui.Heading("Music overlay"),
             Ui.Check("Show what's playing, with skip and pause buttons", settings.MusicOverlay, v => { settings.MusicOverlay = v; MusicChanged(); }),
-            Ui.Label("Position"),
-            Ui.Row(Ui.Combo(new[]
+            Ui.Setting("Position", Ui.Combo(new[]
             {
                 ("Top left", OverlayPosition.TopLeft), ("Top middle", OverlayPosition.TopCenter), ("Top right", OverlayPosition.TopRight),
                 ("Center left", OverlayPosition.CenterLeft), ("Center right", OverlayPosition.CenterRight),

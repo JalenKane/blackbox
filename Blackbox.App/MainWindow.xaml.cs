@@ -23,10 +23,22 @@ public partial class MainWindow : Window
     private List<Game> _results = [];
     private string _filter = "All games";
 
+    private static void Arrive(System.Windows.FrameworkElement page)
+    {
+        var lift = new System.Windows.Media.TranslateTransform();
+        page.RenderTransform = lift;
+        var time = TimeSpan.FromMilliseconds(220);
+        var ease = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut };
+        page.BeginAnimation(System.Windows.UIElement.OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1, time) { EasingFunction = ease });
+        lift.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty, new System.Windows.Media.Animation.DoubleAnimation(14, 0, time) { EasingFunction = ease });
+    }
+
     public MainWindow(string? screenshot, string? studioTab = null)
     {
         InitializeComponent();
         Studio.Ui.DarkTitle(this);
+        foreach (var page in new System.Windows.FrameworkElement[] { LibraryView, StudioHost, PerformanceHost, SystemHost, OverlaysHost, CapturesHost, StorageHost })
+            page.IsVisibleChanged += (_, e) => { if (e.NewValue is true && screenshot == null) Arrive(page); };
         Cards.ItemsSource = _visible;
         _logos = _library.Providers.ToDictionary(p => p.Platform, p => Card.ExeIcon(p.Find().ExePath));
         BuildFilters();

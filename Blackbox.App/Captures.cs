@@ -225,14 +225,10 @@ public sealed class CapturesPage : ScrollViewer
         ComboBox Pick<T>((string, T)[] items, T value, Action<T> set) => Ui.Combo(items, value, v => { set(v); Apply(); });
 
         var options = Ui.Stack(Ui.Heading("Clip settings"),
-            Ui.Label("Clip length"),
-            Ui.Row(Pick([("15 seconds", 15), ("30 seconds", 30), ("1 minute", 60), ("2 minutes", 120), ("5 minutes", 300)], settings.ClipSeconds, v => settings.ClipSeconds = v)),
-            Ui.Label("Resolution"),
-            Ui.Row(Pick([("Match my screen", ClipResolution.Screen), ("1080p", ClipResolution.P1080), ("1440p", ClipResolution.P1440), ("4K (2160p)", ClipResolution.P2160)], settings.ClipResolution, v => settings.ClipResolution = v)),
-            Ui.Label("Frame rate"),
-            Ui.Row(Pick([("30 FPS", 30), ("60 FPS", 60), ("120 FPS", 120)], settings.ClipFps, v => settings.ClipFps = v)),
-            Ui.Label("Quality"),
-            Ui.Row(Pick([("Standard", ClipQuality.Standard), ("High", ClipQuality.High), ("Maximum", ClipQuality.Maximum)], settings.ClipQuality, v => settings.ClipQuality = v)),
+            Ui.Setting("Clip length", Pick([("15 seconds", 15), ("30 seconds", 30), ("1 minute", 60), ("2 minutes", 120), ("5 minutes", 300)], settings.ClipSeconds, v => settings.ClipSeconds = v)),
+            Ui.Setting("Resolution", Pick([("Match my screen", ClipResolution.Screen), ("1080p", ClipResolution.P1080), ("1440p", ClipResolution.P1440), ("4K (2160p)", ClipResolution.P2160)], settings.ClipResolution, v => settings.ClipResolution = v)),
+            Ui.Setting("Frame rate", Pick([("30 FPS", 30), ("60 FPS", 60), ("120 FPS", 120)], settings.ClipFps, v => settings.ClipFps = v)),
+            Ui.Setting("Quality", Pick([("Standard", ClipQuality.Standard), ("High", ClipQuality.High), ("Maximum", ClipQuality.Maximum)], settings.ClipQuality, v => settings.ClipQuality = v)),
             size,
             Ui.Label($"Your screen is {System.Windows.Forms.Screen.PrimaryScreen?.Bounds.Width}×{System.Windows.Forms.Screen.PrimaryScreen?.Bounds.Height}. "
                      + "Choosing more than the screen shows enlarges the picture, and a higher frame rate than the screen refreshes repeats frames.", 11, Ui.Dim),

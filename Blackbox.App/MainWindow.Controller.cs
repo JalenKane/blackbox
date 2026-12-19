@@ -224,7 +224,7 @@ public partial class MainWindow
         combo.Margin = new Thickness(0);
         combo.MinWidth = 0;
         combo.IsEnabled = _controllers.Session.GameKey == null; // a running game's own profile wins
-        _quick.Content = Studio.Ui.Stack(Studio.Ui.Heading(_controllers.Session.GameTitle is { } game ? "Playing " + game : "Controller profile"), combo);
+        _quick.Content = Studio.Ui.Stack(Studio.Ui.Label(_controllers.Session.GameTitle is { } game ? "Playing " + game : "Controller profile", 11, Studio.Ui.Dim, true, new System.Windows.Thickness(6, 12, 0, 6)), combo);
     }
 
     private void LibraryNav_Click(object sender, RoutedEventArgs e) => ShowPage("Library");

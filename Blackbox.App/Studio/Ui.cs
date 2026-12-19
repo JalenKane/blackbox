@@ -54,7 +54,21 @@ public static class Ui
         DwmSetWindowAttribute(handle, 35, ref caption, sizeof(int));
     };
 
-    public static TextBlock Heading(string text) => Label(text.ToUpperInvariant(), 10, Dim, true, new Thickness(0, 14, 0, 6));
+    /// <summary>A setting's name on the left and its control on the right, lined up like the switches.</summary>
+    public static UIElement Setting(string name, FrameworkElement control)
+    {
+        var label = Label(name, 12);
+        label.VerticalAlignment = VerticalAlignment.Center;
+        control.Width = 250;
+        control.Margin = new Thickness(0);
+        DockPanel.SetDock(control, Dock.Right);
+        var row = new DockPanel { Margin = new Thickness(0, 4, 0, 4) };
+        row.Children.Add(control);
+        row.Children.Add(label);
+        return row;
+    }
+
+    public static TextBlock Heading(string text) => Label(text, 15, Text, true, new Thickness(0, 6, 0, 10));
 
     public static Button Button(string text, Action click, bool primary = false, double height = 32)
     {
@@ -67,11 +81,34 @@ public static class Ui
         return b;
     }
 
-    public static Border Card(UIElement child) => new()
+    public static Border Card(UIElement child) => new Column
     {
-        Background = Panel, BorderBrush = Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(16),
-        Padding = new Thickness(18), Margin = new Thickness(0, 0, 0, 14), Child = child
+        Background = CardFill, BorderBrush = Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(18),
+        Padding = new Thickness(24, 18, 24, 20), Margin = new Thickness(0, 0, 0, 16), Child = child,
+        HorizontalAlignment = HorizontalAlignment.Left
     };
+
+    private static readonly Brush CardFill = Fade("#141926", "#10131C");
+
+    private static Brush Fade(string from, string to)
+    {
+        var brush = new LinearGradientBrush((Color)ColorConverter.ConvertFromString(from), (Color)ColorConverter.ConvertFromString(to), 90);
+        brush.Freeze();
+        return brush;
+    }
+
+    /// <summary>A card as wide as the page allows, up to a comfortable reading width, so every page lines up.</summary>
+    private sealed class Column : Border
+    {
+        private const double Widest = 920;
+
+        protected override Size MeasureOverride(Size available)
+        {
+            var width = Math.Min(available.Width, Widest);
+            var size = base.MeasureOverride(new Size(width, available.Height));
+            return double.IsInfinity(width) ? size : new Size(width, size.Height);
+        }
+    }
 
     public static StackPanel Stack(params UIElement[] children)
     {

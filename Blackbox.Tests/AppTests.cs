@@ -188,6 +188,10 @@ static class AppTests
         Check("store epic freebies read", Store.ParseEpicFree("""{"data":{"Catalog":{"searchStore":{"elements":[{"title":"C","keyImages":[],"offerMappings":[{"pageSlug":"c-game"}],"promotions":{"promotionalOffers":[{"promotionalOffers":[{"discountSetting":{"discountPercentage":0}}]}]}},{"title":"D","keyImages":[],"promotions":null}]}}}}""") is [{ Title: "C", Url: "https://store.epicgames.com/p/c-game" }]);
         Check("english speech recognizers are recognised", SpeechSetup.IsEnglish("409;9") && SpeechSetup.IsEnglish("809") && !SpeechSetup.IsEnglish("407;7"));
         Check("this PC reports its recognizer", SpeechSetup.Installed);
+        var heard = Soundboard.Parse("<button class=\"small-button\" onclick=\"play('/media/sounds/a.mp3', 'loader-1', 'a')\" title=\"Play A &amp; B sound\" type=\"button\"></button>");
+        Check("myinstants results read", heard is [{ Name: "A & B", Url: "https://www.myinstants.com/media/sounds/a.mp3" }]);
+        Check("only the site's own audio is downloaded", !Soundboard.IsSoundUrl("https://example.com/a.mp3") && !Soundboard.IsSoundUrl(Soundboard.Site + "/media/sounds/a.exe")
+            && !Soundboard.IsSoundUrl(Soundboard.Site + "/media/sounds/../a.mp3"));
         Directory.Delete(dir, true);
     }
 }

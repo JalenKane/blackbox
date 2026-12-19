@@ -114,6 +114,7 @@
             <Button x:Name="PerformanceNav" Style="{StaticResource Nav}" Click="PerformanceNav_Click" Margin="0,0,0,3"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE9D9;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Performance" VerticalAlignment="Center"/></StackPanel></Button>
             <Button x:Name="OverlaysNav" Style="{StaticResource Nav}" Click="OverlaysNav_Click" Margin="0,0,0,3"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE81E;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Overlays" VerticalAlignment="Center"/></StackPanel></Button>
             <Button x:Name="CapturesNav" Style="{StaticResource Nav}" Click="CapturesNav_Click" Margin="0,0,0,3"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE714;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Captures" VerticalAlignment="Center"/></StackPanel></Button>
+            <Button x:Name="SoundNav" Style="{StaticResource Nav}" Click="SoundNav_Click" Margin="0,0,0,3"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE767;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Soundboard" VerticalAlignment="Center"/></StackPanel></Button>
             <Button x:Name="StorageNav" Style="{StaticResource Nav}" Click="StorageNav_Click" Margin="0,0,0,3"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xEDA2;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Storage" VerticalAlignment="Center"/></StackPanel></Button>
             <Button x:Name="BigScreenNav" Style="{StaticResource Nav}" Click="BigScreen_Click" Margin="0,0,0,3"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE740;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Big Screen" VerticalAlignment="Center"/></StackPanel></Button>
             <Button x:Name="SystemNav" Style="{StaticResource Nav}" Click="SystemNav_Click" Margin="0,0,0,14"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE713;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="System" VerticalAlignment="Center"/></StackPanel></Button>
@@ -157,6 +158,7 @@
     <ContentControl x:Name="SystemHost" Grid.Column="1" Visibility="Collapsed"/>
     <ContentControl x:Name="OverlaysHost" Grid.Column="1" Visibility="Collapsed"/>
     <ContentControl x:Name="CapturesHost" Grid.Column="1" Visibility="Collapsed"/>
+    <ContentControl x:Name="SoundHost" Grid.Column="1" Visibility="Collapsed"/>
     <ContentControl x:Name="StorageHost" Grid.Column="1" Visibility="Collapsed"/>
   </Grid>
 </Window>

@@ -105,6 +105,8 @@ public sealed class AppSettings
     public bool Overlay { get; set; }
     public bool MusicOverlay { get; set; }
     public string SpotifyClientId { get; set; } = "";
+    public List<SoundEntry> Sounds { get; set; } = [];
+    public double SoundVolume { get; set; } = 0.7;
     // Ctrl+Alt+Page Up / Page Down (not the arrows: some graphics drivers rotate the screen with those)
     public uint VolumeUpModifiers { get; set; } = 3;
     public uint VolumeUpKey { get; set; } = 0x21;

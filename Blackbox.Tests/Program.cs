@@ -2,6 +2,7 @@
 
 if (args is ["--hardware"]) return Hardware.Run();
 if (args is ["--live"]) return LiveTests.Run();
+if (args is ["--sounds"]) { Console.WriteLine($"popular: {(await Soundboard.Search("")).Count}; bruh: {(await Soundboard.Search("bruh")).Count}"); return 0; }
 if (args is ["--store"])
 {
     foreach (var c in new[] { "specials", "top_sellers", "new_releases", "coming_soon" }) Console.WriteLine($"{c}: {(await Store.Featured(c)).Count}");

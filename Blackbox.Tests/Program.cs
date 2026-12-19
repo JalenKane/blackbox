@@ -2,6 +2,12 @@
 
 if (args is ["--hardware"]) return Hardware.Run();
 if (args is ["--live"]) return LiveTests.Run();
+if (args is ["--display"])
+{
+    var now = Display.Current();
+    Console.WriteLine($"gamma readable: {now != null}; gamma settable: {now != null && Display.SetRamp(now)}; colour strength settable: {Display.SetSaturation(1)}");
+    return 0;
+}
 if (args is ["--sounds"]) { Console.WriteLine($"popular: {(await Soundboard.Search("")).Count}; bruh: {(await Soundboard.Search("bruh")).Count}"); return 0; }
 if (args is ["--store"])
 {

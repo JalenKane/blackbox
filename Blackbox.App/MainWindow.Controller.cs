@@ -22,6 +22,7 @@ public partial class MainWindow
     private StorePage _store = null!;
     private SoundService _soundboard = null!;
     private MusicKeys _musicKeys = null!;
+    private DisplayPage _display = null!;
     private Tray? _tray;
     private bool _preview, _toldAboutTray, _restarting;
     private readonly ContentControl _quick = new();
@@ -44,6 +45,7 @@ public partial class MainWindow
         CapturesHost.Content = new CapturesPage(_captures, _settings, SetClipKey);
         var storage = new StoragePage(() => _games);
         StorageHost.Content = storage;
+        DisplayHost.Content = _display = new DisplayPage(_settings);
         _soundboard = new SoundService(_settings);
         SoundHost.Content = new SoundboardPage(_settings, _soundboard);
         StoreHost.Content = _store = new StorePage(() => _games, OpenFromStore);
@@ -78,6 +80,8 @@ public partial class MainWindow
             Recorder.StopOrphans();
             RegisterHideKey();
             _soundboard.Attach(this);
+            Display.Restore();
+            _display.Apply();
             _musicKeys.Attach(this);
             _ = WatchForUpdates();
             _monitor.Start();
@@ -228,6 +232,7 @@ public partial class MainWindow
         _music.Dispose();
         _crosshair.Dispose();
         _soundboard.Dispose();
+        if (!_preview) Display.Restore();
         _musicKeys.Dispose();
         if (!_preview) _controllers.Dispose();
         _tray?.Dispose();
@@ -258,6 +263,7 @@ public partial class MainWindow
     private void SystemNav_Click(object sender, RoutedEventArgs e) => ShowPage("System");
     private void CapturesNav_Click(object sender, RoutedEventArgs e) => ShowPage("Captures");
     private void SoundNav_Click(object sender, RoutedEventArgs e) => ShowPage("Soundboard");
+    private void DisplayNav_Click(object sender, RoutedEventArgs e) => ShowPage("Display");
     private void StorageNav_Click(object sender, RoutedEventArgs e) => ShowPage("Storage");
     private void StoreNav_Click(object sender, RoutedEventArgs e) => ShowPage("Store");
     private void BigScreen_Click(object sender, RoutedEventArgs e) =>
@@ -277,7 +283,7 @@ public partial class MainWindow
     private void ShowPage(string page)
     {
         foreach (var (name, view, nav) in new (string, FrameworkElement, Button)[]
-                 { ("Library", LibraryView, LibraryNav), ("Store", StoreHost, StoreNav), ("Studio", StudioHost, StudioNav), ("Performance", PerformanceHost, PerformanceNav), ("Overlays", OverlaysHost, OverlaysNav), ("Captures", CapturesHost, CapturesNav), ("Storage", StorageHost, StorageNav), ("Soundboard", SoundHost, SoundNav), ("System", SystemHost, SystemNav) })
+                 { ("Library", LibraryView, LibraryNav), ("Store", StoreHost, StoreNav), ("Studio", StudioHost, StudioNav), ("Performance", PerformanceHost, PerformanceNav), ("Overlays", OverlaysHost, OverlaysNav), ("Captures", CapturesHost, CapturesNav), ("Storage", StorageHost, StorageNav), ("Display", DisplayHost, DisplayNav), ("Soundboard", SoundHost, SoundNav), ("System", SystemHost, SystemNav) })
         {
             view.Visibility = name == page ? Visibility.Visible : Visibility.Collapsed;
             nav.Style = (Style)Application.Current.Resources[name == page ? "NavActive" : "Nav"];

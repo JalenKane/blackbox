@@ -197,6 +197,14 @@ static class AppTests
         Check("volume ramps up gradually", vol == 1f && ticks is >= 79 and <= 82 && VolumeRamp.Next(0.8f, 0.2f, 0, 0.025) == 0.2f && VolumeRamp.Next(0.8f, 0.2f, 2, 0.025) < 0.8f);
         var keys = new AppSettings { VolumePresets = [new VolumePreset { Modifiers = 3, Key = '1' }] };
         Check("a key is given to one thing only", UsedKeys.Taken(keys, 3, 'P') && UsedKeys.Taken(keys, 3, '1') && !UsedKeys.Taken(keys, 3, '1', keys.VolumePresets[0]) && !UsedKeys.Taken(keys, 3, '9'));
+        var flat = Display.Ramp(new DisplayColors());
+        var movie = Display.Ramp(Display.Presets.First(p => p.Name == "Movie").Colors);
+        var lifted = Display.Ramp(Display.Presets.First(p => p.Name == "See in the dark").Colors);
+        Check("normal colours are a straight line", flat[0] == 0 && flat[255] == 65535 && Math.Abs(flat[128] - 32896) < 3);
+        Check("movie darkens shadows, the other lifts them", movie[40] < flat[40] && lifted[40] > flat[40] && movie[255] > 60000);
+        Check("colour curves never fall", Display.Presets.All(p => { var r = Display.Ramp(p.Colors); return Enumerable.Range(1, 255).All(i => r[i] >= r[i - 1]); }));
+        var same = Display.Matrix(1);
+        Check("normal colour strength changes nothing", same[0] == 1 && same[1] == 0 && same[6] == 1 && same[18] == 1 && same[24] == 1);
         Directory.Delete(dir, true);
     }
 }

@@ -106,6 +106,9 @@ public sealed class AppSettings
     public bool MusicOverlay { get; set; }
     public string SpotifyClientId { get; set; } = "";
     public List<SoundEntry> Sounds { get; set; } = [];
+    public bool DisplayOn { get; set; }
+    public string DisplayPreset { get; set; } = "Normal";
+    public DisplayColors Display { get; set; } = new();
     public uint PlayModifiers { get; set; } = 3;
     public uint PlayKey { get; set; } = 'P';
     public uint NextModifiers { get; set; } = 3;

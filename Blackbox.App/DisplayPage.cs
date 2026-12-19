@@ -19,6 +19,7 @@ public sealed class DisplayPage : ScrollViewer
         Margin = new Thickness(26, 18, 8, 12);
         Content = Ui.Stack(Ui.Label("Display", 22, bold: true),
             Ui.Label("Changes your main screen's colours while STXCORE is running.", 12, Ui.Dim, margin: new Thickness(0, 0, 0, 12)),
+            _note, // here, not in the part that is rebuilt: an element can only have one parent
             _body);
         Render();
     }
@@ -62,8 +63,7 @@ public sealed class DisplayPage : ScrollViewer
         _body.Content = Ui.Stack(
             Ui.Card(Ui.Stack(Ui.Heading("Presets"), presets,
                 Ui.Check("Use these colours", _settings.DisplayOn, v => { _settings.DisplayOn = v; Changed(); }),
-                Ui.Label("Movie keeps dark scenes dark and makes colours stand out. See in the dark lifts shadows. Night is warmer and dimmer.", 11, Ui.Dim),
-                _note)),
+                Ui.Label("Movie keeps dark scenes dark and makes colours stand out. See in the dark lifts shadows. Night is warmer and dimmer.", 11, Ui.Dim))),
             Ui.Card(Ui.Stack(Ui.Heading("Fine-tune"),
                 Slide("Brightness", c.Brightness, -0.2, 0.2, v => c.Brightness = v, "+0%;-0%;0%", 0.01),
                 Slide("Contrast", c.Contrast, 0.7, 1.4, v => c.Contrast = v, "P0", 0.01),

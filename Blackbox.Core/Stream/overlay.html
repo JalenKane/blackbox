@@ -1,4 +1,4 @@
-<!doctype html>
+﻿<!doctype html>
 <html>
 <head>
 <meta charset="utf-8">
@@ -14,6 +14,15 @@
   #list { position:absolute; display:flex; }
   .card { position:relative; min-width:4.6em; padding:.28em .5em .36em; white-space:nowrap; line-height:1.1; }
   .fill { position:absolute; inset:0; border-style:solid; }
+  .pill { display:table; margin:0 auto .12em; padding:.12em .7em .16em; border-radius:99px; font-size:.62em; text-transform:uppercase; }
+  .pill:empty { display:none; }
+  .card.text { min-width:0; padding:.1em .2em; }
+  .text .fill { display:none; }
+  .text .nums, .text .name { display:inline-block; vertical-align:baseline; }
+  .text .name { text-transform:uppercase; margin-left:.28em; }
+  .text .slash, .text .target { font-size:1em; }
+  .text .outline { paint-order:stroke fill; -webkit-text-stroke:.14em #111; text-shadow:0 .08em .12em rgba(0,0,0,.6); }
+  .text.done-flash, .text.done-pulse { transform-origin:center; }
   .in { position:relative; }
   .title { font-size:.42em; text-transform:uppercase; }
   .nums { font-variant-numeric:tabular-nums; }
@@ -82,9 +91,9 @@ function background() {
 function make(id) {
   const root = document.createElement("div");
   root.className = "card";
-  root.innerHTML = '<div class="fill"></div><div class="in"><div class="title"></div><div class="nums"><span class="value"></span><span class="slash"> / </span><span class="target"></span></div><div class="bar"><i></i></div></div>';
+  root.innerHTML = '<div class="fill"></div><div class="in"><div class="pill outline"></div><div class="title"></div><div class="line"><div class="nums outline"><span class="value"></span><span class="slash"> / </span><span class="target"></span></div><div class="name outline"></div></div><div class="bar"><i></i></div></div>';
   const q = s => root.querySelector(s);
-  const card = { root, fill: q(".fill"), title: q(".title"), value: q(".value"), slash: q(".slash"), target: q(".target"), bar: q(".bar"), done: q(".bar i"), number: null };
+  const card = { root, pill: q(".pill"), nameText: q(".name"), fill: q(".fill"), title: q(".title"), value: q(".value"), slash: q(".slash"), target: q(".target"), bar: q(".bar"), done: q(".bar i"), number: null };
   if (editing) {
     const grip = document.createElement("div");
     grip.className = "grip";
@@ -121,6 +130,20 @@ function paint(card, c, s) {
   card.bar.hidden = !s.showBar || !(c.target > 0);
   card.done.style.background = s.bar;
   card.done.style.width = (c.target > 0 ? Math.min(100, c.value / c.target * 100) : 0) + "%";
+  const asText = s.look === "text";
+  card.root.classList.toggle("text", asText);
+  card.pill.textContent = c.note || "";
+  card.pill.style.background = rgba(s.pill || "#4a4a4a", .82);
+  card.pill.style.color = s.number;
+  card.title.hidden = asText;
+  card.nameText.hidden = !asText;
+  card.nameText.textContent = c.name;
+  if (asText) {
+    card.bar.hidden = true;
+    card.root.style.textShadow = "";
+    for (const part of [card.nameText, card.slash, card.target]) part.style.color = s.number;
+    card.nameText.style.letterSpacing = s.spacing + "px";
+  }
   if (card.number !== c.value) {
     card.value.textContent = c.value;
     if (card.number !== null && s.animation !== "none") {

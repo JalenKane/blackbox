@@ -91,8 +91,8 @@ public sealed class StreamPage : DockPanel
         return box;
     }
 
-    private static TextBox Number(int value, Action<int> commit, double width = 80) =>
-        Input(value.ToString(), t => { if (int.TryParse(t, out var n)) commit(Math.Clamp(n, 0, 999_999)); }, width);
+    private static TextBox Number(int value, Action<int> commit, double width = 80, int lowest = 0) =>
+        Input(value.ToString(), t => { if (int.TryParse(t, out var n)) commit(Math.Clamp(n, lowest, 999_999)); }, width);
 
     private static UIElement Field(string name, UIElement control) =>
         new StackPanel { Margin = new Thickness(0, 0, 10, 4), Children = { Ui.Label(name, 11, Ui.Dim), control } };
@@ -295,10 +295,11 @@ public sealed class StreamPage : DockPanel
                             Set(() => counters.Remove(counter), true);
                     })),
                 Ui.Row(Field("Name", Input(counter.Name, v => { if (v.Length > 0) Set(() => counter.Name = v); }, 220)),
-                    Field("Current", Number(counter.Value, v => Set(() => counter.Value = v))),
+                    Field("Current", Number(counter.Value, v => Set(() => counter.Value = v), 80, -999_999)),
                     Field("Target (0 = none)", Number(counter.Target, v => Set(() => counter.Target = v), 100)),
                     Field("Step", Number(counter.Step, v => Set(() => counter.Step = Math.Max(1, v)))),
                     Field("At target", Pick([("Confetti", "confetti"), ("Pulse", "pulse"), ("Flash", "flash"), ("Shake", "shake"), ("Nothing", "none")], counter.Completion, v => Set(() => counter.Completion = v), 130))),
+                Field("Label above it (optional, e.g. 50K LIKES= -10)", Input(counter.Note, v => Set(() => counter.Note = v), 320)),
                 Ui.Check("Show on the overlay", counter.Visible, v => Set(() => counter.Visible = v)),
                 KeyRow("Add", counter.Add, note), KeyRow("Remove", counter.Subtract, note), KeyRow("Reset", counter.Reset, note))));
         }
@@ -406,7 +407,7 @@ public sealed class StreamPage : DockPanel
         UIElement Slide(string name, double value, double min, double max, Action<CounterStyle, double> set, string format = "0", double step = 1) =>
             Ui.Slider(name, value, min, max, v => Change(s => set(s, v)), format, step);
 
-        var fonts = new[] { "Segoe UI Variable Display", "Segoe UI", "Bahnschrift", "Arial Black", "Impact", "Trebuchet MS", "Verdana", "Calibri", "Century Gothic", "Consolas" }
+        var fonts = new[] { "Arial Black", "Segoe UI Variable Display", "Segoe UI", "Bahnschrift", "Impact", "Trebuchet MS", "Verdana", "Calibri", "Century Gothic", "Consolas" }
             .Select(f => (f, f)).ToArray();
 
         var scope = Ui.Stack(Ui.Heading("Styling"), Pick(targets, _styleFor, v => { _styleFor = v; Redraw(); }, 240));
@@ -415,8 +416,11 @@ public sealed class StreamPage : DockPanel
         var panel = Ui.Stack(Ui.Card(scope));
         if (own != null && own.Style == null) return panel;
 
-        panel.Children.Add(Ui.Card(Ui.Stack(Ui.Heading("Presets"), presets)));
+        panel.Children.Add(Ui.Card(Ui.Stack(Ui.Heading("Presets"), presets,
+            Line("Look", Pick([("Stream text", "text"), ("Card", "card")], style.Look, v => { Change(s => s.Look = v); Redraw(); }, 150)),
+            Ui.Label("Stream text uses the Number colour for the whole line.", 11, Ui.Dim))));
         panel.Children.Add(Ui.Card(Ui.Stack(Ui.Heading("Colours"),
+            Colour("Label pill", style.Pill, v => Change(s => s.Pill = v)),
             Colour("Background", style.Background, v => Change(s => s.Background = v)),
             Colour("Title", style.Title, v => Change(s => s.Title = v)),
             Colour("Number", style.Number, v => Change(s => s.Number = v)),

@@ -1,4 +1,4 @@
-namespace Blackbox.Core.Streaming;
+﻿namespace Blackbox.Core.Streaming;
 
 public sealed class Key
 {
@@ -28,15 +28,26 @@ public sealed class CounterStyle
     public double GlowStrength { get; set; }
     public string Animation { get; set; } = "pop"; // pop, slide, flash, none
     public bool ShowBar { get; set; } = true;
+    /// <summary>"text": one outlined line over the video. "card": a panel with a progress bar. Empty until first used.</summary>
+    public string Look { get; set; } = "";
+    public string Pill { get; set; } = "#4A4A4A";
+
+    /// <summary>The plain stream-text look.</summary>
+    public CounterStyle AsText()
+    {
+        (Look, Font, Size, Weight, Spacing) = ("text", "Arial Black", 56, 900, 1);
+        return this;
+    }
 
     public CounterStyle Copy() => (CounterStyle)MemberwiseClone();
 
     public static readonly (string Name, CounterStyle Style)[] Presets =
     [
-        ("Clean", new()),
-        ("Minimal", new() { Opacity = 0, Shadow = 0, BorderWidth = 0, ShowBar = false, Title = "#FFFFFF", Target = "#C9D0E3", Weight = 600 }),
-        ("Competitive", new() { Background = "#0B0D12", Border = "#FF4D5E", Bar = "#FF4D5E", Glow = "#FF4D5E", Font = "Bahnschrift", Radius = 4, BorderWidth = 2, Spacing = 4 }),
-        ("Neon", new() { Background = "#0A0616", Border = "#21E6FF", Bar = "#FF3DF2", Number = "#FFFFFF", Title = "#21E6FF", Glow = "#21E6FF", GlowStrength = 0.8, BorderWidth = 2, Font = "Bahnschrift" })
+        ("Stream text", new CounterStyle().AsText()),
+        ("Clean", new() { Look = "card" }),
+        ("Minimal", new() { Look = "card", Opacity = 0, Shadow = 0, BorderWidth = 0, ShowBar = false, Title = "#FFFFFF", Target = "#C9D0E3", Weight = 600 }),
+        ("Competitive", new() { Look = "card", Background = "#0B0D12", Border = "#FF4D5E", Bar = "#FF4D5E", Glow = "#FF4D5E", Font = "Bahnschrift", Radius = 4, BorderWidth = 2, Spacing = 4 }),
+        ("Neon", new() { Look = "card", Background = "#0A0616", Border = "#21E6FF", Bar = "#FF3DF2", Number = "#FFFFFF", Title = "#21E6FF", Glow = "#21E6FF", GlowStrength = 0.8, BorderWidth = 2, Font = "Bahnschrift" })
     ];
 }
 
@@ -44,6 +55,8 @@ public sealed class Counter
 {
     public string Id { get; set; } = Ids.New();
     public string Name { get; set; } = "Counter";
+    /// <summary>Small text shown above the counter, for example what a gift or like goal does.</summary>
+    public string Note { get; set; } = "";
     public int Value { get; set; }
     public int Target { get; set; } = 10;
     public int Step { get; set; } = 1;

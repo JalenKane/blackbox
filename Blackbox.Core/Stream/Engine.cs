@@ -48,6 +48,8 @@ public sealed class StreamEngine
         {
             if (profile.Layouts.Count == 0) profile.Layouts.Add(new Layout());
             if (profile.Layouts.All(l => l.Id != profile.LayoutId)) profile.LayoutId = profile.Layouts[0].Id;
+            foreach (var style in profile.Counters.Select(c => c.Style).Append(profile.Style))
+                if (style is { Look: "" }) style.AsText();
         }
         if (data.Profiles.All(p => p.Id != data.ProfileId)) data.ProfileId = data.Profiles[0].Id;
         data.Port = data.Port is >= 1024 and <= 65535 ? data.Port : 8787;
@@ -115,7 +117,7 @@ public sealed class StreamEngine
                 _ => long.MinValue
             };
             if (next == long.MinValue) return false;
-            counter.Value = (int)Math.Clamp(next, 0, 999_999);
+            counter.Value = (int)Math.Clamp(next, -999_999, 999_999);
             finished = counter.Target > 0 && before < counter.Target && counter.Value >= counter.Target;
             Note(_actions, $"{counter.Name}: {before} → {counter.Value}  ({source})");
             Save();

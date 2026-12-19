@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.WebSockets;
 using System.Text;
 using Blackbox.Core.Streaming;
@@ -22,7 +22,8 @@ public static class StreamTests
         engine.Apply(psychos.Id, "add", 1, "t");
         engine.Apply("psychos", "add", 5, "t");
         engine.Apply(psychos.Id, "subtract", 100, "t");
-        Check("counters add, remove and never go below zero", Value(psychos) == 0);
+        Check("counters add, remove and can go below zero", Value(psychos) == -94);
+        engine.Apply(psychos.Id, "reset", 0, "t");
         Check("completion fires once on reaching the target", done.Count == 1 && done[0] == psychos.Id);
         engine.Apply(psychos.Id, "set", 2, "t");
         engine.Edit(_ => psychos.Target = 50);

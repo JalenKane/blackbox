@@ -2,6 +2,13 @@
 
 if (args is ["--hardware"]) return Hardware.Run();
 if (args is ["--live"]) return LiveTests.Run();
+if (args is ["--ffmpeg-install"])
+{
+    var had = Ffmpeg.Installed;
+    await Ffmpeg.Install();
+    Console.WriteLine($"recorder installed: {Ffmpeg.Installed}, {new FileInfo(Ffmpeg.Exe).Length / 1048576} MB (was present before: {had})");
+    return 0;
+}
 if (args is ["--update"])
 {
     var found = await Updater.Check(AppSettings.OfficialRepo);

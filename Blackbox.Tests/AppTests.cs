@@ -147,6 +147,8 @@ static class AppTests
         Check("shortcut rules", Shortcut.Problem(3, 'H') == null && Shortcut.Problem(0, 0x78) == null && Shortcut.Problem(0, 'H') != null
             && Shortcut.Problem(4, 'H') != null && Shortcut.Problem(3, 'C') != null && Shortcut.Problem(2, 0xA2) != null);
         Check("shortcut described", Shortcut.Describe(3, "H") == "Ctrl+Alt+H" && Shortcut.Describe(0, "F9") == "F9");
+        Check("recorder download addresses", Ffmpeg.IsOfficialUrl("https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/latest/a.zip")
+            && !Ffmpeg.IsOfficialUrl("https://github.com/someone/FFmpeg-Builds/releases/download/latest/a.zip"));
         Directory.Delete(dir, true);
     }
 }

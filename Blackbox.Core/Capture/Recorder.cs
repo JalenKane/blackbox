@@ -19,17 +19,22 @@ public static class Ffmpeg
     public static string Exe => Path.Combine(AppPaths.Data, "ffmpeg", "ffmpeg.exe");
     public static bool Installed => File.Exists(Exe);
 
+    /// <summary>The builds moved from BtbN's own account to the FFmpeg-Builds organisation; either address is theirs.</summary>
+    public static bool IsOfficialUrl(string url) =>
+        url.StartsWith("https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/", StringComparison.Ordinal)
+        || url.StartsWith("https://github.com/BtbN/FFmpeg-Builds/releases/download/", StringComparison.Ordinal);
+
     /// <summary>Downloads the LGPL build from BtbN's GitHub releases and checks it against GitHub's checksum.</summary>
     public static async Task Install(IProgress<string>? progress = null)
     {
         using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(20) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("STXCORE-App");
-        using var release = JsonDocument.Parse(await http.GetStringAsync("https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/latest"));
+        using var release = JsonDocument.Parse(await http.GetStringAsync("https://api.github.com/repos/FFmpeg-Builds/FFmpeg-Builds/releases/latest"));
         var asset = release.RootElement.GetProperty("assets").EnumerateArray().FirstOrDefault(a => a.GetProperty("name").GetString() == Asset);
         if (asset.ValueKind != JsonValueKind.Object) throw new InvalidOperationException("The recorder download is not available right now.");
         var url = asset.GetProperty("browser_download_url").GetString()!;
         var digest = asset.TryGetProperty("digest", out var d) ? d.GetString() : null;
-        if (digest?.StartsWith("sha256:") != true || !url.StartsWith("https://github.com/BtbN/FFmpeg-Builds/releases/download/"))
+        if (digest?.StartsWith("sha256:") != true || !IsOfficialUrl(url))
             throw new InvalidOperationException("The recorder download could not be verified, so it was not installed.");
 
         var temp = Path.Combine(Directory.CreateTempSubdirectory("blackbox-ffmpeg-").FullName, Asset);

@@ -12,6 +12,7 @@ namespace Blackbox.App;
 public partial class MainWindow
 {
     private readonly ShortcutWatcher _watcher = new();
+    private Calls? _calls;
     private readonly DispatcherTimer _padKeys = new() { Interval = TimeSpan.FromMilliseconds(30) };
     private readonly DispatcherTimer _upload = new() { Interval = TimeSpan.FromSeconds(15) };
 
@@ -31,6 +32,8 @@ public partial class MainWindow
         _friends!.ProfileToSend = () => (_controllers.Session.Active ?? _controllers.Store.Default) is var p ? (p.Name, System.Text.Json.JsonSerializer.Serialize(p, ProfileStore.Json)) : default;
         _friends.ProfileReceived = Receive;
         _friends.Join = Join;
+        _calls = new Calls(_friends);
+        _friends.Call = name => _ = _calls.Call(name);
         _upload.Tick += async (_, _) => { _upload.Stop(); await Upload(); };
         _controllers.Store.Changed += () => { if (_settings.ProfileBackup && _settings.ProfilesSynced) { _upload.Stop(); _upload.Start(); } };
         _ = FirstSync();

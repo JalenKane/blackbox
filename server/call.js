@@ -1,0 +1,241 @@
+// Voice calls between friends. The sound goes straight between the two PCs (WebRTC, encrypted);
+// this only passes along how to reach each other, rings the other person and says when a call is over.
+//
+// The app, signed in, starts or answers a call and gets a ticket. The call window holds nothing but that
+// ticket, which works for this one call only.
+
+const RING = 45; // seconds a call rings
+const LONGEST = 6 * 3600;
+
+const reply = (status, body) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+const fail = (status, message) => reply(status, { error: message });
+const now = () => Math.floor(Date.now() / 1000);
+const validTicket = (v) => typeof v === "string" && /^[0-9a-f]{64}$/.test(v);
+const random = () => [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, "0")).join("");
+const sha = async (text) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+const validSdp = (v) => typeof v === "string" && v.startsWith("v=0") && v.length <= 20000;
+
+const tidy = (db) => db.prepare("DELETE FROM calls WHERE (answered = 0 AND at < ?) OR at < ?").bind(now() - RING - 15, now() - LONGEST).run();
+
+// Requests from the call window, which has a ticket and no sign-in.
+export async function callWindow(request, path, body, db) {
+  const ticket = request.method === "GET" ? new URL(request.url).searchParams.get("ticket") : body.ticket;
+  if (!validTicket(ticket)) return fail(401, "This call is over.");
+  const hash = await sha(ticket);
+  const call = await db.prepare("SELECT * FROM calls WHERE caller_ticket = ? OR callee_ticket = ?").bind(hash, hash).first();
+  if (!call) return fail(404, "This call is over.");
+  const calling = call.caller_ticket === hash;
+
+  if (path === "/call/state" && request.method === "GET")
+    return reply(200, {
+      role: calling ? "caller" : "callee", other: calling ? call.callee : call.caller, ended: !!call.ended,
+      offer: calling ? "" : call.offer, answer: calling ? call.answer : "",
+      missed: !call.answered && call.at < now() - RING,
+    });
+  if (path === "/call/signal" && request.method === "POST") {
+    if (!validSdp(body.sdp)) return fail(400, "Bad request.");
+    await db.prepare(calling ? "UPDATE calls SET offer = ? WHERE id = ?" : "UPDATE calls SET answer = ? WHERE id = ?").bind(body.sdp, call.id).run();
+    return reply(200, {});
+  }
+  if (path === "/call/end" && request.method === "POST") {
+    await db.prepare("UPDATE calls SET ended = 1 WHERE id = ?").bind(call.id).run();
+    return reply(200, {});
+  }
+  return fail(404, "Not found.");
+}
+
+// Requests from the signed-in app.
+export async function callApp(request, path, body, db, me, pair, validName) {
+  if (path === "/call/start" && request.method === "POST") {
+    const { to } = body;
+    if (!validName(to)) return fail(400, "Bad request.");
+    const [low, high] = pair(me.name, to);
+    const friend = await db.prepare("SELECT accepted FROM friends WHERE low = ? AND high = ?").bind(low, high).first();
+    if (!friend || !friend.accepted) return fail(403, "You can only call friends.");
+    await tidy(db);
+    // one call at a time: starting another hangs up whatever was open
+    await db.prepare("UPDATE calls SET ended = 1 WHERE caller = ? OR callee = ?").bind(me.name, me.name).run();
+    const ticket = random();
+    await db.prepare("INSERT INTO calls (caller, callee, at, answered, ended, offer, answer, caller_ticket, callee_ticket) VALUES (?, ?, ?, 0, 0, '', '', ?, '')")
+      .bind(me.name, to, now(), await sha(ticket)).run();
+    return reply(200, { ticket });
+  }
+  if (path === "/ring" && request.method === "GET") {
+    const call = await db.prepare("SELECT id, caller FROM calls WHERE callee = ? AND answered = 0 AND ended = 0 AND at >= ? ORDER BY id DESC LIMIT 1")
+      .bind(me.name, now() - RING).first();
+    return reply(200, call ? { id: call.id, from: call.caller } : { id: 0, from: "" });
+  }
+  if ((path === "/call/answer" || path === "/call/decline") && request.method === "POST") {
+    const call = await db.prepare("SELECT id FROM calls WHERE id = ? AND callee = ? AND answered = 0 AND ended = 0").bind(Number(body.id) || 0, me.name).first();
+    if (!call) return fail(404, "That call is over.");
+    if (path === "/call/decline") {
+      await db.prepare("UPDATE calls SET ended = 1 WHERE id = ?").bind(call.id).run();
+      return reply(200, {});
+    }
+    const ticket = random();
+    await db.prepare("UPDATE calls SET answered = 1, callee_ticket = ? WHERE id = ?").bind(await sha(ticket), call.id).run();
+    return reply(200, { ticket });
+  }
+  return fail(404, "Not found.");
+}
+
+// ------------------------------------------------------------ the call window itself
+
+const html = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STXCORE call</title>
+<link rel="stylesheet" href="/call.css">
+</head>
+<body>
+<main>
+  <div id="face" aria-hidden="true">?</div>
+  <h1 id="who">STXCORE</h1>
+  <p id="state" role="status">Getting your microphone...</p>
+  <div id="buttons">
+    <button id="mute" disabled>Mute</button>
+    <button id="hangup">Hang up</button>
+  </div>
+  <audio id="sound" autoplay></audio>
+</main>
+<script src="/call-app.js"></script>
+</body>
+</html>`;
+
+const css = `* { box-sizing:border-box; margin:0; padding:0; }
+body { background:#08090c; color:#f2f4f8; font:15px/1.5 "Segoe UI",system-ui,sans-serif; text-align:center; }
+main { min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; padding:20px; }
+#face { width:110px; height:110px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:44px; font-weight:700; background:#6d4ae8; border:3px solid #2c3247; }
+#face.live { border-color:#3ddc97; }
+h1 { font-size:22px; }
+p { color:#9aa3ba; min-height:44px; max-width:300px; }
+#buttons { display:flex; gap:10px; }
+button { font:inherit; font-weight:600; color:#fff; border:0; border-radius:12px; padding:12px 22px; background:#1b1f2a; cursor:pointer; }
+button:disabled { opacity:.5; cursor:default; }
+button.on { background:#6d4ae8; }
+#hangup { background:#c2414b; }`;
+
+const script = `"use strict";
+const $ = (id) => document.getElementById(id);
+const ticket = location.hash.slice(1);
+history.replaceState(null, "", location.pathname); // the ticket is not left in the address
+let peer, mic, over = false, started = Date.now(), answered = false, connectedAt = 0;
+
+const say = (text) => ($("state").textContent = text);
+async function call(path, body) {
+  const response = await fetch(body ? path : path + "?ticket=" + ticket,
+    body ? { method: "POST", body: JSON.stringify({ ...body, ticket }) } : undefined);
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || "Something went wrong.");
+  return data;
+}
+
+function finish(text, tell) {
+  if (over) return;
+  over = true;
+  if (tell) call("/call/end", {}).catch(() => {});
+  if (mic) for (const t of mic.getTracks()) t.stop();
+  if (peer) peer.close();
+  $("mute").disabled = true;
+  $("face").className = "";
+  $("hangup").textContent = "Close";
+  say(text);
+}
+
+// every way of reaching this PC is gathered first, so one message each way is enough
+const gathered = () => new Promise((done) => {
+  if (peer.iceGatheringState === "complete") return done();
+  peer.addEventListener("icegatheringstatechange", () => peer.iceGatheringState === "complete" && done());
+  setTimeout(done, 4000);
+});
+
+async function start() {
+  const first = await call("/call/state");
+  $("who").textContent = first.other;
+  $("face").textContent = first.other.slice(0, 1).toUpperCase();
+  try {
+    mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  } catch {
+    return finish("No microphone. Allow it in the box at the top, then call again.", true);
+  }
+  peer = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.cloudflare.com:3478" }, { urls: "stun:stun.l.google.com:19302" }] });
+  for (const t of mic.getTracks()) peer.addTrack(t, mic);
+  peer.ontrack = (e) => ($("sound").srcObject = e.streams[0]);
+  peer.onconnectionstatechange = () => {
+    if (peer.connectionState === "connected") { connectedAt = connectedAt || Date.now(); $("face").className = "live"; say("Connected"); }
+    else if (peer.connectionState === "failed") finish("Your two networks would not connect directly. Try Discord for this one.", true);
+    else if (peer.connectionState === "disconnected") say("Reconnecting...");
+  };
+  $("mute").disabled = false;
+  if (first.role === "caller") {
+    await peer.setLocalDescription(await peer.createOffer());
+    await gathered();
+    await call("/call/signal", { sdp: peer.localDescription.sdp });
+    say("Ringing...");
+  } else say("Connecting...");
+  watch();
+}
+
+async function watch() {
+  while (!over) {
+    let now;
+    try { now = await call("/call/state"); }
+    catch (e) { if (e.message === "This call is over.") return finish("Call ended.", false); now = null; }
+    if (now) {
+      if (now.ended) return finish(connectedAt ? "Call ended." : "They did not answer.", false);
+      if (now.missed) return finish("No answer.", true);
+      if (now.role === "caller" && now.answer && !answered) {
+        answered = true;
+        say("Connecting...");
+        await peer.setRemoteDescription({ type: "answer", sdp: now.answer });
+      }
+      if (now.role === "callee" && now.offer && !answered) {
+        answered = true;
+        await peer.setRemoteDescription({ type: "offer", sdp: now.offer });
+        await peer.setLocalDescription(await peer.createAnswer());
+        await gathered();
+        await call("/call/signal", { sdp: peer.localDescription.sdp });
+      }
+    }
+    if (!connectedAt && Date.now() - started > 90000) return finish("Could not connect.", true);
+    if (connectedAt && peer.connectionState === "connected") {
+      const s = Math.floor((Date.now() - connectedAt) / 1000);
+      say("Connected  " + Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"));
+    }
+    await new Promise((r) => setTimeout(r, connectedAt ? 4000 : 1500));
+  }
+}
+
+$("mute").onclick = () => {
+  const track = mic.getAudioTracks()[0];
+  track.enabled = !track.enabled;
+  $("mute").textContent = track.enabled ? "Mute" : "Unmute";
+  $("mute").className = track.enabled ? "" : "on";
+};
+$("hangup").onclick = () => { if (over) window.close(); else finish("Call ended.", true); };
+addEventListener("pagehide", () => { if (!over) navigator.sendBeacon("/call/end", JSON.stringify({ ticket })); });
+start().catch((e) => finish(e.message, false));`;
+
+const files = {
+  "/call": [html, "text/html; charset=utf-8"],
+  "/call.css": [css, "text/css; charset=utf-8"],
+  "/call-app.js": [script, "text/javascript; charset=utf-8"],
+};
+
+export function callFile(path) {
+  if (!Object.hasOwn(files, path)) return null;
+  const [body, type] = files[path];
+  return new Response(body, {
+    headers: {
+      "content-type": type,
+      "cache-control": "no-store",
+      "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; media-src 'self' blob: mediastream:; frame-ancestors 'none'; base-uri 'none'",
+      "permissions-policy": "microphone=(self)",
+      "referrer-policy": "no-referrer",
+      "x-content-type-options": "nosniff",
+    },
+  });
+}

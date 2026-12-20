@@ -70,3 +70,16 @@ CREATE TABLE IF NOT EXISTS messages (
 );
 CREATE INDEX IF NOT EXISTS messages_to ON messages (recipient, seen);
 CREATE INDEX IF NOT EXISTS messages_from ON messages (sender, at);
+CREATE TABLE IF NOT EXISTS calls (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  caller TEXT NOT NULL COLLATE NOCASE,
+  callee TEXT NOT NULL COLLATE NOCASE,
+  at INTEGER NOT NULL,
+  answered INTEGER NOT NULL,
+  ended INTEGER NOT NULL,
+  offer TEXT NOT NULL,
+  answer TEXT NOT NULL,
+  caller_ticket TEXT NOT NULL,
+  callee_ticket TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS calls_to ON calls (callee, answered, ended);

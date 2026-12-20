@@ -55,6 +55,7 @@ public sealed class FriendsService : IDisposable
 
     public Func<(string Name, string Json)>? ProfileToSend { get; set; }
     public Action<string>? Join { get; set; }
+    public Action<string>? Call { get; set; }
     private readonly Dictionary<string, long> _announced = new(StringComparer.OrdinalIgnoreCase);
 
     public int UnreadFrom(string friend) => List.Unread?.FirstOrDefault(u => u.From.Equals(friend, StringComparison.OrdinalIgnoreCase))?.Count ?? 0;
@@ -526,6 +527,11 @@ public sealed class FriendsPage : ScrollViewer
         join.Margin = new Thickness(0, 8, 0, 0);
         join.ToolTip = "Opens " + friend.Game + " so you can invite each other";
         join.Visibility = playing ? Visibility.Visible : Visibility.Collapsed;
+        var phone = Ui.Button("Call", () => _service.Call?.Invoke(friend.Name));
+        phone.HorizontalAlignment = HorizontalAlignment.Center;
+        phone.Margin = new Thickness(0, 4, 0, 0);
+        phone.IsEnabled = friend.Online;
+        phone.ToolTip = friend.Online ? "Voice call. The two of you connect directly, so each can learn the other's internet address." : "They are offline";
         remove.Opacity = 0; // shown while the pointer or keyboard is on the tile
 
         var tile = new Border
@@ -537,7 +543,7 @@ public sealed class FriendsPage : ScrollViewer
             Background = Ui.Brush(playing ? "#122019" : "#14161D"),
             BorderBrush = Ui.Brush(playing ? "#1F5C3F" : "#252835"),
             BorderThickness = new Thickness(1),
-            Child = Ui.Stack(face, title, status, join, message, send, remove),
+            Child = Ui.Stack(face, title, status, join, message, phone, send, remove),
         };
         tile.MouseEnter += (_, _) => remove.Opacity = 1;
         tile.MouseLeave += (_, _) => remove.Opacity = remove.IsKeyboardFocused ? 1 : 0;

@@ -3,6 +3,7 @@
 // The app never sends a password: it sends a slow hash of it ("key"), which is hashed again here.
 
 import { ownerFile } from "./owner.js";
+import { callFile, callWindow, callApp } from "./call.js";
 
 const DAY = 86400;
 const ONLINE = 300; // seconds since the app last checked in (it does every two minutes once you have friends)
@@ -96,12 +97,12 @@ export default {
     const address = request.headers.get("cf-connecting-ip") || "local";
     let body = {};
     if (request.method === "GET") {
-      const page = ownerFile(path);
+      const page = ownerFile(path) || callFile(path);
       if (page) return page;
     }
     if (request.method === "POST") {
       const text = await request.text();
-      if (text.length > (path === "/avatar" ? BIGGEST_PICTURE + 100 : path === "/report" ? 80000 : path === "/sync" ? 250000 : path === "/gift" ? 30000 : 2000)) return fail(413, "Too much data.");
+      if (text.length > (path === "/avatar" ? BIGGEST_PICTURE + 100 : path === "/report" ? 80000 : path === "/sync" ? 250000 : path === "/gift" ? 30000 : path === "/call/signal" ? 25000 : 2000)) return fail(413, "Too much data.");
       try { body = JSON.parse(text || "{}") || {}; } catch { return fail(400, "Bad request."); }
     }
 
@@ -145,6 +146,8 @@ export default {
       if (!user || !same(user.hash, await sha(user.salt + key))) return fail(401, "Wrong username or password.");
       return session(db, user.name, true);
     }
+
+    if (path === "/call/state" || path === "/call/signal" || path === "/call/end") return callWindow(request, path, body, db);
 
     const me = await who(db, request);
     if (!me) return fail(401, "Please sign in again.");
@@ -211,6 +214,8 @@ export default {
     }
 
     // Messages between friends. They are kept so they can be read later, the newest hundred for each pair.
+    if (path === "/ring" || path.startsWith("/call/")) return callApp(request, path, body, db, me, pair, validName);
+
     if (path === "/message" && request.method === "POST") {
       const { to } = body;
       const text = typeof body.text === "string" ? body.text.replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, "").trim().slice(0, 500) : "";
@@ -345,6 +350,7 @@ export default {
         await db.prepare("DELETE FROM sync WHERE name = ?").bind(body.name).run();
         await db.prepare("DELETE FROM gifts WHERE sender = ? OR recipient = ?").bind(body.name, body.name).run();
         await db.prepare("DELETE FROM messages WHERE sender = ? OR recipient = ?").bind(body.name, body.name).run();
+        await db.prepare("DELETE FROM calls WHERE caller = ? OR callee = ?").bind(body.name, body.name).run();
       }
       else await db.prepare("UPDATE users SET device = '' WHERE name = ?").bind(body.name).run();
       await db.prepare("DELETE FROM sessions WHERE name = ? AND admin = 0").bind(body.name).run();

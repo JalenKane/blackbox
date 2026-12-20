@@ -288,6 +288,7 @@ public partial class MainWindow
         _soundboard.Dispose();
         _friends?.Dispose();
         _deadzone.Dispose();
+        _calls?.Dispose();
         if (!_preview) Display.Restore();
         _musicKeys.Dispose();
         if (!_preview) _controllers.Dispose();

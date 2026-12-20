@@ -14,6 +14,8 @@ public sealed record Unread(string From, int Count, long Id, string Text);
 
 public sealed record Message(long Id, bool Mine, string Text, long At);
 
+public sealed record IncomingCall(long Id, string From);
+
 /// <summary>A controller profile a friend has sent.</summary>
 public sealed record Gift(long Id, string From, string Label);
 
@@ -71,6 +73,27 @@ public static partial class Account
     {
         var (status, body) = await Call(HttpMethod.Get, $"/messages?with={Uri.EscapeDataString(with)}&after={after}", null, Load()?.Token);
         return status == HttpStatusCode.OK ? JsonSerializer.Deserialize<Conversation>(body, Json)!.Messages : throw new AccountProblem(Problem(body));
+    }
+
+    private sealed record Ticket(string ticket);
+
+    private static async Task<string> CallTicket(string path, object body)
+    {
+        var (status, text) = await Call(HttpMethod.Post, path, body, Load()?.Token);
+        return status == HttpStatusCode.OK ? JsonSerializer.Deserialize<Ticket>(text, Json)!.ticket : throw new AccountProblem(Problem(text));
+    }
+
+    public static Task<string> StartCall(string to) => CallTicket("/call/start", new { to });
+    public static Task<string> AnswerCall(long id) => CallTicket("/call/answer", new { id });
+    public static Task DeclineCall(long id) => Call(HttpMethod.Post, "/call/decline", new { id }, Load()?.Token);
+
+    /// <returns>Null when no one is calling.</returns>
+    public static async Task<IncomingCall?> Ringing()
+    {
+        var (status, text) = await Call(HttpMethod.Get, "/ring", null, Load()?.Token);
+        if (status != HttpStatusCode.OK) return null;
+        var call = JsonSerializer.Deserialize<IncomingCall>(text, Json)!;
+        return call.Id > 0 ? call : null;
     }
 
     private static async Task<FriendList> FriendCall(string path, object body)

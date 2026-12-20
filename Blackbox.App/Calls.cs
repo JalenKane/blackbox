@@ -1,0 +1,128 @@
+using System.Diagnostics;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Blackbox.App.Studio;
+using Blackbox.Core;
+
+namespace Blackbox.App;
+
+/// <summary>Voice calls with friends. The talking happens in a small Edge window, which every Windows PC has.</summary>
+public sealed class Calls : IDisposable
+{
+    // only while a friend is on; this is what keeps the free service within its daily limit
+    private readonly DispatcherTimer _ring = new() { Interval = TimeSpan.FromSeconds(10) };
+    private readonly FriendsService _friends;
+    private long _rung;
+    private bool _busy;
+
+    public Calls(FriendsService friends)
+    {
+        _friends = friends;
+        _ring.Tick += async (_, _) => await Check();
+        friends.Changed += () =>
+        {
+            var anyone = friends.List.Friends.Any(f => f.Online);
+            if (anyone == _ring.IsEnabled) return;
+            if (anyone) { _ring.Start(); _ = Check(); }
+            else _ring.Stop();
+        };
+    }
+
+    public async Task Call(string friend)
+    {
+        try { Open(await Account.StartCall(friend)); }
+        catch (Exception e)
+        {
+            Log.Warn("Call: " + e.Message);
+            Dialog.Info(e is AccountProblem ? e.Message : "Could not start the call. Check your internet.", "No call");
+        }
+    }
+
+    private async Task Check()
+    {
+        if (_busy) return;
+        _busy = true;
+        try
+        {
+            if (await Account.Ringing() is { } call && call.Id != _rung)
+            {
+                _rung = call.Id;
+                Ring(call);
+            }
+        }
+        catch (Exception e) { Log.Warn("Calls: " + e.Message); }
+        _busy = false;
+    }
+
+    private void Ring(IncomingCall call)
+    {
+        var window = new Window
+        {
+            WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = Brushes.Transparent, ShowInTaskbar = false,
+            ShowActivated = false, Topmost = true, Width = 340, SizeToContent = SizeToContent.Height,
+        };
+        window.Content = Card(_friends, call.From, async answer =>
+        {
+            window.Close();
+            try
+            {
+                if (answer) Open(await Account.AnswerCall(call.Id));
+                else await Account.DeclineCall(call.Id);
+            }
+            catch (Exception e)
+            {
+                Log.Warn("Call: " + e.Message);
+                if (answer) Toast.Show("Call", e is AccountProblem ? e.Message : "Could not answer.");
+            }
+        });
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(40) };
+        timer.Tick += (_, _) => window.Close(); // missed
+        window.Closed += (_, _) => timer.Stop();
+        window.Loaded += (_, _) =>
+        {
+            window.Left = SystemParameters.WorkArea.Right - window.ActualWidth - 16;
+            window.Top = SystemParameters.WorkArea.Bottom - window.ActualHeight - 100;
+            System.Media.SystemSounds.Exclamation.Play();
+            timer.Start();
+        };
+        window.Show();
+    }
+
+    public static FrameworkElement Card(FriendsService friends, string from, Action<bool> answer)
+    {
+        var face = Avatar.Circle(from, friends.Picture(from), 56, Ui.Good);
+        face.Margin = new Thickness(0, 0, 12, 0);
+        var words = Ui.Stack(Ui.Label(from, 15, bold: true), Ui.Label("is calling you", 12, Ui.Dim));
+        words.VerticalAlignment = VerticalAlignment.Center;
+        var top = new DockPanel();
+        DockPanel.SetDock(face, Dock.Left);
+        top.Children.Add(face);
+        top.Children.Add(words);
+        var buttons = Ui.Row(Ui.Button("Answer", () => answer(true), true), Ui.Button("Decline", () => answer(false)));
+        buttons.Margin = new Thickness(68, 8, 0, 0);
+        return new Border
+        {
+            Background = Ui.Panel, BorderBrush = Ui.Good, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(14),
+            Padding = new Thickness(14, 12, 12, 8), Child = Ui.Stack(top, buttons),
+        };
+    }
+
+    private static void Open(string ticket)
+    {
+        // after the # nothing is sent to the server with the request for the page
+        var address = Account.Server + "/call#" + ticket;
+        try { Process.Start(new ProcessStartInfo("msedge.exe", $"--app={address} --window-size=400,520") { UseShellExecute = true })?.Dispose(); }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            try { Process.Start(new ProcessStartInfo(address) { UseShellExecute = true })?.Dispose(); }
+            catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
+            {
+                Dialog.Info("A web browser is needed for calls, and none would open.", "No call");
+            }
+        }
+    }
+
+    public void Dispose() => _ring.Stop();
+}

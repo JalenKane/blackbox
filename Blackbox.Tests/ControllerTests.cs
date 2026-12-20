@@ -166,12 +166,21 @@ static class ControllerTests
         var typedSteps = typing.Finish(0.5, clickedStop: true);
         Check("recording takes keys and drops the click on Stop", typedSteps is [{ Keys: [65], HoldMs: 100 }]);
 
-        var squircle = new StickSettings { Inner = 0.2, Outer = 0.1, Shape = DeadzoneShape.Squircle };
-        Check("squircle: wider than tall", Transform.Stick(0.19f, 0, squircle) == (0, 0) && Transform.Stick(0, 0.17f, squircle).Y > 0
-            && Transform.Stick(0, 0.15f, squircle) == (0, 0));
-        Check("squircle: up is full sooner than sideways", Near(Transform.Stick(0, 0.72f, squircle).Y, 1) && Transform.Stick(0.72f, 0, squircle).X < 0.8
-            && Near(Transform.Stick(0.9f, 0, squircle).X, 1));
-
+        var cancel = new StickSettings { Inner = 0.2, Outer = 0.1, Shape = DeadzoneShape.Squircle };
+        var boxed = new StickSettings { Inner = 0.2, Outer = 0.1, Shape = DeadzoneShape.Square };
+        Check("STX Cancel+: straight sides, flat top, slightly tall", Transform.Stick(0.199f, 0.17f, cancel) == (0, 0) && Transform.Stick(0.205f, 0.17f, cancel).X > 0
+            && Transform.Stick(0.12f, 0.228f, cancel) == (0, 0) && Transform.Stick(0.12f, 0.235f, cancel).Y > 0);
+        Check("STX Cancel+: rounded corner lets diagonals out sooner", Transform.Stick(0.197f, 0.227f, cancel).Y > 0 && Transform.Stick(0.185f, 0.215f, cancel) == (0, 0));
+        Check("STX Cancel+: full output where Square has it", Near(Transform.Stick(0, 0.9f, cancel).Y, 1) && Near(Transform.Stick(0.9f, 0, cancel).X, 1)
+            && Near(Transform.Stick(0.9f, 0.9f, cancel).X, 1) && Near(Transform.Stick(0.55f, 0, cancel).X, Transform.Stick(0.55f, 0, boxed).X));
+        var smooth = true;
+        for (var a = 0.0; a < 6.28; a += 0.005)
+        {
+            var (ax, ay) = Transform.Stick((float)(0.6 * Math.Cos(a)), (float)(0.6 * Math.Sin(a)), cancel);
+            var (bx, by) = Transform.Stick((float)(0.6 * Math.Cos(a + 0.005)), (float)(0.6 * Math.Sin(a + 0.005)), cancel);
+            smooth &= Math.Abs(ax - bx) < 0.02 && Math.Abs(ay - by) < 0.02;
+        }
+        Check("STX Cancel+: no jumps going round the stick", smooth);
         var sink = new FakeSink();
         var keys = new KeyState(sink);
         var held = new HashSet<int> { 65 };

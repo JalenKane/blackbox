@@ -348,27 +348,12 @@ public sealed class StickPlot : FrameworkElement
             dc.DrawEllipse(null, full, c, outer, outer);
             dc.DrawEllipse(dead, deadEdge, c, inner, inner);
         }
-        else if (_settings.Shape == DeadzoneShape.Squircle)
+        else if (_settings.Shape == DeadzoneShape.Squircle) // STX Cancel+
         {
-            StreamGeometry Squircle(double half)
-            {
-                Point At(int i)
-                {
-                    var (sin, cos) = Math.SinCos(i * Math.PI / 64);
-                    return new(c.X + half * Math.Sign(cos) * Math.Sqrt(Math.Abs(cos)),
-                        c.Y + half * Transform.SquircleHeight * Math.Sign(sin) * Math.Sqrt(Math.Abs(sin)));
-                }
-                var shape = new StreamGeometry();
-                using (var g = shape.Open())
-                {
-                    g.BeginFigure(At(0), true, true);
-                    g.PolyLineTo([.. Enumerable.Range(1, 127).Select(At)], true, true);
-                }
-                return shape;
-            }
+            var (half, tall, corner) = (inner, inner * Transform.CancelHeight, inner * Transform.CancelCorner);
             dc.PushClip(new EllipseGeometry(c, r, r));
-            dc.DrawGeometry(null, full, Squircle(outer));
-            dc.DrawGeometry(dead, deadEdge, Squircle(inner));
+            dc.DrawRectangle(null, full, Box(outer));
+            dc.DrawRoundedRectangle(dead, deadEdge, new Rect(c.X - half, c.Y - tall, half * 2, tall * 2), corner, corner);
             dc.Pop();
         }
         else if (_settings.Shape == DeadzoneShape.Hexagon)

@@ -24,7 +24,7 @@ public partial class MainWindow
         new("Store", "Store", "buy deals free prices top sellers new coming soon", "Store"),
         new("Big Screen", "Big Screen", "tv couch full screen", "BigScreen"),
 
-        new("Deadzone", "Controller Studio · Sticks", "dead zone deadzones shape inner outer square circle hybrid hexagon squircle cross", "Studio", "Configure/Sticks", "Deadzone shape"),
+        new("Deadzone", "Controller Studio · Sticks", "dead zone deadzones shape inner outer square circle hybrid hexagon stx cancel cross", "Studio", "Configure/Sticks", "Deadzone shape"),
         new("Stick sensitivity", "Controller Studio · Sticks", "aim speed curve anti-deadzone response", "Studio", "Configure/Sticks", "Sensitivity"),
         new("Swap sticks", "Controller Studio · Sticks", "southpaw left right", "Studio", "Configure/Sticks", "Swap left and right sticks"),
         new("Button remapping", "Controller Studio · Buttons", "buttons bind keyboard mouse turbo rapid fire", "Studio", "Configure/Buttons"),

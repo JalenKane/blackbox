@@ -1,4 +1,4 @@
-﻿namespace Blackbox.Core.Controllers;
+namespace Blackbox.Core.Controllers;
 
 /// <summary>Everything a profile wants sent out for one input snapshot.</summary>
 public sealed class Output
@@ -31,19 +31,34 @@ public static class Transform
         return t <= 0 ? 0 : s.AntiDeadzone + (1 - s.AntiDeadzone) * t;
     }
 
-    /// <summary>How tall the squircle is compared with its width.</summary>
-    public const double SquircleHeight = 0.8;
+    /// <summary>STX Cancel+ (saved as "Squircle", so existing profiles keep working): how tall the dead box is
+    /// compared with its width, and how much of the half width the corner rounding takes.</summary>
+    public const double CancelHeight = 1.15, CancelCorner = 0.2;
 
+    /// <summary>Distance from the middle to the edge of the STX Cancel+ box along the unit direction (u, v), both positive.</summary>
+    private static double CancelEdge(double u, double v, double width)
+    {
+        if (width <= 0) return 0;
+        var height = width * CancelHeight;
+        var corner = width * CancelCorner;
+        var (cx, cy) = (width - corner, height - corner);
+        if (u > 0 && width / u * v <= cy) return width / u; // the straight left and right sides
+        if (v > 0 && height / v * u <= cx) return height / v; // the flat top and bottom
+        var along = u * cx + v * cy; // the rounded corner
+        return along + Math.Sqrt(Math.Max(0, along * along - cx * cx - cy * cy + corner * corner));
+    }
     public static (float X, float Y) Stick(float x, float y, StickSettings s)
     {
-        // Squircle: a rounded square, wider than tall, for both the dead middle and the full-output edge, so up and
-        // down reach full sooner while left and right keep their whole travel. The stick direction is kept.
+        // STX Cancel+: a slightly tall box with small rounded corners is dead. Past it, output is measured by the
+        // larger axis exactly as Square does, so up, down and the full-output point behave like Square.
         if (s.Shape == DeadzoneShape.Squircle)
         {
-            var norm = Math.Pow(Math.Pow(x, 4) + Math.Pow(y / SquircleHeight, 4), 0.25);
             var length = Math.Sqrt(x * x + y * y);
             if (length < 1e-6) return (0, 0);
-            var scale = Magnitude(Math.Min(norm, 1), s) / length;
+            var major = Math.Max(Math.Abs(x), Math.Abs(y));
+            var edge = CancelEdge(Math.Abs(x) / length, Math.Abs(y) / length, s.Inner);
+            if (length <= edge) return (0, 0);
+            var scale = Magnitude(Math.Min(major, 1), s, edge * major / length) / major;
             return ((float)Math.Clamp(x * scale, -1, 1), (float)Math.Clamp(y * scale, -1, 1));
         }
         // Cross: each axis has its own deadzone, so small off-axis drift snaps to straight lines.

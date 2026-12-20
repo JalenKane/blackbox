@@ -111,11 +111,15 @@ const html = `<!doctype html>
     <div id="stage">
       <p class="kind">VOICE CALL <span></span> SECURE</p>
       <div id="videos" hidden>
-        <video id="theirScreen" autoplay playsinline muted hidden></video>
+        <div id="screenBox" hidden>
+          <video id="theirScreen" autoplay playsinline muted></video>
+          <div class="over"><span>Screen sound</span><input id="screenVol" type="range" min="0" max="100" value="100" aria-label="Screen share volume"><button id="closeScreen" title="Stop watching" aria-label="Stop watching">X</button></div>
+        </div>
         <video id="theirCam" autoplay playsinline muted hidden></video>
         <video id="myVideo" autoplay playsinline muted hidden></video>
       </div>
-      <div id="face" aria-hidden="true">?</div>
+      <button id="watch" hidden>Watch their screen</button>
+      <div id="face" title="Right-click for volume">?</div>
       <h1 id="who">STXCORE</h1>
       <p id="state" role="status">Getting your microphone...</p>
       <div id="quality" title="Ping and lost sound" hidden><i></i><i></i><i></i><i></i><span id="ping"></span></div>
@@ -160,6 +164,13 @@ const html = `<!doctype html>
   </aside>
 </div>
 <audio id="sound" autoplay></audio>
+<audio id="screenSound" autoplay></audio>
+<div id="menu" hidden>
+  <label>Their voice <input id="menuVoice" type="range" min="0" max="200"></label>
+  <label id="menuScreenRow">Screen sound <input id="menuScreen" type="range" min="0" max="100"></label>
+  <button id="menuMute">Mute them</button>
+  <button id="menuClose">Stop watching</button>
+</div>
 <script src="/call-app.js"></script>
 </body>
 </html>`;
@@ -187,7 +198,15 @@ main { flex:1; min-width:0; display:flex; flex-direction:column; }
 #face img { width:100%; height:100%; border-radius:50%; object-fit:cover; }
 #videos { width:100%; display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:10px; }
 #videos video { background:#000; border-radius:12px; max-width:100%; }
-#theirScreen { width:100%; max-height:52vh; }
+#screenBox { position:relative; width:100%; }
+#theirScreen { width:100%; max-height:56vh; display:block; }
+#screenBox .over { position:absolute; right:8px; top:8px; display:flex; align-items:center; gap:8px; padding:5px 8px; border-radius:10px; background:#000b; font-size:11px; }
+#screenBox input { width:90px; accent-color:#7c5cff; }
+#closeScreen { padding:3px 9px; }
+#watch { background:#5b3df5; }
+#menu { position:fixed; z-index:9; width:210px; display:flex; flex-direction:column; gap:8px; padding:12px; border-radius:12px; background:#1a1826; border:1px solid #362f55; font-size:12px; }
+#menu label { display:flex; flex-direction:column; gap:3px; }
+#menu input { width:100%; accent-color:#7c5cff; }
 #theirCam { width:min(360px,100%); max-height:34vh; }
 #myVideo { width:150px; max-height:110px; opacity:.9; border:1px solid #6d4cff; }
 #stage.video #face { display:none; }
@@ -242,8 +261,9 @@ history.replaceState(null, "", location.pathname); // the ticket is not left in 
 // inside STXCORE the page can ask to move between the app and its own window
 const app = window.chrome && window.chrome.webview;
 let peer, mic, over = false, started = Date.now(), answered = false, connectedAt = 0, other = "";
-let audio, sender, gateNode, rumble, micSource, micGain, micOut, micLevel, theirs, theirLevel, boost, boosted, ringer, tones;
+let audio, sender, gateNode, rumble, micSource, micGain, micOut, micLevel, theirs, theirLevel, boost, boosted, tones;
 let muted = false, deaf = false, line, camTrack, screenTrack, camSender, screenSender, unread = 0, lost = 0, got = 0, sureTimer;
+let voiceSlot, screenSoundSender, soundTrack, watched = true, closed = false, sharingToThem = false, hushed = 100;
 
 const number = (name, usual, most) => {
   const v = Number(chosen.get(name) ?? usual);
@@ -326,12 +346,14 @@ function loudness() {
   if (boost) boost.gain.value = louder && !deaf ? volume : 0;
   sound.volume = Math.min(1, volume);
   sound.muted = deaf || !!louder; // still attached, which the amplifier needs
+  $("screenSound").volume = $("screenVol").value / 100;
+  $("screenSound").muted = deaf || closed;
 }
 
 async function speakers() {
   const id = $("output").value;
   try {
-    if ($("sound").setSinkId) await $("sound").setSinkId(id);
+    for (const element of [$("sound"), $("screenSound")]) if (element.setSinkId) await element.setSinkId(id);
     if (audio && audio.setSinkId) await audio.setSinkId(id);
   } catch { say("Could not use those speakers."); }
 }
@@ -364,29 +386,29 @@ function draw() {
 }
 const drawing = setInterval(draw, 80);
 
-// what the caller hears while the other side rings: two seconds of tone, four of quiet
+// what the caller hears while the other side rings: the same chime their PC plays
+function chime(context) {
+  const rate = context.sampleRate, buffer = context.createBuffer(1, rate * 5, rate), mix = buffer.getChannelData(0);
+  for (const [frequency, start] of [[293.66, 0], [440, 0.22], [587.33, 0.44], [739.99, 0.66], [880, 0.88], [1318.51, 1.25]])
+    for (let i = Math.floor(start * rate); i < mix.length; i++) {
+      const at = i / rate - start;
+      const envelope = (1 - Math.exp(-at / 0.09)) * Math.exp(-at * 1.15) * Math.min(1, (mix.length - i) / (rate * 0.8));
+      const shimmer = 1 + 0.12 * Math.sin(2 * Math.PI * 4.2 * at);
+      mix[i] += envelope * shimmer * (Math.sin(2 * Math.PI * frequency * at) + Math.sin(2 * Math.PI * frequency * 1.003 * at) + 0.18 * Math.sin(4 * Math.PI * frequency * at));
+    }
+  let loudest = 0;
+  for (const v of mix) loudest = Math.max(loudest, Math.abs(v));
+  for (let i = 0; i < mix.length; i++) mix[i] *= 6500 / 32767 / loudest;
+  return buffer;
+}
+
 function ringing(on) {
-  clearInterval(ringer);
-  ringer = undefined;
   if (tones) { tones.close(); tones = undefined; }
   if (!on) return;
   tones = new AudioContext();
-  const beep = () => {
-    const level = tones.createGain(), from = tones.currentTime;
-    level.connect(tones.destination);
-    level.gain.setValueAtTime(0, from);
-    level.gain.linearRampToValueAtTime(0.08, from + 0.05);
-    level.gain.setValueAtTime(0.08, from + 1.9);
-    level.gain.linearRampToValueAtTime(0, from + 2);
-    for (const frequency of [440, 480]) {
-      const tone = new OscillatorNode(tones, { frequency });
-      tone.connect(level);
-      tone.start(from);
-      tone.stop(from + 2);
-    }
-  };
-  beep();
-  ringer = setInterval(beep, 6000);
+  const source = new AudioBufferSourceNode(tones, { buffer: chime(tones), loop: true });
+  source.connect(tones.destination);
+  source.start();
 }
 
 async function call(path, body) {
@@ -430,19 +452,35 @@ function received(data) {
     addLine(message.chat.slice(0, 500), false);
     if ($("talk").hidden) label("chat", "Chat (" + ++unread + ")");
   }
+  if (typeof message.watch === "boolean") { watched = message.watch; sendScreen().catch(() => {}); }
   if (message.state) {
     const s = message.state;
     $("their").textContent = [s.deaf ? "deafened" : s.muted ? "muted" : "", s.cam ? "camera" : "", s.screen ? "sharing" : ""].filter(Boolean).join(", ");
     $("theirCam").hidden = !s.cam;
-    $("theirScreen").hidden = !s.screen;
-    videoArea();
+    if (!s.screen && sharingToThem) { closed = false; tellThem({ watch: true }); }
+    sharingToThem = !!s.screen;
+    showScreen();
   }
 }
 
 function videoArea() {
-  const any = !$("theirCam").hidden || !$("theirScreen").hidden || !$("myVideo").hidden;
+  const any = !$("theirCam").hidden || !$("screenBox").hidden || !$("myVideo").hidden;
   $("videos").hidden = !any;
   $("stage").classList.toggle("video", any);
+}
+
+function showScreen() {
+  $("screenBox").hidden = !sharingToThem || closed;
+  $("watch").hidden = !sharingToThem || !closed;
+  loudness();
+  videoArea();
+}
+
+// closing their screen also tells their PC to stop sending it
+function watchScreen(on) {
+  closed = !on;
+  tellThem({ watch: on });
+  showScreen();
 }
 
 // ------------------------------------------------------------ camera and screen
@@ -473,24 +511,46 @@ async function camera() {
   preview();
 }
 
+// puts the screen on the line while they are watching, asking for smooth movement before sharpness
+async function sendScreen() {
+  if (over) return;
+  await screenSender.replaceTrack(watched ? screenTrack || null : null);
+  await screenSoundSender.replaceTrack(watched ? soundTrack || null : null);
+  if (!screenTrack || !watched) return;
+  const settings = screenSender.getParameters();
+  // the size is held, so it stays readable; 1080p screens are sent at 900p
+  settings.degradationPreference = "maintain-resolution";
+  if (settings.encodings && settings.encodings[0]) Object.assign(settings.encodings[0], { maxBitrate: 12000000, maxFramerate: 60, scaleResolutionDownBy: 1.2 });
+  await screenSender.setParameters(settings);
+}
+
 async function stopScreen() {
   if (!screenTrack) return;
   screenTrack.stop();
-  screenTrack = undefined;
-  if (!over) await screenSender.replaceTrack(null);
+  if (soundTrack) soundTrack.stop();
+  screenTrack = soundTrack = undefined;
+  await sendScreen();
   preview();
 }
 
 async function share() {
   if (screenTrack) return stopScreen();
   try {
-    const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 30 } }, audio: false });
+    // the PC's sound goes along only where the call's own sound can be left out, or they would hear themselves
+    const canSkipCall = !!navigator.mediaDevices.getSupportedConstraints().restrictOwnAudio;
+    const stream = await navigator.mediaDevices.getDisplayMedia({
+      video: { cursor: "always", frameRate: { ideal: 60, max: 60 }, width: { max: 1920 }, height: { max: 1080 } },
+      audio: canSkipCall ? { restrictOwnAudio: true, echoCancellation: false, noiseSuppression: false, autoGainControl: false } : false,
+    });
     if (over) return stream.getTracks().forEach((t) => t.stop());
     screenTrack = stream.getVideoTracks()[0];
+    soundTrack = stream.getAudioTracks()[0];
+    screenTrack.contentHint = "motion";
     screenTrack.onended = () => stopScreen();
-    await screenSender.replaceTrack(screenTrack);
+    watched = true;
+    await sendScreen();
     preview();
-  } catch {} // they closed the box without picking anything
+  } catch { say("Could not share the screen."); }
 }
 
 // ------------------------------------------------------------ the call
@@ -506,7 +566,8 @@ function finish(text, tell) {
   ringing(false);
   if (audio) audio.close();
   if (tell) call("/call/end", {}).catch(() => {});
-  for (const t of [...(mic ? mic.getTracks() : []), camTrack, screenTrack]) t && t.stop();
+  for (const t of [...(mic ? mic.getTracks() : []), camTrack, screenTrack, soundTrack]) t && t.stop();
+  $("menu").hidden = $("watch").hidden = true;
   if (peer) peer.close();
   for (const id of ["mute", "deafen", "camera", "screen", "chat"]) $(id).disabled = true;
   $("videos").hidden = true;
@@ -541,6 +602,9 @@ async function tick() {
 }
 const clock = setInterval(() => tick().catch(() => {}), 1000);
 
+// video starts at a good rate instead of creeping up from a blurry one
+const eager = (sdp) => sdp.replace(/(a=fmtp:\\d+ [^\\r\\n]*profile-level-id[^\\r\\n]*)/g, "$1;x-google-start-bitrate=8000;x-google-min-bitrate=2500");
+
 // every way of reaching this PC is gathered first, so one message each way is enough
 const gathered = () => new Promise((done) => {
   if (peer.iceGatheringState === "complete") return done();
@@ -552,6 +616,15 @@ const gathered = () => new Promise((done) => {
 function videoSlots() {
   const [first, second] = peer.getTransceivers().filter((t) => t.receiver.track.kind === "video");
   first.direction = second.direction = "sendrecv";
+  // graphics cards encode H264 themselves, which keeps the frame rate up while a game runs
+  const codecs = RTCRtpSender.getCapabilities("video").codecs;
+  const ordered = [...codecs].sort((x, y) => (y.mimeType === "video/H264") - (x.mimeType === "video/H264"));
+  for (const slot of [first, second]) if (slot.setCodecPreferences) slot.setCodecPreferences(ordered);
+  const [voice, screenSound] = peer.getTransceivers().filter((t) => t.receiver.track.kind === "audio");
+  voiceSlot = voice;
+  screenSound.direction = "sendrecv";
+  screenSoundSender = screenSound.sender;
+  $("screenSound").srcObject = new MediaStream([screenSound.receiver.track]);
   camSender = first.sender;
   screenSender = second.sender;
   $("theirCam").srcObject = new MediaStream([first.receiver.track]);
@@ -588,8 +661,9 @@ async function start() {
   line.onopen = () => { $("chat").disabled = false; status(); };
   line.onmessage = (e) => received(e.data);
   peer.ontrack = (e) => {
-    if (e.track.kind !== "audio") return;
-    theirs = e.streams[0];
+    // the second sound is the shared screen's, played by its own element
+    if (e.track.kind !== "audio" || e.transceiver !== peer.getTransceivers().find((t) => t.receiver.track.kind === "audio")) return;
+    theirs = e.streams[0] || new MediaStream([e.track]);
     $("sound").srcObject = theirs;
     if (audio && audio.state === "running") {
       theirLevel = new AnalyserNode(audio, { fftSize: 256 });
@@ -606,6 +680,7 @@ async function start() {
   if (first.role === "caller") {
     peer.addTransceiver("video", { direction: "sendrecv" });
     peer.addTransceiver("video", { direction: "sendrecv" });
+    peer.addTransceiver("audio", { direction: "sendrecv" });
     videoSlots();
     await peer.setLocalDescription(await peer.createOffer());
     await gathered();
@@ -628,11 +703,11 @@ async function watch() {
         answered = true;
         ringing(false);
         say("Connecting...");
-        await peer.setRemoteDescription({ type: "answer", sdp: now.answer });
+        await peer.setRemoteDescription({ type: "answer", sdp: eager(now.answer) });
       }
       if (now.role === "callee" && now.offer && !answered) {
         answered = true;
-        await peer.setRemoteDescription({ type: "offer", sdp: now.offer });
+        await peer.setRemoteDescription({ type: "offer", sdp: eager(now.offer) });
         videoSlots();
         await peer.setLocalDescription(await peer.createAnswer());
         await gathered();
@@ -672,6 +747,31 @@ $("input").onchange = () => useMic().catch(() => say("Could not use that microph
 $("output").onchange = speakers;
 navigator.mediaDevices.addEventListener("devicechange", () => devices().catch(() => {}));
 tune();
+
+function menu(e) {
+  e.preventDefault();
+  if (over) return;
+  $("menuVoice").value = $("volume").value;
+  $("menuScreen").value = $("screenVol").value;
+  $("menuScreenRow").hidden = $("menuClose").hidden = !sharingToThem || closed;
+  $("menuMute").textContent = Number($("volume").value) ? "Mute them" : "Unmute them";
+  $("menu").hidden = false;
+  $("menu").style.left = Math.max(8, Math.min(e.clientX, innerWidth - $("menu").offsetWidth - 8)) + "px";
+  $("menu").style.top = Math.max(8, Math.min(e.clientY, innerHeight - $("menu").offsetHeight - 8)) + "px";
+}
+for (const id of ["face", "who", "screenBox", "theirCam", "other"]) $(id).oncontextmenu = menu;
+addEventListener("pointerdown", (e) => { if (!$("menu").contains(e.target)) $("menu").hidden = true; });
+addEventListener("keydown", (e) => { if (e.key === "Escape") $("menu").hidden = true; });
+$("menuVoice").oninput = () => { $("volume").value = $("menuVoice").value; tune(); loudness(); };
+$("menuScreen").oninput = () => { $("screenVol").value = $("menuScreen").value; loudness(); };
+$("screenVol").oninput = loudness;
+$("menuMute").onclick = () => {
+  if (Number($("volume").value)) { hushed = $("volume").value; $("volume").value = 0; } else $("volume").value = hushed;
+  tune(); loudness(); $("menu").hidden = true;
+};
+$("menuClose").onclick = () => { $("menu").hidden = true; watchScreen(false); };
+$("closeScreen").onclick = () => watchScreen(false);
+$("watch").onclick = () => watchScreen(true);
 
 $("chat").onclick = () => {
   const open = $("talk").hidden;

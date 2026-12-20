@@ -142,7 +142,11 @@ public sealed class Calls : IDisposable
         var s = _settings;
         var address = Account.Server + "/call#" + ticket + "&mic=" + Uri.EscapeDataString(s.CallMic) + "&out=" + Uri.EscapeDataString(s.CallSpeaker)
             + $"&iso={s.CallIsolation}&sens={s.CallSensitivity}&vol={s.CallVolume}";
-        if (View != null && await View.Open(address)) return;
+        if (View != null)
+        {
+            View.ShareSound = s.CallShareSound;
+            if (await View.Open(address)) return;
+        }
         try { Process.Start(new ProcessStartInfo("msedge.exe", $"--app={address} --window-size=420,740") { UseShellExecute = true })?.Dispose(); }
         catch (System.ComponentModel.Win32Exception)
         {

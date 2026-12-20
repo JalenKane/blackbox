@@ -15,6 +15,20 @@ namespace Blackbox.App;
 /// </summary>
 public sealed class CallView : IDisposable
 {
+    // Screen share takes the main screen without asking (only our own page can be open here), without the yellow capture
+    // border, and keeps sending at full speed while a game covers STXCORE.
+    // The engine can share the main screen, or screen 1 with the PC's sound; with only one screen there is no choice to make.
+    private string Arguments => "--autoplay-policy=no-user-gesture-required"
+        + (ShareSound || System.Windows.Forms.Screen.AllScreens.Length < 2 ? " --use-fake-ui-for-media-stream" : " --auto-select-desktop-capture-source=\"Screen " + MainScreen + "\"")
+        + " --disable-features=AllowWgcScreenCapturer,AllowWgcDesktopCapturer,CalculateNativeWinOcclusion"
+        + " --webrtc-max-cpu-consumption-percentage=100 --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows";
+
+    // the engine numbers screens from 1 in the order Windows lists them
+    private static int MainScreen => Math.Max(0, Array.FindIndex(System.Windows.Forms.Screen.AllScreens, s => s.Primary)) + 1;
+
+    /// <summary>Send the PC's sound with a shared screen, even if that means sharing screen 1 instead of the main one.</summary>
+    public bool ShareSound { get; set; }
+
     private readonly ContentControl _home;
     private WebView2? _web;
     private Window? _popped;
@@ -46,7 +60,7 @@ public sealed class CallView : IDisposable
             _home.Content = web;
             Shown?.Invoke(true);
             var data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BLACKBOX", "CallWindow");
-            var environment = await CoreWebView2Environment.CreateAsync(null, data, new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required"));
+            var environment = await CoreWebView2Environment.CreateAsync(null, data, new CoreWebView2EnvironmentOptions(Arguments));
             await web.EnsureCoreWebView2Async(environment);
             var core = web.CoreWebView2;
             var ours = new Uri(Account.Server).GetLeftPart(UriPartial.Authority) + "/";

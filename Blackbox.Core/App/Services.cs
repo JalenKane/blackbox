@@ -135,6 +135,7 @@ public sealed class AppSettings
     public int CallIsolation { get; set; } = 70;
     public int CallSensitivity { get; set; } = 65;
     public int CallVolume { get; set; } = 100;
+    public bool CallShareSound { get; set; }
     public bool PadShortcutsOn { get; set; }
     public Controllers.Pad PadShortcutHold { get; set; } = Controllers.Pad.Guide;
     /// <summary>Only the shortcuts changed from their usual buttons.</summary>

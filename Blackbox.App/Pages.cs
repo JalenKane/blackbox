@@ -440,19 +440,54 @@ public sealed class SystemPage : ScrollViewer
             Ui.Card(Ui.Stack(Ui.Heading("Settings backup"), summary, backup)),
             Ui.Card(Ui.Stack(Ui.Heading("Updates"), Ui.Row(updateButton))),
             Account.SignedIn ? Ui.Card(Ui.Stack(Ui.Heading("Account"), Ui.Row(Ui.Button("Change password…", () => new PasswordWindow().ShowDialog())))) : new Border(),
-            Ui.Card(Ui.Stack(Ui.Heading("Report a problem"),
-                Ui.Label("Saves one file with your app version, a check of your PC and the app log, with your Windows and PC names taken out. Send it to whoever gave you STXCORE.", 12, Ui.Dim, margin: new Thickness(0, 0, 0, 8)),
-                Ui.Row(Ui.Button("Save report…", () =>
-                {
-                    var d = new SaveFileDialog { Filter = "Text|*.txt", FileName = $"STXCORE-report-{DateTime.Now:yyyy-MM-dd}.txt", InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory) };
-                    if (d.ShowDialog() != true) return;
-                    try { File.WriteAllText(d.FileName, ProblemReport.Make(SystemChecks.Report(SystemChecks.Run(devices())))); Dialog.Info("Saved. Send that file along with a sentence about what went wrong.", "Report saved"); }
-                    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Dialog.Info(e.Message, "Report not saved"); }
-                }, true)))));
+            ReportCard(devices));
     }
 
     public void OfferTour(Action start) => ((StackPanel)Content).Children.Add(
         Ui.Card(Ui.Stack(Ui.Heading("Tutorial"), Ui.Row(Ui.Button("Show the tutorial again", start)))));
+
+    private static UIElement ReportCard(Func<IReadOnlyList<Blackbox.Core.Controllers.Device>> devices)
+    {
+        var message = new TextBox { Height = 70, MaxLength = 1000, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Padding = new Thickness(8), Margin = new Thickness(0, 0, 0, 8) };
+        var note = Ui.Label("", 12, Ui.Accent);
+        var busy = false;
+        string Report() => ProblemReport.Make(SystemChecks.Report(SystemChecks.Run(devices())));
+
+        async void Send()
+        {
+            if (busy) return;
+            if (message.Text.Trim().Length == 0) { note.Text = "Say in a sentence what went wrong."; return; }
+            busy = true;
+            note.Text = "Sending…";
+            try
+            {
+                var words = message.Text.Trim();
+                var log = await Task.Run(Report);
+                await Account.SendReport(words, log);
+                message.Clear();
+                note.Text = "Sent. Thank you.";
+            }
+            catch (Exception e)
+            {
+                Log.Warn("Report: " + e.Message);
+                note.Text = e is AccountProblem ? e.Message : "Could not send it. Check your internet, or save it to a file instead.";
+            }
+            busy = false;
+        }
+
+        var save = Ui.Button("Save to a file…", () =>
+        {
+            var d = new SaveFileDialog { Filter = "Text|*.txt", FileName = $"STXCORE-report-{DateTime.Now:yyyy-MM-dd}.txt", InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory) };
+            if (d.ShowDialog() != true) return;
+            try { File.WriteAllText(d.FileName, Report()); note.Text = "Saved."; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Dialog.Info(e.Message, "Report not saved"); }
+        });
+        return Ui.Card(Ui.Stack(Ui.Heading("Report a problem"),
+            Ui.Label("What went wrong? Sending gives the owner of STXCORE your message, your username, the app version, a check of your PC and the app log, with your Windows and PC names taken out.", 12, Ui.Dim, margin: new Thickness(0, 0, 0, 8)),
+            message,
+            Account.SignedIn ? Ui.Row(Ui.Button("Send report", Send, true), save) : Ui.Row(save),
+            note));
+    }
 
     private static bool SafeStartup()
     {

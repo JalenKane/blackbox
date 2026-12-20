@@ -124,6 +124,13 @@ public static partial class Account
         return status == HttpStatusCode.OK ? password : throw new AccountProblem(Problem(body));
     }
 
+    /// <summary>Sends what went wrong, with the app log, to the owner.</summary>
+    public static async Task SendReport(string message, string log)
+    {
+        var (status, body) = await Call(HttpMethod.Post, "/report", new { message, log, version = Updater.Current.ToString() }, Load()?.Token);
+        if (status != HttpStatusCode.OK) throw new AccountProblem(Problem(body));
+    }
+
     public static async Task<OwnerStats> Stats()
     {
         var (status, body) = await Call(HttpMethod.Get, "/admin/stats", null, Load()?.Token);

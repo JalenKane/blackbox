@@ -95,4 +95,20 @@ check("changing a password needs the current one", (await call("POST", "/passwor
 check("a password can be changed", (await call("POST", "/password", { key: third, newKey: fourth }, back.token)).status === 200
   && (await call("POST", "/presence", { game: "" }, back.token)).status === 200
   && (await call("POST", "/login", { name: "cat", key: fourth, device: pc5, version })).status === 200);
+const dan = await call("POST", "/register", { name: "dan", key, device: "6".repeat(32), version });
+check("a report can be sent", (await call("POST", "/report", { message: "it <b>broke</b>", log: "line\n".repeat(9000), version }, dan.token)).status === 200);
+check("reports need a sign-in and something in them", (await call("POST", "/report", { message: "x" })).status === 401 && (await call("POST", "/report", {}, dan.token)).status === 400);
+check("only the owner reads reports", (await call("GET", "/admin/reports", null, dan.token)).status === 403);
+const boss = await call("POST", "/owner/login", { name: "OWNER", key }, null, "phone");
+check("the owner signs in on the web page", boss.status === 200 && boss.admin === true);
+check("nobody else can sign in there", (await call("POST", "/owner/login", { name: "dan", key }, null, "other")).status === 401
+  && (await call("POST", "/owner/login", { name: "owner", key: other }, null, "other2")).status === 401);
+const got = (await call("GET", "/admin/reports", null, boss.token)).reports;
+check("the owner sees who sent what", got.length === 1 && got[0].name === "dan" && got[0].message === "it <b>broke</b>" && got[0].log.length <= 30000);
+for (let i = 0; i < 12; i++) await call("POST", "/report", { message: "n" + i }, dan.token);
+check("only the last ten from one person are kept", (await call("GET", "/admin/reports", null, boss.token)).reports.length === 10);
+await call("POST", "/admin/report-delete", { id: (await call("GET", "/admin/reports", null, boss.token)).reports[0].id }, boss.token);
+check("a report can be deleted", (await call("GET", "/admin/reports", null, boss.token)).reports.length === 9);
+const page = await worker.fetch(new Request("https://x/owner"), env);
+check("the page is served with no data in it", page.status === 200 && !(await page.text()).includes("dan") && page.headers.get("content-security-policy").includes("script-src 'self'"));
 process.exit(failed ? 1 : 0);

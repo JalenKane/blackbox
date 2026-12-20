@@ -2,6 +2,8 @@
 // The owner's username is the variable ADMIN_NAME: whoever registers that name is the admin, so register it first.
 // The app never sends a password: it sends a slow hash of it ("key"), which is hashed again here.
 
+import { ownerFile } from "./owner.js";
+
 const DAY = 86400;
 const ONLINE = 300; // seconds since the app last checked in (it does every two minutes once you have friends)
 const MOST_FRIENDS = 200;
@@ -85,9 +87,13 @@ export default {
     const path = new URL(request.url).pathname;
     const address = request.headers.get("cf-connecting-ip") || "local";
     let body = {};
+    if (request.method === "GET") {
+      const page = ownerFile(path);
+      if (page) return page;
+    }
     if (request.method === "POST") {
       const text = await request.text();
-      if (text.length > (path === "/avatar" ? BIGGEST_PICTURE + 100 : 2000)) return fail(413, "Too much data.");
+      if (text.length > (path === "/avatar" ? BIGGEST_PICTURE + 100 : path === "/report" ? 80000 : 2000)) return fail(413, "Too much data.");
       try { body = JSON.parse(text || "{}") || {}; } catch { return fail(400, "Bad request."); }
     }
 
@@ -122,6 +128,16 @@ export default {
       return session(db, user.name, admin);
     }
 
+    // The owner's web page signs in here. Only the owner's name is accepted, so no one else's account is touched.
+    if (request.method === "POST" && path === "/owner/login") {
+      const { name, key } = body;
+      if (await limited(db, address)) return fail(429, "Too many tries. Wait ten minutes.");
+      if (!validName(name) || !validKey(key) || name.toLowerCase() !== adminName) return fail(401, "Wrong username or password.");
+      const user = await db.prepare("SELECT name, salt, hash FROM users WHERE name = ?").bind(name).first();
+      if (!user || !same(user.hash, await sha(user.salt + key))) return fail(401, "Wrong username or password.");
+      return session(db, user.name, true);
+    }
+
     const me = await who(db, request);
     if (!me) return fail(401, "Please sign in again.");
 
@@ -133,6 +149,19 @@ export default {
 
     if (request.method === "POST" && path === "/logout") {
       await db.prepare("DELETE FROM sessions WHERE token = ?").bind(me.token).run();
+      return reply(200, {});
+    }
+
+    if (request.method === "POST" && path === "/report") {
+      const clean = (v, most) => (typeof v === "string" ? v.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").slice(-most).trim() : "");
+      const message = clean(body.message, 1000), log = clean(body.log, 30000);
+      if (!message && !log) return fail(400, "There is nothing to send.");
+      if (await limited(db, "report:" + me.name.toLowerCase())) return fail(429, "Too many reports. Wait ten minutes.");
+      await db.prepare("INSERT INTO reports (name, at, version, message, log) VALUES (?, ?, ?, ?, ?)")
+        .bind(me.name, now(), validVersion(body.version) ? body.version : "", message, log).run();
+      // ten from each person and three hundred in all are kept
+      await db.prepare("DELETE FROM reports WHERE name = ? AND id NOT IN (SELECT id FROM reports WHERE name = ? ORDER BY id DESC LIMIT 10)").bind(me.name, me.name).run();
+      await db.prepare("DELETE FROM reports WHERE id NOT IN (SELECT id FROM reports ORDER BY id DESC LIMIT 300)").run();
       return reply(200, {});
     }
 
@@ -213,6 +242,15 @@ export default {
 
     if (!me.admin) return fail(403, "Only the owner can do that.");
 
+    if (request.method === "GET" && path === "/admin/reports") {
+      const rows = await db.prepare("SELECT id, name, at, version, message, log FROM reports ORDER BY id DESC LIMIT 100").all();
+      return reply(200, { reports: rows.results });
+    }
+    if (request.method === "POST" && path === "/admin/report-delete") {
+      await db.prepare("DELETE FROM reports WHERE id = ?").bind(Number(body.id) || 0).run();
+      return reply(200, {});
+    }
+
     if (request.method === "GET" && path === "/admin/stats") {
       const one = async (sql, ...values) => (await db.prepare(sql).bind(...values).first()).n;
       const users = await db.prepare("SELECT name, created, seen, device != '' AS linked FROM users ORDER BY created DESC LIMIT 500").all();
@@ -231,6 +269,7 @@ export default {
         await db.prepare("DELETE FROM users WHERE name = ?").bind(body.name).run();
         await db.prepare("DELETE FROM friends WHERE low = ? OR high = ?").bind(body.name, body.name).run();
         await db.prepare("DELETE FROM avatars WHERE name = ?").bind(body.name).run();
+        await db.prepare("DELETE FROM reports WHERE name = ?").bind(body.name).run();
       }
       else await db.prepare("UPDATE users SET device = '' WHERE name = ?").bind(body.name).run();
       await db.prepare("DELETE FROM sessions WHERE name = ? AND admin = 0").bind(body.name).run();

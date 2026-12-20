@@ -10,6 +10,20 @@ public sealed partial class StudioPage
 {
     private int _macro, _step = -1;
 
+    /// <summary>The Macros tab: which profile, then its macros.</summary>
+    private UIElement MacrosTab()
+    {
+        var label = Ui.Label("Profile", margin: new Thickness(0, 0, 8, 0));
+        label.VerticalAlignment = VerticalAlignment.Center;
+        var picker = Ui.Row(label,
+            Ui.Combo(Store.Config.Profiles.Select(p => (p.Name, p.Id)), Profile.Id, id => { Flush(); (_profileId, _macro, _step) = (id, 0, -1); Render(); }),
+            Ui.Button(Store.Find(_hub.Session.ManualId)?.Id == Profile.Id ? "Deactivate" : "Activate now",
+                () => { Flush(); _hub.Session.SetManual(_hub.Session.ManualId == Profile.Id ? null : Profile.Id); Render(); }));
+        var page = Ui.Stack(picker, Macros());
+        (page.MaxWidth, page.HorizontalAlignment, page.Width) = (640, HorizontalAlignment.Left, 640);
+        return page;
+    }
+
     private UIElement Macros()
     {
         var profile = Profile;

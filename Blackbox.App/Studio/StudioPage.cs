@@ -11,8 +11,8 @@ namespace Blackbox.App.Studio;
 
 public sealed partial class StudioPage : DockPanel
 {
-    private static readonly string[] Tabs = ["Configure", "Tester", "Profiles", "Settings"];
-    private static readonly string[] Sections = ["Buttons", "Sticks", "Triggers", "Gyro", "Macros", "Extras"];
+    private static readonly string[] Tabs = ["Configure", "Tester", "Macros", "Profiles", "Settings"];
+    private static readonly string[] Sections = ["Buttons", "Sticks", "Triggers", "Gyro", "Extras"];
 
     private readonly ControllerHub _hub;
     private readonly ControllerView _view = new();
@@ -126,7 +126,7 @@ public sealed partial class StudioPage : DockPanel
         Detach(_view);
         _body.Content = _tab switch
         {
-            "Tester" => Tester(),
+            "Tester" => Tester(), "Macros" => Scroll(MacrosTab()),
             "Profiles" => Scroll(Profiles()),
             "Settings" => Scroll(Settings()),
             _ => Configure()
@@ -163,7 +163,7 @@ public sealed partial class StudioPage : DockPanel
     {
         var grid = new Grid();
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 220 });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(450) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(390) });
 
         var active = Store.Find(_hub.Session.ManualId)?.Id == Profile.Id;
         var left = new DockPanel { Margin = new Thickness(0, 0, 16, 0) };
@@ -179,7 +179,7 @@ public sealed partial class StudioPage : DockPanel
         grid.Children.Add(left);
 
         var sections = Ui.Row(Ui.Segments(Sections, _section, s => { _section = s; Render(); }));
-        var panel = _section switch { "Buttons" => Buttons(), "Triggers" => TriggerPanel(), "Gyro" => Gyro(), "Extras" => Light(), "Macros" => Macros(), _ => Sticks() };
+        var panel = _section switch { "Buttons" => Buttons(), "Triggers" => TriggerPanel(), "Gyro" => Gyro(), "Extras" => Light(), _ => Sticks() };
         var right = new DockPanel();
         SetDock(sections, Dock.Top);
         right.Children.Add(sections);

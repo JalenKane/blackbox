@@ -31,7 +31,7 @@ public partial class MainWindow
         new("Triggers", "Controller Studio · Triggers", "l2 r2 trigger deadzone", "Studio", "Configure/Triggers"),
         new("Gyro", "Controller Studio · Gyro", "motion aim tilt", "Studio", "Configure/Gyro"),
         new("Light bar colour", "Controller Studio · Extras", "lightbar led color rgb lights", "Studio", "Configure/Extras", "Light bar colour"),
-        new("Macros", "Controller Studio · Macros", "macro combo record sequence script auto press", "Studio", "Configure/Macros"),
+        new("Macros", "Controller Studio · Macros", "macro combo record sequence script auto press", "Studio", "Macros/Sticks"),
         new("Vibration strength", "Controller Studio · Extras", "rumble haptics shake", "Studio", "Configure/Extras", "Vibration strength"),
         new("Stick drift test", "Controller Studio · Tester", "drifting check", "Studio", "Tester", "Stick drift test"),
         new("Controller tester", "Controller Studio · Tester", "test buttons input battery", "Studio", "Tester"),

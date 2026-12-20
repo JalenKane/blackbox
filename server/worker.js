@@ -290,6 +290,19 @@ export default {
       return reply(200, {});
     }
 
+    // delete for everyone: only your own words, and the text is erased, not just hidden
+    if (path === "/message/delete" && request.method === "POST") {
+      const id = Number(body.id) || 0;
+      if (!id) return fail(400, "Bad request.");
+      if (body.group) {
+        const grp = Number(body.group) || 0;
+        await db.prepare("UPDATE group_messages SET text = '[deleted]' WHERE id = ? AND grp = ? AND sender = ?").bind(id, grp, me.name).run();
+      } else {
+        await db.prepare("UPDATE messages SET text = '[deleted]' WHERE id = ? AND sender = ?").bind(id, me.name).run();
+      }
+      return reply(200, {});
+    }
+
     if (path === "/message" && request.method === "POST") {
       const { to } = body;
       const text = typeof body.text === "string" ? body.text.replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, "").trim().slice(0, 500) : "";

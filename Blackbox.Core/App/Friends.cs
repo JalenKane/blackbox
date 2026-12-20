@@ -124,6 +124,8 @@ public static partial class Account
     public static Task LeaveGroup(long id) => GroupPost("/group/leave", new { id });
     /// <summary>Lets the other people in a chat know you are typing, in your own words ("yapping", "babbling"...).</summary>
     public static Task Typing(string to, long group, string verb) => GroupPost("/typing", new { to, group, verb });
+    /// <summary>Erases one of your own messages for everyone (the other side is told separately).</summary>
+    public static Task DeleteMessage(long id, long group) => GroupPost("/message/delete", new { id, group });
     public static Task SendGroupMessage(long id, string text) => GroupPost("/group/message", new { id, text });
     public static Task<string> JoinGroupCall(long id) => CallTicket("/group/call", new { id });
 

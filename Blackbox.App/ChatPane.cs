@@ -69,6 +69,111 @@ public sealed class ChatPane : DockPanel
     private readonly Button _attach;
     private static readonly Dictionary<long, ImageSource> Pictures = [];
     private static readonly Dictionary<long, byte[]> Originals = [];
+    /// <summary>A reaction travels as a tiny message, "[re:ID:emoji]", that is never shown as text; sending the same one again takes it back.</summary>
+    public static readonly Regex Reaction = new(@"^\[re:(\d+):(.+)\]$", RegexOptions.Compiled);
+    private readonly Dictionary<long, Dictionary<string, HashSet<string>>> _reacted = [];
+    private readonly Dictionary<long, WrapPanel> _strips = [];
+    private readonly Dictionary<long, UIElement> _rows = [];
+    private static readonly Regex Removal = new(@"^\[del:(\d+)\]$", RegexOptions.Compiled);
+    private const string Erased = "[deleted]";
+
+    /// <summary>Behind-the-scenes messages (reactions, deletions, erased text) that are never shown or announced.</summary>
+    public static bool Silent(string text) => Reaction.IsMatch(text) || Removal.IsMatch(text) || text == Erased;
+
+    // "delete for me" is remembered on this PC only
+    private static readonly string HiddenFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "BLACKBOX", "hidden-messages.txt");
+    private static HashSet<string>? _hidden;
+    private static HashSet<string> Hidden => _hidden ??= File.Exists(HiddenFile) ? File.ReadAllLines(HiddenFile).ToHashSet() : [];
+    private string HideKey(long id) => ChatKey + ":" + id;
+
+    private void Remove(long id)
+    {
+        if (_rows.Remove(id, out var row)) _lines.Children.Remove(row);
+    }
+
+    private async Task DeleteFor(long id, bool everyone)
+    {
+        try
+        {
+            if (everyone)
+            {
+                await Account.DeleteMessage(id, ChatKey.StartsWith('#') ? long.Parse(ChatKey[1..]) : 0);
+                await _send($"[del:{id}]");
+            }
+            else
+            {
+                Hidden.Add(HideKey(id));
+                Directory.CreateDirectory(Path.GetDirectoryName(HiddenFile)!);
+                File.WriteAllLines(HiddenFile, Hidden);
+            }
+            Remove(id);
+            if (everyone) await Refresh();
+        }
+        catch (Exception e) { Log.Warn("Delete: " + e.Message); _note.Text = e is AccountProblem ? e.Message : "Could not delete. Check your internet."; }
+    }
+    private static readonly string[] Emojis = ["\U0001F44D", "\u2764\uFE0F", "\U0001F602", "\U0001F62E", "\U0001F622", "\U0001F525"];
+
+    private void React(long id, string emoji, string who)
+    {
+        if (!_reacted.TryGetValue(id, out var byEmoji)) _reacted[id] = byEmoji = [];
+        if (!byEmoji.TryGetValue(emoji, out var people)) byEmoji[emoji] = people = new(StringComparer.OrdinalIgnoreCase);
+        if (!people.Remove(who)) people.Add(who);
+        ShowReactions(id);
+    }
+
+    private void ShowReactions(long id)
+    {
+        if (!_strips.TryGetValue(id, out var strip)) return;
+        strip.Children.Clear();
+        if (!_reacted.TryGetValue(id, out var byEmoji)) return;
+        foreach (var (emoji, people) in byEmoji.Where(e => e.Value.Count > 0))
+        {
+            var mine = people.Contains(Account.Name);
+            var chip = new Border
+            {
+                CornerRadius = new CornerRadius(10), Padding = new Thickness(8, 2, 8, 2), Margin = new Thickness(0, 4, 6, 0), Cursor = Cursors.Hand,
+                Background = Ui.Brush(mine ? "#3A2E78" : "#1A1530"), BorderBrush = Ui.Brush(mine ? "#6D4CFF" : "#2A2447"), BorderThickness = new Thickness(1),
+                ToolTip = string.Join(", ", people),
+                Child = new TextBlock { Text = emoji + " " + people.Count, FontSize = 12, Foreground = Brushes.White, FontFamily = new FontFamily("Segoe UI Emoji, Segoe UI") },
+            };
+            chip.MouseLeftButtonUp += async (_, _) => { try { await _send($"[re:{id}:{emoji}]"); await Refresh(); } catch (Exception e) { Log.Warn("React: " + e.Message); } };
+            strip.Children.Add(chip);
+        }
+    }
+
+    private ContextMenu ReactMenu(long id, TextBox? text, bool mine)
+    {
+        var menu = new ContextMenu { Background = Ui.Brush("#15101F"), BorderBrush = Ui.Brush("#2A2447"), Foreground = Brushes.White };
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        foreach (var emoji in Emojis)
+        {
+            var pick = new TextBlock { Text = emoji, FontSize = 20, Margin = new Thickness(4, 2, 4, 2), Cursor = Cursors.Hand, FontFamily = new FontFamily("Segoe UI Emoji, Segoe UI") };
+            pick.MouseLeftButtonUp += async (_, _) =>
+            {
+                menu.IsOpen = false;
+                try { await _send($"[re:{id}:{emoji}]"); await Refresh(); } catch (Exception e) { Log.Warn("React: " + e.Message); }
+            };
+            row.Children.Add(pick);
+        }
+        menu.Items.Add(new MenuItem { Header = row, StaysOpenOnClick = true, Focusable = false });
+        if (text != null)
+        {
+            var copy = new MenuItem { Header = "Copy", Foreground = Brushes.White, Background = Ui.Brush("#15101F") };
+            copy.Click += (_, _) => { try { Clipboard.SetText(text.SelectedText.Length > 0 ? text.SelectedText : text.Text); } catch { } };
+            menu.Items.Add(copy);
+        }
+        var forMe = new MenuItem { Header = "Delete for me", Foreground = Brushes.White, Background = Ui.Brush("#15101F") };
+        forMe.Click += async (_, _) => await DeleteFor(id, false);
+        menu.Items.Add(forMe);
+        if (mine)
+        {
+            var all = new MenuItem { Header = "Delete for everyone", Foreground = Ui.Brush("#FF6B7A"), Background = Ui.Brush("#15101F") };
+            all.Click += async (_, _) => await DeleteFor(id, true);
+            menu.Items.Add(all);
+        }
+        return menu;
+    }
+
     private static readonly Regex Picture = new(@"^\[img:(\d+)\]$", RegexOptions.Compiled);
 
     /// <summary>Sends a picture (a small JPEG) here. Set it and the paperclip appears.</summary>
@@ -429,6 +534,23 @@ public sealed class ChatPane : DockPanel
             var fresh = (await _fetch(_last)).Where(m => m.Id > _last).ToList();
             foreach (var message in fresh)
             {
+                if (Removal.Match(message.Text) is { Success: true } gone)
+                {
+                    Remove(long.Parse(gone.Groups[1].Value));
+                    _last = message.Id;
+                    continue;
+                }
+                if (message.Text == Erased || Hidden.Contains(HideKey(message.Id)))
+                {
+                    _last = message.Id;
+                    continue;
+                }
+                if (Reaction.Match(message.Text) is { Success: true } react)
+                {
+                    React(long.Parse(react.Groups[1].Value), react.Groups[2].Value, message.Mine ? Account.Name : message.From.Length > 0 ? message.From : _other);
+                    _last = message.Id;
+                    continue;
+                }
                 if (!message.Mine) { _typing.Text = ""; _typingOff.Stop(); }
                 _lines.Children.Add(Line(message));
                 _last = message.Id;
@@ -477,6 +599,13 @@ public sealed class ChatPane : DockPanel
         }
         if (Picture.Match(message.Text) is { Success: true } found) body.Children.Add(PictureView(long.Parse(found.Groups[1].Value)));
         else body.Children.Add(text);
+        var strip = new WrapPanel();
+        _strips[message.Id] = strip;
+        body.Children.Add(strip);
+        ShowReactions(message.Id);
+        var menu = ReactMenu(message.Id, Picture.IsMatch(message.Text) ? null : text, message.Mine);
+        text.ContextMenu = menu;
+        body.ContextMenu = menu;
 
         var row = new DockPanel { Margin = new Thickness(0, joined ? 0 : 12, 0, 0) };
         FrameworkElement side = joined ? new Border { Width = 38 } : Avatar.Circle(who, _picture(who), 38, Brushes.Transparent);
@@ -485,6 +614,7 @@ public sealed class ChatPane : DockPanel
         SetDock(side, Dock.Left);
         row.Children.Add(side);
         row.Children.Add(body);
+        _rows[message.Id] = row;
         return row;
     }
 }

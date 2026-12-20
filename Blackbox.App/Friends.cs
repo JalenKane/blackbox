@@ -261,7 +261,7 @@ public sealed class FriendsService : IDisposable
         var news = _news.Update(list);
         if (news.Count > 0 && _settings.FriendAlerts && !Quiet) Toast.Show("Friends", string.Join("\n", news.Take(4)));
         if (!Quiet) foreach (var who in _news.NewRequests) RequestPopup.Add(this, who);
-        foreach (var u in (list.Unread ?? []).Where(u => MessageAlerts && !ChatWindow.IsOpen(u.From) && !ChatPane.Reading(u.From) && u.Id > _announced.GetValueOrDefault(u.From)))
+        foreach (var u in (list.Unread ?? []).Where(u => !ChatPane.Silent(u.Text ?? "") && MessageAlerts && !ChatWindow.IsOpen(u.From) && !ChatPane.Reading(u.From) && u.Id > _announced.GetValueOrDefault(u.From)))
         {
             _announced[u.From] = u.Id;
             MessagePopup.Show(this, u.From, u.From, u.Text);

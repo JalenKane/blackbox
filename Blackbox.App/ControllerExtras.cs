@@ -137,9 +137,17 @@ public partial class MainWindow
                 try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(to) { UseShellExecute = true }); }
                 catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { Log.Warn("Support page: " + e.Message); }
             });
-            _support.Content = new TextBlock { Text = "\u2665", FontSize = 18, Foreground = Studio.Ui.Brush("#FF6FA8"), Margin = new Thickness(-16, -3, -16, 0), HorizontalAlignment = HorizontalAlignment.Center };
-            _support.Width = _support.Height = _support.MinWidth = 38;
+            _support.Content = SupportFace();
+            _support.Height = 38;
+            _support.Width = _support.MinWidth = 108;
             _support.Padding = new Thickness(0);
+            _support.Background = new System.Windows.Media.LinearGradientBrush(System.Windows.Media.Color.FromRgb(255, 78, 145), System.Windows.Media.Color.FromRgb(150, 92, 255), 0);
+            _support.BorderBrush = Studio.Ui.Brush("#FF9CC6");
+            // a pink glow that breathes, so the eye finds it
+            var glow = new System.Windows.Media.Effects.DropShadowEffect { Color = System.Windows.Media.Color.FromRgb(255, 92, 160), ShadowDepth = 0, BlurRadius = 14, Opacity = 0.7 };
+            _support.Effect = glow;
+            glow.BeginAnimation(System.Windows.Media.Effects.DropShadowEffect.BlurRadiusProperty,
+                new System.Windows.Media.Animation.DoubleAnimation(8, 24, TimeSpan.FromSeconds(1.1)) { AutoReverse = true, RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever });
             _support.Margin = new Thickness(0, 20, 112, 0);
             _support.HorizontalAlignment = HorizontalAlignment.Right;
             _support.VerticalAlignment = VerticalAlignment.Top;
@@ -152,7 +160,28 @@ public partial class MainWindow
         if (_support == null) return;
         _support.Visibility = link.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         // make room for it beside the Library's own buttons
-        if (LibraryView.Children[0] is Grid top) top.Margin = new Thickness(0, 0, link.Length > 0 ? 154 : 108, 14);
+        if (LibraryView.Children[0] is Grid top) top.Margin = new Thickness(0, 0, link.Length > 0 ? 224 : 108, 14);
+    }
+
+    /// <summary>A heart that gives two quick beats every couple of seconds, and the word beside it.</summary>
+    private static UIElement SupportFace()
+    {
+        var beat = new System.Windows.Media.ScaleTransform(1, 1);
+        var heart = new TextBlock
+        {
+            Text = "\u2665", FontSize = 18, Foreground = System.Windows.Media.Brushes.White, Margin = new Thickness(0, -3, 6, 0),
+            VerticalAlignment = VerticalAlignment.Center, RenderTransform = beat, RenderTransformOrigin = new Point(0.5, 0.55),
+        };
+        var pulse = new System.Windows.Media.Animation.DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromSeconds(2.2), RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever };
+        foreach (var (at, size) in new[] { (0.0, 1.0), (0.14, 1.38), (0.28, 1.0), (0.42, 1.28), (0.6, 1.0) })
+            pulse.KeyFrames.Add(new System.Windows.Media.Animation.LinearDoubleKeyFrame(size, TimeSpan.FromSeconds(at)));
+        beat.BeginAnimation(System.Windows.Media.ScaleTransform.ScaleXProperty, pulse);
+        beat.BeginAnimation(System.Windows.Media.ScaleTransform.ScaleYProperty, pulse);
+        // the button style keeps 16 px free at each side; give that room back
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(-16, 0, -16, 0), HorizontalAlignment = HorizontalAlignment.Center };
+        row.Children.Add(heart);
+        row.Children.Add(new TextBlock { Text = "Support", FontSize = 13, FontWeight = FontWeights.Bold, Foreground = System.Windows.Media.Brushes.White, VerticalAlignment = VerticalAlignment.Center });
+        return row;
     }
 
     // ------------------------------------------------------------ joining a friend

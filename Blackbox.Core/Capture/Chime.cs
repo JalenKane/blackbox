@@ -7,18 +7,25 @@ public static class Chime
 {
     private const int Rate = 44100;
 
-    /// <summary>An incoming call: two rising three-note phrases, then a breath. Played on a loop.</summary>
+    /// <summary>An incoming call: a slow, airy harp chord that rises and hangs in the air. Played on a loop.</summary>
     public static byte[] Ringtone()
     {
-        var samples = new short[Rate * 3];
-        foreach (var phrase in new[] { 0.0, 0.75 })
-            foreach (var (frequency, after) in new[] { (659.3, 0.0), (830.6, 0.14), (987.8, 0.28) })
-                for (var i = (int)((phrase + after) * Rate); i < (int)((phrase + after + 0.4) * Rate); i++)
-                {
-                    var t = (double)i / Rate - phrase - after;
-                    var envelope = Math.Min(1, t / 0.012) * Math.Exp(-t * 7) * Math.Min(1, (0.4 - t) / 0.03);
-                    samples[i] += (short)Math.Clamp(Math.Sin(2 * Math.PI * frequency * t) * envelope * 6000, -6000, 6000);
-                }
+        var samples = new short[Rate * 5];
+        var mix = new double[samples.Length];
+        // D major with an added ninth, one note after another, each ringing on into the next
+        foreach (var (frequency, start) in new[] { (293.66, 0.0), (440.0, 0.22), (587.33, 0.44), (739.99, 0.66), (880.0, 0.88), (1318.51, 1.25) })
+            for (var i = (int)(start * Rate); i < mix.Length; i++)
+            {
+                var t = (double)i / Rate - start;
+                // a soft swell in, a long glow out, silent again before the loop comes round
+                var envelope = (1 - Math.Exp(-t / 0.09)) * Math.Exp(-t * 1.15) * Math.Min(1, (mix.Length - i) / (Rate * 0.8));
+                var shimmer = 1 + 0.12 * Math.Sin(2 * Math.PI * 4.2 * t);
+                // two voices a hair apart give it the choir-like width; the octave above adds air
+                mix[i] += envelope * shimmer * (Math.Sin(2 * Math.PI * frequency * t) + Math.Sin(2 * Math.PI * frequency * 1.003 * t)
+                    + 0.18 * Math.Sin(2 * Math.PI * frequency * 2 * t));
+            }
+        var loudest = mix.Max(Math.Abs);
+        for (var i = 0; i < mix.Length; i++) samples[i] = (short)(mix[i] / loudest * 6500);
         return File(samples);
     }
 

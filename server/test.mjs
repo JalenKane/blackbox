@@ -1,4 +1,4 @@
-﻿// Runs the worker against an in-memory copy of the database: node server/test.mjs
+// Runs the worker against an in-memory copy of the database: node server/test.mjs
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import worker from "./worker.js";
@@ -200,4 +200,7 @@ await call("POST", "/admin/supporter", { name: "eve", on: false }, boss.token);
 await call("POST", "/admin/support", { url: "" }, boss.token);
 const gone2 = await call("POST", "/presence", { game: "" }, eve.token);
 check("both can be taken away", gone2.support === "" && gone2.supporters.length === 0);
+await call("POST", "/presence", { game: "Rocket League", via: "Epic Games" }, eve.token);
+const withVia = (await call("POST", "/presence", { game: "" }, fay.token)).friends.find((f) => f.name === "eve");
+check("friends see which launcher the game is on", withVia.game === "Rocket League" && withVia.via === "Epic Games");
 process.exit(failed ? 1 : 0);

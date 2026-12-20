@@ -176,7 +176,7 @@ public sealed class FriendsPage : ScrollViewer
 
     private static string Status(Friend f)
     {
-        if (f.Game.Length > 0) return "Online  \u2022  Playing " + f.Game;
+        if (f.Game.Length > 0) return "Online  \u2022  Playing " + f.Game + (f.Via.Length > 0 ? " on " + f.Via : "");
         if (f.Online) return "Online";
         if (f.Last <= 0) return "Offline";
         var away = DateTimeOffset.UtcNow - DateTimeOffset.FromUnixTimeSeconds(f.Last);

@@ -17,7 +17,7 @@ public sealed class FriendsService : IDisposable
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMinutes(2) };
     private readonly AppSettings _settings;
     private readonly FriendNews _news = new();
-    private string _game = "";
+    private string _game = "", _via = "";
     private readonly Dictionary<string, (long Version, ImageSource Image)> _pictures = new(StringComparer.OrdinalIgnoreCase);
     private bool _busy, _again;
 
@@ -66,11 +66,11 @@ public sealed class FriendsService : IDisposable
     }
 
     /// <summary>Tells friends at once when a game starts or ends.</summary>
-    public void Playing(string title)
+    public void Playing(string title, string launcher = "")
     {
         title = title.Replace("®", "").Replace("™", "").Trim();
         if (title == _game) return;
-        _game = title;
+        (_game, _via) = (title, title.Length > 0 ? launcher : "");
         if (_timer.IsEnabled) _ = Refresh();
     }
 
@@ -78,7 +78,7 @@ public sealed class FriendsService : IDisposable
     {
         if (_busy) { _again = true; return; }
         _busy = true;
-        try { Take(await Account.Presence(_settings.ShareGame ? _game : "")); }
+        try { Take(await Account.Presence(_settings.ShareGame ? _game : "", _settings.ShareGame ? _via : "")); }
         catch (Exception e) { Fail(e); }
         _busy = false;
         if (_again) { _again = false; await Refresh(); }

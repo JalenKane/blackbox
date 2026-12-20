@@ -84,7 +84,9 @@ public partial class MainWindow
             _crosshair.SetRunning(running.Count > 0);
             _deadzone.SetRunning(running.Count > 0);
             GameChanged(running.Select(r => (r.Key, r.Title)).ToList());
-            _friends?.Playing(running.Count > 0 ? running[0].Title : "");
+            var playing = running.Count > 0 ? _games.FirstOrDefault(g => g.Key == running[0].Key) : null;
+            _friends?.Playing(running.Count > 0 ? running[0].Title : "",
+                playing != null && playing.Platform != Platform.Custom ? Game.PlatformName(playing.Platform) : "");
             RequireUpdate();
         };
         BuildQuickSwitch();

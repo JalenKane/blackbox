@@ -103,10 +103,11 @@ const html = `<!doctype html>
   <div id="face" aria-hidden="true">?</div>
   <h1 id="who">STXCORE</h1>
   <p id="state" role="status">Getting your microphone...</p>
+  <div id="ping" title="How long a sound takes to reach them and come back" hidden></div>
   <div id="buttons">
-    <button id="mute" disabled>Mute</button>
-    <button id="deafen" disabled>Deafen</button>
-    <button id="hangup">Hang up</button>
+    <button id="mute" class="icon" disabled title="Mute" aria-label="Mute"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/><path class="slash" d="M4 4l16 16"/></svg></button>
+    <button id="deafen" class="icon" disabled title="Deafen" aria-label="Deafen"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="6" rx="2"/><rect x="17" y="14" width="4" height="6" rx="2"/><path class="slash" d="M4 4l16 16"/></svg></button>
+    <button id="hangup" class="icon" title="Hang up" aria-label="Hang up"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 15c-.5-2 .5-3.500 2-4.500 4.500-2.500 9.500-2.500 14 0 1.500 1 2.500 2.500 2 4.500l-.5 1.500-4.500-1v-3a12 12 0 0 0-8 0v3l-4.500 1z"/></svg></button>
   </div>
   <div id="tune" hidden>
     <label>Microphone <select id="input"></select></label>
@@ -127,7 +128,7 @@ main { min-height:100vh; display:flex; flex-direction:column; align-items:center
 #face { flex:none; width:90px; height:90px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:44px; font-weight:700; background:#6d4ae8; border:3px solid #2c3247; }
 #face.live { border-color:#3ddc97; }
 h1 { font-size:22px; }
-p { color:#9aa3ba; min-height:44px; max-width:300px; }
+p { color:#9aa3ba; min-height:22px; max-width:300px; }
 #buttons { display:flex; flex-wrap:wrap; justify-content:center; gap:10px; }
 button { font:inherit; font-weight:600; color:#fff; border:0; border-radius:12px; padding:12px 22px; background:#1b1f2a; cursor:pointer; }
 button:disabled { opacity:.5; cursor:default; }
@@ -139,6 +140,12 @@ button.on { background:#6d4ae8; }
 #tune label { display:grid; grid-template-columns:1fr auto; gap:2px 8px; }
 #tune select, #tune input { grid-column:1 / -1; width:100%; accent-color:#6d4ae8; }
 #tune select { font:inherit; color:#f2f4f8; background:#1b1f2a; border:0; border-radius:8px; padding:6px; }
+button.icon { width:56px; height:56px; border-radius:50%; padding:0; display:flex; align-items:center; justify-content:center; }
+.slash { display:none; }
+.on .slash { display:inline; }
+#ping { font-size:13px; font-weight:600; color:#3ddc97; }
+#ping.fair { color:#f2c55c; }
+#ping.bad { color:#ff5a5f; }
 #hangup { background:#c2414b; }`;
 
 const script = `"use strict";
@@ -267,9 +274,13 @@ async function call(path, body) {
   return data;
 }
 
+function label(id, text) { $(id).title = text; $(id).setAttribute("aria-label", text); }
+
 function finish(text, tell) {
   if (over) return;
   over = true;
+  clearInterval(clock);
+  $("ping").hidden = true;
   ringing(false);
   if (audio) audio.close();
   $("deafen").disabled = true;
@@ -278,9 +289,29 @@ function finish(text, tell) {
   if (peer) peer.close();
   $("mute").disabled = true;
   $("face").className = "";
-  $("hangup").textContent = "Close";
+  label("hangup", "Close");
   say(text);
+  // an ordinary ending closes the window; a problem stays up to be read
+  if (["Call ended.", "No answer.", "They did not answer."].includes(text)) setTimeout(() => window.close(), 1200);
 }
+
+// every second: how long the call has been going and how far away they are
+async function tick() {
+  if (over || !connectedAt || peer.connectionState !== "connected") return;
+  const s = Math.floor((Date.now() - connectedAt) / 1000);
+  say("Connected  " + Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"));
+  let ping;
+  (await peer.getStats()).forEach((r) => {
+    if (r.type === "candidate-pair" && r.state === "succeeded" && r.currentRoundTripTime !== undefined && (ping === undefined || r.nominated))
+      ping = Math.round(r.currentRoundTripTime * 1000);
+  });
+  if (ping === undefined || over) return;
+  const kind = ping < 90 ? "" : ping < 180 ? "fair" : "bad";
+  $("ping").textContent = ping + " ms ping" + (kind === "bad" ? "  -  lagging" : "");
+  $("ping").className = kind;
+  $("ping").hidden = false;
+}
+const clock = setInterval(() => tick().catch(() => {}), 1000);
 
 // every way of reaching this PC is gathered first, so one message each way is enough
 const gathered = () => new Promise((done) => {
@@ -353,20 +384,16 @@ async function watch() {
       }
     }
     if (!connectedAt && Date.now() - started > 90000) return finish("Could not connect.", true);
-    if (connectedAt && peer.connectionState === "connected") {
-      const s = Math.floor((Date.now() - connectedAt) / 1000);
-      say("Connected  " + Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"));
-    }
     await new Promise((r) => setTimeout(r, connectedAt ? 4000 : 1500));
   }
 }
 
 function quiet() {
   if (mic) mic.getAudioTracks()[0].enabled = !muted && !deaf;
-  $("mute").textContent = muted || deaf ? "Unmute" : "Mute";
-  $("mute").className = muted || deaf ? "on" : "";
-  $("deafen").textContent = deaf ? "Undeafen" : "Deafen";
-  $("deafen").className = deaf ? "on" : "";
+  label("mute", muted || deaf ? "Unmute" : "Mute");
+  $("mute").className = muted || deaf ? "icon on" : "icon";
+  label("deafen", deaf ? "Undeafen" : "Deafen");
+  $("deafen").className = deaf ? "icon on" : "icon";
   loudness();
 }
 // unmuting while deafened brings the sound back too
@@ -395,24 +422,94 @@ $("hangup").onclick = () => { if (over) window.close(); else finish("Call ended.
 addEventListener("pagehide", () => { if (!over) navigator.sendBeacon("/call/end", JSON.stringify({ ticket })); });
 start().catch((e) => finish(e.message, false));`;
 
-// runs on the audio thread: learns how loud the room is and only lets through what stands out from it
-const gate = `class Gate extends AudioWorkletProcessor {
+const gate = `// runs on the audio thread. Learns the steady noise in each pitch band and takes it out, also while you talk,
+// then shuts out what is left between words.
+class Gate extends AudioWorkletProcessor {
   floor = 0.003; gain = 1; hold = 0; level = 0.65; strength = 0.7;
-  constructor() { super(); this.port.onmessage = (e) => Object.assign(this, e.data); }
+
+  constructor() {
+    super();
+    this.port.onmessage = (e) => Object.assign(this, e.data);
+    const n = (this.n = 512), bins = n / 2 + 1;
+    this.window = new Float32Array(n);
+    for (let i = 0; i < n; i++) this.window[i] = Math.sin((Math.PI * i) / n);
+    this.input = new Float32Array(n);
+    this.sum = new Float32Array(n);
+    this.re = new Float32Array(n);
+    this.im = new Float32Array(n);
+    this.power = new Float32Array(bins);
+    this.noise = new Float32Array(bins).fill(-1);
+    this.keep = new Float32Array(bins).fill(1);
+  }
+
+  fft(re, im, sign) {
+    const n = this.n;
+    for (let i = 1, j = 0; i < n; i++) {
+      let bit = n >> 1;
+      for (; j & bit; bit >>= 1) j ^= bit;
+      j |= bit;
+      if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; }
+    }
+    for (let size = 2; size <= n; size <<= 1) {
+      const angle = (sign * 2 * Math.PI) / size, wr = Math.cos(angle), wi = Math.sin(angle);
+      for (let start = 0; start < n; start += size) {
+        let cr = 1, ci = 0;
+        for (let k = start, m = start + size / 2; k < start + size / 2; k++, m++) {
+          const tr = re[m] * cr - im[m] * ci, ti = re[m] * ci + im[m] * cr;
+          re[m] = re[k] - tr; im[m] = im[k] - ti;
+          re[k] += tr; im[k] += ti;
+          const next = cr * wr - ci * wi;
+          ci = cr * wi + ci * wr;
+          cr = next;
+        }
+      }
+    }
+  }
+
+  // takes in one block and gives back the cleaned block from a few milliseconds ago
+  clean(block, out) {
+    const { n, input, sum, re, im, window } = this, hop = block.length;
+    input.copyWithin(0, hop);
+    input.set(block, n - hop);
+    for (let i = 0; i < n; i++) { re[i] = input[i] * window[i]; im[i] = 0; }
+    this.fft(re, im, -1);
+    const over = 1.5 + 4 * this.strength, least = Math.max(0.03, (1 - this.strength) ** 2);
+    for (let b = 0; b <= n / 2; b++) {
+      const now = re[b] * re[b] + im[b] * im[b];
+      const power = (this.power[b] = 0.6 * this.power[b] + 0.4 * now);
+      // the quietest this band gets is the noise; it may creep up slowly in case the room gets louder
+      if (this.noise[b] < 0) { if (power > 0) this.noise[b] = power; }
+      else this.noise[b] = power < this.noise[b] ? 0.9 * this.noise[b] + 0.1 * power : this.noise[b] * 1.0015;
+      const want = this.strength ? Math.max(least, 1 - (over * Math.max(0, this.noise[b])) / (power + 1e-12)) : 1;
+      // opens fast so words are not clipped, closes gently so it doesn't warble
+      this.keep[b] += (want - this.keep[b]) * (want > this.keep[b] ? 0.7 : 0.25);
+      re[b] *= this.keep[b]; im[b] *= this.keep[b];
+      if (b > 0 && b < n / 2) { re[n - b] = re[b]; im[n - b] = -im[b]; }
+    }
+    this.fft(re, im, 1);
+    const scale = hop / (n / 2) / n; // the overlapping windows add up to n / (2 * hop)
+    for (let i = 0; i < n; i++) sum[i] += re[i] * window[i] * scale;
+    out.set(sum.subarray(0, hop));
+    sum.copyWithin(0, hop);
+    sum.fill(0, n - hop);
+  }
+
   process([input], [output]) {
     const heard = input[0];
     if (!heard) return true;
-    let sum = 0;
-    for (const v of heard) sum += v * v;
-    const loud = Math.sqrt(sum / heard.length);
+    const out = output[0];
+    this.clean(heard, out);
+    let total = 0;
+    for (const v of out) total += v * v;
+    const loud = Math.sqrt(total / out.length);
     // the floor drops to quiet at once and creeps up slowly, so talking doesn't raise it much
     this.floor = loud < this.floor ? loud : Math.min(this.floor * 1.002 + 0.000001, 0.05);
     if (loud > Math.max(this.floor * (6 - 4.5 * this.level), 0.02 - 0.019 * this.level)) this.hold = sampleRate * 0.3;
-    else this.hold -= heard.length;
+    else this.hold -= out.length;
     const want = this.hold > 0 ? 1 : Math.max(0.005, (1 - this.strength) ** 2);
-    for (let i = 0; i < heard.length; i++) {
+    for (let i = 0; i < out.length; i++) {
       this.gain += (want - this.gain) * (want > this.gain ? 0.02 : 0.0008);
-      output[0][i] = heard[i] * this.gain;
+      out[i] *= this.gain;
     }
     return true;
   }

@@ -92,7 +92,6 @@ public partial class MainWindow
             _friends?.Playing(running.Count > 0 ? running[0].Title : "",
                 playing != null && playing.Platform != Platform.Custom ? Game.PlatformName(playing.Platform) : "",
                 running.Count > 0 && !alreadyOpen.Contains(running[0].Key));
-            RequireUpdate();
         };
         BuildQuickSwitch();
     }
@@ -191,7 +190,7 @@ public partial class MainWindow
                 {
                     if (_updateButton == null) OfferUpdate(found);
                     _pendingUpdate = found;
-                    RequireUpdate();
+                    // never installs by itself: the Update button in the sidebar asks first
                 }
             }
             catch (Exception e) { Log.Warn("Update check: " + e.Message); }

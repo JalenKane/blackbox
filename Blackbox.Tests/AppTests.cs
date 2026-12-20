@@ -252,6 +252,10 @@ static class AppTests
         var captured = string.Join(" ", Recorder.Arguments(Recorder.Fit(big, 1080), "h264_nvenc", "b", null, (0, 0)));
         Check("clips are never enlarged and stay on the graphics card", Recorder.Fit(big, 1080).Resolution == ClipResolution.Screen
             && Recorder.Fit(big, 2160).Resolution == ClipResolution.P1440 && captured.Contains("gfxcapture") && !captured.Contains("hwdownload") && !captured.Contains("width="));
+        Check("store pages open in Steam and Epic when they are there", StoreLinks.InApp("https://store.steampowered.com/app/730/", _ => true) == "steam://store/730"
+            && StoreLinks.InApp("https://store.epicgames.com/p/some-game", _ => true) == "com.epicgames.launcher://store/p/some-game"
+            && StoreLinks.InApp("https://store.steampowered.com/app/730/", _ => false) == "https://store.steampowered.com/app/730/"
+            && StoreLinks.InApp("https://www.gog.com/game/x", _ => true) == "https://www.gog.com/game/x");
         var news = new FriendNews();
         var first = news.Update(new([new("sam", true, "Fortnite"), new("kim", true, "")], ["lee"], []));
         var asked = news.NewRequests;

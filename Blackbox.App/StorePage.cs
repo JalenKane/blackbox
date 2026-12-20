@@ -176,8 +176,7 @@ public sealed class StorePage : DockPanel
         price.Children.Add(Ui.Label(item.Price, 13, Ui.Accent, true, new Thickness(0)));
         return Tile(picture, item.Title, price, () =>
         {
-            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(item.Url) { UseShellExecute = true }); }
-            catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { Log.Warn("Store page: " + e.Message); }
+            StoreLinks.Open(item.Url);
         });
     }
 

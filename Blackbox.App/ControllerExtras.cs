@@ -140,8 +140,7 @@ public partial class MainWindow
         if (mine != null) { OpenFromStore(mine); return; }
         if (ExtraGames.All().Any(e => e.Platform == Platform.Epic && Game.Normalize(e.Title) == wanted))
         {
-            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://store.epicgames.com/browse?q=" + Uri.EscapeDataString(title)) { UseShellExecute = true }); }
-            catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { Log.Warn("Opening the store: " + e.Message); }
+            StoreLinks.Open("https://store.epicgames.com/browse?q=" + Uri.EscapeDataString(title));
             return;
         }
         ShowPage("Store");

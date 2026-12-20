@@ -261,7 +261,7 @@ public sealed class FriendsPage : ScrollViewer
             buttons.Children.Add(Ui.Button("Remove picture", async () => _pictureNote.Text = await _service.SetPicture(null) ? "Picture removed." : _service.Problem));
         var online = _service.List.Friends.Count(f => f.Online);
         (_pictureNote.Parent as Panel)?.Children.Remove(_pictureNote);
-        var words = Ui.Stack(Ui.Label(Account.Name, 24, Brushes.White, bold: true),
+        var words = Ui.Stack(Named(Account.Name, 24, Brushes.White),
             Ui.Label($"Friends add you by this name  ·  {online} of {_service.List.Friends.Count} online", 12, Ui.Dim, margin: new Thickness(0, 0, 0, 10)),
             buttons, _pictureNote);
         words.VerticalAlignment = VerticalAlignment.Center;
@@ -272,6 +272,25 @@ public sealed class FriendsPage : ScrollViewer
         row.Children.Add(face);
         row.Children.Add(words);
         _me.Content = row;
+    }
+
+    // usernames are one of a kind, so only the owner of STXCORE can have this one
+    private const string Owner = "stxtic";
+
+    /// <summary>A name, with an Owner tag after it for the person who made STXCORE.</summary>
+    private static StackPanel Named(string name, double size, Brush? colour = null)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        row.Children.Add(Ui.Label(name, size, colour, bold: true));
+        if (name.Equals(Owner, StringComparison.OrdinalIgnoreCase))
+            row.Children.Add(new Border
+            {
+                Background = Ui.Brush("#3A2B12"), BorderBrush = Ui.Brush("#C9962E"), BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(6), Padding = new Thickness(6, 1, 6, 2), Margin = new Thickness(8, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = Ui.Label("OWNER", 10, Ui.Brush("#F2C55C"), bold: true),
+            });
+        return row;
     }
 
     private UIElement Request(string who, string status, Brush colour, params UIElement[] buttons)
@@ -285,7 +304,7 @@ public sealed class FriendsPage : ScrollViewer
         face.Margin = new Thickness(0, 0, 12, 0);
         DockPanel.SetDock(face, Dock.Left);
         row.Children.Add(face);
-        var words = Ui.Stack(Ui.Label(who, 14, bold: true), Ui.Label(status, 12, colour));
+        var words = Ui.Stack(Named(who, 14), Ui.Label(status, 12, colour));
         words.VerticalAlignment = VerticalAlignment.Center;
         row.Children.Add(words);
         return row;
@@ -299,7 +318,7 @@ public sealed class FriendsPage : ScrollViewer
         face.HorizontalAlignment = HorizontalAlignment.Center;
         if (!friend.Online) face.Opacity = 0.55;
 
-        var title = Ui.Label(friend.Name, 15, bold: true);
+        var title = Named(friend.Name, 15);
         title.HorizontalAlignment = HorizontalAlignment.Center;
         title.Margin = new Thickness(0, 8, 0, 0);
         var status = Ui.Label(playing ? $"Playing {friend.Game}" : friend.Online ? "Online" : "Offline", 12, colour);

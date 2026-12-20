@@ -168,7 +168,7 @@ public sealed class PerformancePage : ScrollViewer
             foreach (var (title, s) in recent) history.Children.Add(Ui.Label(Describe(title, s), 12));
         }
 
-        Content = Ui.Stack(Ui.Label("Performance", 22, bold: true), permission, tiles,
+        Content = Ui.Stack(Ui.Label("Performance", 22, bold: true, margin: new Thickness(0, 0, 0, 10)), permission, tiles,
             Ui.Card(Ui.Stack(Ui.Heading("Frame time (lines at 60 and 30 FPS)"), graph, frameText)),
             Ui.Card(Ui.Stack(Ui.Heading("Recent sessions"), history)),
             Ui.Label("CPU temperature is not shown: Windows provides no safe way to read it without a low-level driver.", 11, Ui.Dim));

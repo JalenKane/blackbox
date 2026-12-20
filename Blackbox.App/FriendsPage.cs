@@ -85,7 +85,7 @@ public sealed class FriendsPage : Grid
         right.Children.Add(_top);
         right.Children.Add(_body);
         var rightCard = Card(right);
-        rightCard.Margin = new Thickness(14, 40, 0, 0);
+        rightCard.Margin = new Thickness(14, 62, 0, 0);
         SetColumn(rightCard, 1);
         Children.Add(rightCard);
 

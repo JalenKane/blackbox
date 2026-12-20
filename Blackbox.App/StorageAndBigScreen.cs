@@ -25,7 +25,7 @@ public sealed class StoragePage : ScrollViewer
         _games = games;
         VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
         Margin = new Thickness(26, 18, 8, 12);
-        Content = Ui.Stack(Ui.Label("Storage", 22, bold: true),
+        Content = Ui.Stack(Ui.Label("Storage", 22, bold: true, margin: new Thickness(0, 0, 0, 10)),
             Ui.Card(Ui.Stack(Ui.Heading("Drives"), _drives)),
             Ui.Card(Ui.Stack(Ui.Heading("Installed games, largest first"), _list, Ui.Row(Ui.Button("Measure again", () => { _sizes.Clear(); _ = Refresh(); })))));
         IsVisibleChanged += (_, _) => { if (IsVisible) _ = Refresh(); };

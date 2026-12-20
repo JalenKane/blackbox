@@ -53,6 +53,12 @@ static class ControllerTests
         var square = new StickSettings { Inner = 0.2, Outer = 0, Shape = DeadzoneShape.Square };
         var cross = new StickSettings { Inner = 0.2, Outer = 0, Shape = DeadzoneShape.Cross };
         Check("square swallows its corners, circle does not", Transform.Stick(0.18f, 0.18f, square) == (0, 0) && Transform.Stick(0.18f, 0.18f, circle).X > 0);
+        var hybrid = new StickSettings { Inner = 0.2, Outer = 0.1, Shape = DeadzoneShape.Hybrid };
+        var (ha, _) = Transform.Stick(0.55f, 0, hybrid);
+        var (hx, hy) = Transform.Stick(0.6365f, 0.6365f, hybrid); // length 0.9 on the diagonal
+        var (px, py) = Transform.Stick(0.3f, 0.21f, hybrid);
+        Check("hybrid has a square dead middle and a round edge", Transform.Stick(0.19f, 0.19f, hybrid) == (0, 0)
+            && Near(ha, 0.5) && Near(Math.Sqrt(hx * hx + hy * hy), 1) && px > 0 && Near(py / px, 0.7));
         var (sx, sy) = Transform.Stick(0.6f, 0.3f, square);
         Check("square keeps direction", Near(sx, 0.5) && Near(sy, 0.25));
         var (cx, cy) = Transform.Stick(0.6f, -0.15f, cross);

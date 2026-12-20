@@ -348,6 +348,13 @@ public sealed class StickPlot : FrameworkElement
             dc.DrawEllipse(null, full, c, outer, outer);
             dc.DrawEllipse(dead, deadEdge, c, inner, inner);
         }
+        else if (_settings.Shape == DeadzoneShape.Hybrid)
+        {
+            dc.DrawEllipse(null, full, c, outer, outer);
+            dc.PushClip(new EllipseGeometry(c, r, r));
+            dc.DrawRectangle(dead, deadEdge, Box(inner));
+            dc.Pop();
+        }
         else
         {
             dc.DrawRectangle(null, full, Box(outer));

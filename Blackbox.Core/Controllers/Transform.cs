@@ -20,11 +20,13 @@ public static class Transform
     };
 
     /// <summary>Radial response for a stick deflection of 0..1.</summary>
-    public static double Magnitude(double m, StickSettings s)
+    public static double Magnitude(double m, StickSettings s) => Magnitude(m, s, s.Inner);
+
+    private static double Magnitude(double m, StickSettings s, double inner)
     {
-        if (m <= s.Inner) return 0;
-        var full = Math.Max(1 - s.Outer, s.Inner + 0.01);
-        var t = Math.Clamp((m - s.Inner) / (full - s.Inner), 0, 1);
+        if (m <= inner) return 0;
+        var full = Math.Max(1 - s.Outer, inner + 0.01);
+        var t = Math.Clamp((m - inner) / (full - inner), 0, 1);
         t = Math.Min(1, Math.Pow(t, Exponent(s)) * s.Sensitivity);
         return t <= 0 ? 0 : s.AntiDeadzone + (1 - s.AntiDeadzone) * t;
     }
@@ -42,6 +44,16 @@ public static class Transform
         {
             if (Math.Abs(x) <= s.Inner) x = 0;
             if (Math.Abs(y) <= s.Inner) y = 0;
+        }
+        // Hybrid: a square dead area in the middle, a perfect circle at the edge. The response starts at the
+        // square's side in whatever direction the stick points and is full on the same circle all the way round.
+        if (s.Shape == DeadzoneShape.Hybrid)
+        {
+            var side = Math.Max(Math.Abs(x), Math.Abs(y));
+            var length = Math.Sqrt(x * x + y * y);
+            if (length < 1e-6 || side <= s.Inner) return (0, 0);
+            var scale = Magnitude(Math.Min(length, 1), s, s.Inner * length / side) / length;
+            return ((float)Math.Clamp(x * scale, -1, 1), (float)Math.Clamp(y * scale, -1, 1));
         }
         // Square: distance is the larger axis; circle: true distance. Both keep the stick direction.
         var m = s.Shape == DeadzoneShape.Square ? Math.Max(Math.Abs(x), Math.Abs(y)) : Math.Sqrt(x * x + y * y);

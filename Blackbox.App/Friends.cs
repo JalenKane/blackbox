@@ -44,7 +44,7 @@ public sealed class FriendsService : IDisposable
         _live.Said += what => screen.BeginInvoke(() =>
         {
             Pushed?.Invoke(what);
-            if (what == "message") ChatWindow.Nudge();
+            if (what == "message") { ChatWindow.Nudge(); ChatPane.Nudge(); }
             if (what != "ring") _ = Refresh();
         });
         // catch up after any gap, and check less often while the line is open
@@ -195,12 +195,12 @@ public sealed class FriendsService : IDisposable
         var news = _news.Update(list);
         if (news.Count > 0 && _settings.FriendAlerts) Toast.Show("Friends", string.Join("\n", news.Take(4)));
         foreach (var who in _news.NewRequests) RequestPopup.Add(this, who);
-        foreach (var u in (list.Unread ?? []).Where(u => !ChatWindow.IsOpen(u.From) && u.Id > _announced.GetValueOrDefault(u.From)))
+        foreach (var u in (list.Unread ?? []).Where(u => !ChatWindow.IsOpen(u.From) && ChatPane.Viewing != u.From && u.Id > _announced.GetValueOrDefault(u.From)))
         {
             _announced[u.From] = u.Id;
             Toast.Show(u.From, u.Text.Length > 90 ? u.Text[..90] + "\u2026" : u.Text);
         }
-        foreach (var g in (list.Groups ?? []).Where(g => g.Unread > 0 && !ChatWindow.IsOpen(ChatWindow.KeyOf(g.Id)) && g.LastId > _announced.GetValueOrDefault(ChatWindow.KeyOf(g.Id))))
+        foreach (var g in (list.Groups ?? []).Where(g => g.Unread > 0 && !ChatWindow.IsOpen(ChatWindow.KeyOf(g.Id)) && ChatPane.Viewing != ChatWindow.KeyOf(g.Id) && g.LastId > _announced.GetValueOrDefault(ChatWindow.KeyOf(g.Id))))
         {
             _announced[ChatWindow.KeyOf(g.Id)] = g.LastId;
             Toast.Show(g.Name, g.From + ": " + (g.Text.Length > 80 ? g.Text[..80] + "\u2026" : g.Text));

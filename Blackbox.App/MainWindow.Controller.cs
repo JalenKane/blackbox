@@ -13,7 +13,7 @@ namespace Blackbox.App;
 public partial class MainWindow
 {
     private ControllerHub _controllers = null!;
-    private StudioPage _studio = null!;
+    private StudioPage _studio = null!, _macros = null!;
     private readonly StatsStore _stats = new();
     private readonly AppSettings _settings = AppSettings.Load();
     private PerformanceService _performance = null!;
@@ -39,6 +39,7 @@ public partial class MainWindow
         _studio = new StudioPage(_controllers);
         _performance = new PerformanceService(_stats, _settings);
         StudioHost.Content = _studio;
+        MacrosHost.Content = _macros = new StudioPage(_controllers, macrosOnly: true);
         _music = new MusicOverlay(_settings);
         PerformanceHost.Content = new PerformancePage(_performance, _stats);
         _crosshair = new CrosshairOverlay(_settings);
@@ -264,6 +265,7 @@ public partial class MainWindow
         {
             e.Cancel = true;
             _studio.Flush();
+            _macros.Flush();
             Hide();
             if (!_toldAboutTray) _tray?.Tip("Still running in the background. Right-click the tray icon to exit.");
             _toldAboutTray = true;
@@ -278,6 +280,7 @@ public partial class MainWindow
         if (!_restarting && !_preview)
         {
             _studio.Flush();
+            _macros.Flush();
             _stats.EndAll();
         }
         _monitor.Dispose();
@@ -316,6 +319,7 @@ public partial class MainWindow
 
     private void LibraryNav_Click(object sender, RoutedEventArgs e) => ShowPage("Library");
     private void StudioNav_Click(object sender, RoutedEventArgs e) => ShowPage("Studio");
+    private void MacrosNav_Click(object sender, RoutedEventArgs e) => ShowPage("Macros");
     private void PerformanceNav_Click(object sender, RoutedEventArgs e) => ShowPage("Performance");
     private void SystemNav_Click(object sender, RoutedEventArgs e) => ShowPage("System");
     private void CapturesNav_Click(object sender, RoutedEventArgs e) => ShowPage("Captures");
@@ -342,7 +346,7 @@ public partial class MainWindow
     private void ShowPage(string page)
     {
         foreach (var (name, view, nav) in new (string, FrameworkElement, Button)[]
-                 { ("Library", LibraryView, LibraryNav), ("Store", StoreHost, StoreNav), ("Studio", StudioHost, StudioNav), ("Performance", PerformanceHost, PerformanceNav), ("Overlays", OverlaysHost, OverlaysNav), ("Captures", CapturesHost, CapturesNav), ("Storage", StorageHost, StorageNav), ("Friends", FriendsHost, FriendsNav), ("Admin", AdminHost, AdminNav), ("Display", DisplayHost, DisplayNav), ("Soundboard", SoundHost, SoundNav), ("System", SystemHost, SystemNav) })
+                 { ("Library", LibraryView, LibraryNav), ("Store", StoreHost, StoreNav), ("Studio", StudioHost, StudioNav), ("Macros", MacrosHost, MacrosNav), ("Performance", PerformanceHost, PerformanceNav), ("Overlays", OverlaysHost, OverlaysNav), ("Captures", CapturesHost, CapturesNav), ("Storage", StorageHost, StorageNav), ("Friends", FriendsHost, FriendsNav), ("Admin", AdminHost, AdminNav), ("Display", DisplayHost, DisplayNav), ("Soundboard", SoundHost, SoundNav), ("System", SystemHost, SystemNav) })
         {
             view.Visibility = name == page ? Visibility.Visible : Visibility.Collapsed;
             nav.Style = (Style)Application.Current.Resources[name == page ? "NavActive" : "Nav"];

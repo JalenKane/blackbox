@@ -11,7 +11,7 @@ namespace Blackbox.App.Studio;
 
 public sealed partial class StudioPage : DockPanel
 {
-    private static readonly string[] Tabs = ["Configure", "Tester", "Macros", "Profiles", "Settings"];
+    private static readonly string[] Tabs = ["Configure", "Tester", "Profiles", "Settings"];
     private static readonly string[] Sections = ["Buttons", "Sticks", "Triggers", "Gyro", "Extras"];
 
     private readonly ControllerHub _hub;
@@ -34,13 +34,18 @@ public sealed partial class StudioPage : DockPanel
     private Device? Device => _hub.Engine.Devices.FirstOrDefault(d => d.Id == _deviceId) ?? _hub.Engine.Devices.FirstOrDefault();
     private ControllerKind Kind => _preview ?? Device?.Kind ?? ControllerKind.DualSense;
 
-    public StudioPage(ControllerHub hub)
+    private readonly bool _macrosOnly;
+    private static int _showing; // both pages share the engine, so count who is looking
+
+    /// <param name="macrosOnly">The Macros page in the sidebar: the same editor, without the Studio's tabs.</param>
+    public StudioPage(ControllerHub hub, bool macrosOnly = false)
     {
+        _macrosOnly = macrosOnly;
         _hub = hub;
         _profileId = hub.Store.Config.DefaultProfileId;
         Margin = new Thickness(26, 18, 18, 12);
 
-        var head = Ui.Stack(Ui.Label("Controller Studio", 22, bold: true), _header, _engine, _tabs);
+        var head = Ui.Stack(Ui.Label(macrosOnly ? "Macros" : "Controller Studio", 22, bold: true), _header, _engine, _tabs);
         SetDock(head, Dock.Top);
         Children.Add(head);
         Children.Add(_body);
@@ -60,7 +65,7 @@ public sealed partial class StudioPage : DockPanel
         _save.Tick += (_, _) => Commit();
         IsVisibleChanged += (_, _) =>
         {
-            _hub.Engine.Watching = IsVisible;
+            _hub.Engine.Watching = (_showing += IsVisible ? 1 : -1) > 0;
             if (IsVisible) { _timer.Start(); Render(); }
             else { _timer.Stop(); Flush(); }
         };
@@ -119,14 +124,14 @@ public sealed partial class StudioPage : DockPanel
         _live = _ => { };
         _tabs.Children.Clear();
         _tabs.Margin = new Thickness(0, 10, 0, 6);
-        _tabs.Children.Add(Ui.Segments(Tabs, _tab, name => { _tab = name; Render(); }));
+        if (!_macrosOnly) _tabs.Children.Add(Ui.Segments(Tabs, _tab, name => { _tab = name; Render(); }));
         UpdateHeader();
         if (_view.Kind != Kind) _view.Build(Kind);
         _view.Select(_tab == "Configure" && _section == "Buttons" ? _button : null);
         Detach(_view);
-        _body.Content = _tab switch
+        _body.Content = _macrosOnly ? Scroll(MacrosTab()) : _tab switch
         {
-            "Tester" => Tester(), "Macros" => Scroll(MacrosTab()),
+            "Tester" => Tester(),
             "Profiles" => Scroll(Profiles()),
             "Settings" => Scroll(Settings()),
             _ => Configure()

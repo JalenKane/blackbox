@@ -109,6 +109,7 @@
             <Button x:Name="BigScreenNav" Style="{StaticResource Nav}" Click="BigScreen_Click" Margin="0,0,0,1" Height="34"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE740;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Big Screen" VerticalAlignment="Center"/></StackPanel></Button>
             <TextBlock Text="TUNE" Foreground="#4E566B" FontSize="10" FontWeight="Bold" Margin="14,10,0,4"/>
             <Button x:Name="StudioNav" Style="{StaticResource Nav}" Click="StudioNav_Click" Margin="0,0,0,1" Height="34"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7FC;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Controller Studio" VerticalAlignment="Center"/></StackPanel></Button>
+            <Button x:Name="MacrosNav" Style="{StaticResource Nav}" Click="MacrosNav_Click" Margin="0,0,0,1" Height="34"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE945;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Macros" VerticalAlignment="Center"/></StackPanel></Button>
             <Button x:Name="OverlaysNav" Style="{StaticResource Nav}" Click="OverlaysNav_Click" Margin="0,0,0,1" Height="34"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE81E;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Overlays" VerticalAlignment="Center"/></StackPanel></Button>
             <Button x:Name="DisplayNav" Style="{StaticResource Nav}" Click="DisplayNav_Click" Margin="0,0,0,1" Height="34"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7F4;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Display" VerticalAlignment="Center"/></StackPanel></Button>
             <Button x:Name="PerformanceNav" Style="{StaticResource Nav}" Click="PerformanceNav_Click" Margin="0,0,0,1" Height="34"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE9D9;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Performance" VerticalAlignment="Center"/></StackPanel></Button>
@@ -155,6 +156,7 @@
     </DockPanel>
     <ContentControl x:Name="StoreHost" Grid.Column="1" Visibility="Collapsed"/>
     <ContentControl x:Name="StudioHost" Grid.Column="1" Visibility="Collapsed"/>
+    <ContentControl x:Name="MacrosHost" Grid.Column="1" Visibility="Collapsed"/>
     <ContentControl x:Name="PerformanceHost" Grid.Column="1" Visibility="Collapsed"/>
     <ContentControl x:Name="SystemHost" Grid.Column="1" Visibility="Collapsed"/>
     <ContentControl x:Name="OverlaysHost" Grid.Column="1" Visibility="Collapsed"/>

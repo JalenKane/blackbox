@@ -4,6 +4,8 @@
 
 import { ownerFile } from "./owner.js";
 import { callFile, callWindow, callApp } from "./call.js";
+import { Hub, tell, connected, connect } from "./hub.js";
+export { Hub };
 
 const DAY = 86400;
 const ONLINE = 300; // seconds since the app last checked in (it does every two minutes once you have friends)
@@ -13,7 +15,7 @@ const BIGGEST_PICTURE = 48000; // characters of base64; the app sends a small sq
 const pair = (a, b) => (a.toLowerCase() < b.toLowerCase() ? [a, b] : [b, a]);
 
 // Friends, their requests, and what accepted friends are playing.
-async function friends(db, me) {
+async function friends(db, me, env) {
   const rows = await db
     .prepare("SELECT f.asker, f.accepted, u.name, u.game, u.online, a.ver FROM friends f JOIN users u ON u.name = CASE WHEN f.low = ? THEN f.high ELSE f.low END LEFT JOIN avatars a ON a.name = u.name WHERE f.low = ? OR f.high = ?")
     .bind(me, me, me)
@@ -23,16 +25,18 @@ async function friends(db, me) {
   const gifts = await db.prepare("SELECT id, sender, label FROM gifts WHERE recipient = ? ORDER BY id").bind(me).all();
   list.gifts = gifts.results.map((g) => ({ id: g.id, from: g.sender, label: g.label }));
   const unread = await db.prepare("SELECT sender, COUNT(*) AS n, MAX(id) AS id FROM messages WHERE recipient = ? AND seen = 0 GROUP BY sender").bind(me).all();
+  list.blocked = (await db.prepare("SELECT blocked FROM blocks WHERE blocker = ? ORDER BY blocked").bind(me).all()).results.map((b) => b.blocked);
   list.unread = [];
   for (const u of unread.results) {
     const last = await db.prepare("SELECT text FROM messages WHERE id = ?").bind(u.id).first();
     list.unread.push({ from: u.sender, count: u.n, id: u.id, text: last.text });
   }
+  const open = await connected(env, rows.results.filter((r) => r.accepted).map((r) => r.name));
   for (const r of rows.results) {
     if (r.ver) list.pictures[r.name] = r.ver;
     if (!r.accepted) (r.asker.toLowerCase() === me.toLowerCase() ? list.outgoing : list.incoming).push(r.name);
     else {
-      const online = now() - r.online <= ONLINE;
+      const online = open.has(r.name.toLowerCase()) || now() - r.online <= ONLINE;
       list.friends.push({ name: r.name, online, game: online ? r.game : "" });
     }
   }
@@ -199,6 +203,7 @@ export default {
       if (!friend || !friend.accepted) return fail(403, "You can only send to friends.");
       if (await limited(db, "gift:" + me.name.toLowerCase())) return fail(429, "Too many sent. Wait ten minutes.");
       await db.prepare("INSERT INTO gifts (sender, recipient, label, data, at) VALUES (?, ?, ?, ?, ?)").bind(me.name, to, label, data, now()).run();
+      await tell(env, [to]);
       // three waiting from one person to another is plenty
       await db.prepare("DELETE FROM gifts WHERE sender = ? AND recipient = ? AND id NOT IN (SELECT id FROM gifts WHERE sender = ? AND recipient = ? ORDER BY id DESC LIMIT 3)")
         .bind(me.name, to, me.name, to).run();
@@ -214,7 +219,17 @@ export default {
     }
 
     // Messages between friends. They are kept so they can be read later, the newest hundred for each pair.
-    if (path === "/ring" || path.startsWith("/call/")) return callApp(request, path, body, db, me, pair, validName);
+    // the open line: see hub.js
+    if (path === "/live" && request.method === "GET") {
+      if (!env.HUB || request.headers.get("upgrade") !== "websocket") return fail(426, "This needs a live connection.");
+      return connect(env, me.name, request);
+    }
+
+    if (path === "/ring" || path.startsWith("/call/")) {
+      const result = await callApp(request, path, body, db, me, pair, validName);
+      if (path === "/call/start" && result.ok) await tell(env, [body.to], "ring");
+      return result;
+    }
 
     if (path === "/message" && request.method === "POST") {
       const { to } = body;
@@ -226,6 +241,7 @@ export default {
       const recent = await db.prepare("SELECT COUNT(*) AS n FROM messages WHERE sender = ? AND at >= ?").bind(me.name, now() - 60).first();
       if (recent.n >= 30) return fail(429, "Slow down a little.");
       await db.prepare("INSERT INTO messages (sender, recipient, text, at, seen) VALUES (?, ?, ?, ?, 0)").bind(me.name, to, text, now()).run();
+      await tell(env, [to], "message");
       await db.prepare("DELETE FROM messages WHERE ((sender = ? AND recipient = ?) OR (sender = ? AND recipient = ?)) AND id NOT IN (SELECT id FROM messages WHERE (sender = ? AND recipient = ?) OR (sender = ? AND recipient = ?) ORDER BY id DESC LIMIT 100)")
         .bind(me.name, to, to, me.name, me.name, to, to, me.name).run();
       return reply(200, {});
@@ -250,7 +266,7 @@ export default {
         await db.prepare("INSERT INTO avatars (name, data, ver) VALUES (?, ?, ?) ON CONFLICT(name) DO UPDATE SET data = excluded.data, ver = excluded.ver")
           .bind(me.name, data, Date.now()).run();
       }
-      return friends(db, me.name);
+      return friends(db, me.name, env);
     }
 
     // Your own picture, or that of someone you are friends with or have a request with.
@@ -278,8 +294,13 @@ export default {
     // "I am here, playing this", answered with the friends list.
     if (request.method === "POST" && path === "/presence") {
       const game = typeof body.game === "string" ? body.game.replace(/[\u0000-\u001f\u007f<>]/g, "").trim().slice(0, 60) : "";
+      const before = await db.prepare("SELECT game FROM users WHERE name = ?").bind(me.name).first();
       await db.prepare("UPDATE users SET game = ?, online = ? WHERE name = ?").bind(game, now(), me.name).run();
-      return friends(db, me.name);
+      if (before && before.game !== game) {
+        const mine = await db.prepare("SELECT CASE WHEN low = ? THEN high ELSE low END AS name FROM friends WHERE accepted = 1 AND (low = ? OR high = ?)").bind(me.name, me.name, me.name).all();
+        await tell(env, mine.results.map((r) => r.name));
+      }
+      return friends(db, me.name, env);
     }
 
     if (request.method === "POST" && path.startsWith("/friends/")) {
@@ -288,31 +309,60 @@ export default {
       if (other.toLowerCase() === me.name.toLowerCase()) return fail(400, "That is you.");
       const [low, high] = pair(me.name, other);
       const row = await db.prepare("SELECT asker, accepted FROM friends WHERE low = ? AND high = ?").bind(low, high).first();
+      const after = async () => { await tell(env, [other]); return friends(db, me.name, env); };
+
+      if (path === "/friends/unblock") {
+        await db.prepare("DELETE FROM blocks WHERE blocker = ? AND blocked = ?").bind(me.name, other).run();
+        return friends(db, me.name, env);
+      }
+      // blocking, and reporting which also blocks
+      if (path === "/friends/block" || path === "/friends/report") {
+        if (!(await db.prepare("SELECT name FROM users WHERE name = ?").bind(other).first())) return fail(404, "No one has that username.");
+        if (path === "/friends/report") {
+          if (await limited(db, "flag:" + me.name.toLowerCase())) return fail(429, "Too many reports. Wait ten minutes.");
+          const reason = typeof body.reason === "string" ? body.reason.replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, "").trim().slice(0, 500) : "";
+          // what the owner needs to judge it: their picture and their latest messages to this person
+          const picture = await db.prepare("SELECT data FROM avatars WHERE name = ?").bind(other).first();
+          const said = await db.prepare("SELECT text FROM messages WHERE sender = ? AND recipient = ? ORDER BY id DESC LIMIT 20").bind(other, me.name).all();
+          await db.prepare("INSERT INTO flags (reporter, about, reason, picture, messages, at) VALUES (?, ?, ?, ?, ?, ?)")
+            .bind(me.name, other, reason, picture ? picture.data : "", said.results.reverse().map((m) => m.text).join("\n"), now()).run();
+          await db.prepare("DELETE FROM flags WHERE id NOT IN (SELECT id FROM flags ORDER BY id DESC LIMIT 200)").run();
+        }
+        await db.prepare("INSERT OR IGNORE INTO blocks (blocker, blocked) VALUES (?, ?)").bind(me.name, other).run();
+        await db.prepare("DELETE FROM friends WHERE low = ? AND high = ?").bind(low, high).run();
+        for (const table of ["messages", "gifts"])
+          await db.prepare("DELETE FROM " + table + " WHERE (sender = ? AND recipient = ?) OR (sender = ? AND recipient = ?)").bind(me.name, other, other, me.name).run();
+        await db.prepare("UPDATE calls SET ended = 1 WHERE (caller = ? AND callee = ?) OR (caller = ? AND callee = ?)").bind(me.name, other, other, me.name).run();
+        return after();
+      }
 
       if (path === "/friends/remove") {
         await db.prepare("DELETE FROM friends WHERE low = ? AND high = ?").bind(low, high).run();
         await db.prepare("DELETE FROM gifts WHERE (sender = ? AND recipient = ?) OR (sender = ? AND recipient = ?)").bind(me.name, other, other, me.name).run();
         await db.prepare("DELETE FROM messages WHERE (sender = ? AND recipient = ?) OR (sender = ? AND recipient = ?)").bind(me.name, other, other, me.name).run();
-        return friends(db, me.name);
+        return after();
       }
       if (path === "/friends/accept") {
         if (!row || row.accepted || row.asker.toLowerCase() === me.name.toLowerCase()) return fail(400, "There is no request from them.");
         await db.prepare("UPDATE friends SET accepted = 1 WHERE low = ? AND high = ?").bind(low, high).run();
-        return friends(db, me.name);
+        return after();
       }
       if (path === "/friends/request") {
         if (await limited(db, "friend:" + me.name.toLowerCase())) return fail(429, "Too many requests. Wait ten minutes.");
         if (!(await db.prepare("SELECT name FROM users WHERE name = ?").bind(other).first())) return fail(404, "No one has that username.");
+        if (await db.prepare("SELECT blocker FROM blocks WHERE blocker = ? AND blocked = ?").bind(me.name, other).first()) return fail(409, "You have blocked them. Unblock them first.");
+        // someone who has been blocked is not told: it looks sent, and nothing arrives
+        if (await db.prepare("SELECT blocker FROM blocks WHERE blocker = ? AND blocked = ?").bind(other, me.name).first()) return friends(db, me.name, env);
         if (row) {
           if (row.accepted) return fail(409, "You are already friends.");
           if (row.asker.toLowerCase() === me.name.toLowerCase()) return fail(409, "You already asked them.");
           await db.prepare("UPDATE friends SET accepted = 1 WHERE low = ? AND high = ?").bind(low, high).run(); // they had asked you
-          return friends(db, me.name);
+          return after();
         }
         const mine = await db.prepare("SELECT COUNT(*) AS n FROM friends WHERE low = ? OR high = ?").bind(me.name, me.name).first();
         if (mine.n >= MOST_FRIENDS) return fail(409, "Your friends list is full.");
         await db.prepare("INSERT INTO friends (low, high, asker, accepted) VALUES (?, ?, ?, 0)").bind(low, high, me.name).run();
-        return friends(db, me.name);
+        return after();
       }
       return fail(404, "Not found.");
     }
@@ -325,6 +375,20 @@ export default {
     }
     if (request.method === "POST" && path === "/admin/report-delete") {
       await db.prepare("DELETE FROM reports WHERE id = ?").bind(Number(body.id) || 0).run();
+      return reply(200, {});
+    }
+
+    if (request.method === "GET" && path === "/admin/flags") {
+      const rows = await db.prepare("SELECT id, reporter, about, reason, picture, messages, at FROM flags ORDER BY id DESC LIMIT 50").all();
+      return reply(200, { flags: rows.results });
+    }
+    if (request.method === "POST" && path === "/admin/flag-done") {
+      await db.prepare("DELETE FROM flags WHERE id = ?").bind(Number(body.id) || 0).run();
+      return reply(200, {});
+    }
+    if (request.method === "POST" && path === "/admin/remove-picture") {
+      if (!validName(body.name)) return fail(400, "Bad request.");
+      await db.prepare("DELETE FROM avatars WHERE name = ?").bind(body.name).run();
       return reply(200, {});
     }
 
@@ -351,6 +415,8 @@ export default {
         await db.prepare("DELETE FROM gifts WHERE sender = ? OR recipient = ?").bind(body.name, body.name).run();
         await db.prepare("DELETE FROM messages WHERE sender = ? OR recipient = ?").bind(body.name, body.name).run();
         await db.prepare("DELETE FROM calls WHERE caller = ? OR callee = ?").bind(body.name, body.name).run();
+        await db.prepare("DELETE FROM blocks WHERE blocker = ? OR blocked = ?").bind(body.name, body.name).run();
+        await db.prepare("DELETE FROM flags WHERE reporter = ? OR about = ?").bind(body.name, body.name).run();
       }
       else await db.prepare("UPDATE users SET device = '' WHERE name = ?").bind(body.name).run();
       await db.prepare("DELETE FROM sessions WHERE name = ? AND admin = 0").bind(body.name).run();

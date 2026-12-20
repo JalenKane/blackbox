@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -21,12 +21,18 @@ public sealed class Calls : IDisposable
     {
         _friends = friends;
         _ring.Tick += async (_, _) => await Check();
-        friends.Changed += () =>
+        void Watch()
         {
-            var anyone = friends.List.Friends.Any(f => f.Online);
-            if (anyone == _ring.IsEnabled) return;
-            if (anyone) { _ring.Start(); _ = Check(); }
+            var needed = !friends.LiveNow && friends.List.Friends.Any(f => f.Online);
+            if (needed == _ring.IsEnabled) return;
+            if (needed) { _ring.Start(); _ = Check(); }
             else _ring.Stop();
+        }
+        friends.Changed += Watch;
+        friends.Pushed += what =>
+        {
+            if (what is "ring" or "live") _ = Check();
+            if (what == "live") Watch();
         };
     }
 

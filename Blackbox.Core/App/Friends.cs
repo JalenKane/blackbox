@@ -7,7 +7,7 @@ namespace Blackbox.Core;
 public sealed record Friend(string Name, bool Online, string Game);
 /// <param name="Pictures">Which version of their picture each person has; no entry means no picture.</param>
 /// <param name="Mine">The version of your own picture, 0 for none.</param>
-public sealed record FriendList(List<Friend> Friends, List<string> Incoming, List<string> Outgoing, Dictionary<string, long>? Pictures = null, long Mine = 0, List<Gift>? Gifts = null, List<Unread>? Unread = null);
+public sealed record FriendList(List<Friend> Friends, List<string> Incoming, List<string> Outgoing, Dictionary<string, long>? Pictures = null, long Mine = 0, List<Gift>? Gifts = null, List<Unread>? Unread = null, List<string>? Blocked = null);
 
 /// <summary>Messages from one friend that have not been opened.</summary>
 public sealed record Unread(string From, int Count, long Id, string Text);
@@ -95,6 +95,11 @@ public static partial class Account
         var call = JsonSerializer.Deserialize<IncomingCall>(text, Json)!;
         return call.Id > 0 ? call : null;
     }
+
+    public static Task<FriendList> ReportPerson(string name, string reason) => FriendCall("/friends/report", new { name, reason });
+
+    /// <summary>The sign-in the live connection uses; null when signed out.</summary>
+    public static string? Token => Load()?.Token;
 
     private static async Task<FriendList> FriendCall(string path, object body)
     {

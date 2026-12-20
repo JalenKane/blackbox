@@ -27,11 +27,42 @@ public sealed class FriendsService : IDisposable
 
     public FriendsService(AppSettings settings) => _settings = settings;
 
+    private Live? _live;
+    public bool LiveNow => _live?.Connected == true;
+    /// <summary>"ring", "message", or "live" when the open line comes or goes.</summary>
+    public event Action<string>? Pushed;
+
     public void Start()
     {
         _timer.Tick += async (_, _) => await Refresh();
         _timer.Start();
         _ = Refresh();
+        if (!Account.SignedIn) return;
+        _live = new Live(Live.AddressOf(Account.Server), () => Account.Token);
+        var screen = Dispatcher.CurrentDispatcher;
+        _live.Said += what => screen.BeginInvoke(() =>
+        {
+            Pushed?.Invoke(what);
+            if (what == "message") ChatWindow.Nudge();
+            if (what != "ring") _ = Refresh();
+        });
+        // catch up after any gap, and check less often while the line is open
+        _live.ConnectedChanged += () => screen.BeginInvoke(() =>
+        {
+            Pushed?.Invoke("live");
+            _ = Refresh();
+        });
+        _live.Start();
+    }
+
+    public async Task<bool> Report(string name, string reason)
+    {
+        try
+        {
+            Take(await Account.ReportPerson(name, reason));
+            return true;
+        }
+        catch (Exception e) { Fail(e); return false; }
     }
 
     /// <summary>Tells friends at once when a game starts or ends.</summary>
@@ -138,7 +169,7 @@ public sealed class FriendsService : IDisposable
     {
         (List, Problem) = (list, "");
         // sooner while a friend is on, so their messages don't sit
-        var wait = TimeSpan.FromMinutes(list.Friends.Any(f => f.Online) ? 1 : list.Friends.Count + list.Incoming.Count + list.Outgoing.Count > 0 ? 2 : 5);
+        var wait = TimeSpan.FromMinutes(LiveNow ? 15 : list.Friends.Any(f => f.Online) ? 1 : list.Friends.Count + list.Incoming.Count + list.Outgoing.Count > 0 ? 2 : 5);
         if (_timer.Interval != wait) _timer.Interval = wait;
         var news = _news.Update(list);
         if (news.Count > 0 && _settings.FriendAlerts) Toast.Show("Friends", string.Join("\n", news.Take(4)));
@@ -160,7 +191,11 @@ public sealed class FriendsService : IDisposable
         Changed?.Invoke();
     }
 
-    public void Dispose() => _timer.Stop();
+    public void Dispose()
+    {
+        _timer.Stop();
+        _live?.Dispose();
+    }
 }
 
 /// <summary>A friend request in the corner of the screen, answered right there. One at a time; it does not take over the keyboard.</summary>
@@ -381,7 +416,8 @@ public sealed class FriendsPage : ScrollViewer
     private readonly FriendsService _service;
     private readonly ContentControl _me = new();
     private readonly StackPanel _requests = new(), _friends = new();
-    private readonly Border _requestsCard;
+    private readonly Border _requestsCard, _blockedCard;
+    private readonly StackPanel _blocked = new();
     private readonly TextBlock _note = Ui.Label("", 12, Ui.Accent), _pictureNote = Ui.Label("", 12, Ui.Accent);
 
     public FriendsPage(FriendsService service, AppSettings settings)
@@ -404,6 +440,7 @@ public sealed class FriendsPage : ScrollViewer
         banner.Background = new LinearGradientBrush(((SolidColorBrush)Ui.Brush("#2A1B5C")).Color, ((SolidColorBrush)Ui.Brush("#12131A")).Color, 0);
         banner.BorderBrush = Ui.Brush("#3A2B78");
         _requestsCard = Ui.Card(Ui.Stack(Ui.Heading("Requests"), _requests));
+        _blockedCard = Ui.Card(Ui.Stack(Ui.Heading("Blocked"), _blocked));
 
         Content = Ui.Stack(Ui.Label("Friends", 22, bold: true),
             Ui.Label("See who's on and what they're playing.", 12, Ui.Dim, margin: new Thickness(0, 0, 0, 12)),
@@ -413,7 +450,8 @@ public sealed class FriendsPage : ScrollViewer
             Ui.Card(Ui.Stack(Ui.Heading("Add a friend"), Ui.Row(name, Ui.Button("Send request", Add, true, 36)), _note)),
             Ui.Card(Ui.Stack(
                 Ui.Check("Let my friends see what I'm playing", settings.ShareGame, v => { settings.ShareGame = v; settings.Save(); _ = service.Refresh(); }),
-                Ui.Check("Pop up when a friend starts a game", settings.FriendAlerts, v => { settings.FriendAlerts = v; settings.Save(); }))));
+                Ui.Check("Pop up when a friend starts a game", settings.FriendAlerts, v => { settings.FriendAlerts = v; settings.Save(); }))),
+            _blockedCard);
         service.Changed += Render;
         IsVisibleChanged += (_, _) => { if (IsVisible) { Render(); _ = service.Refresh(); } };
         Render();
@@ -492,6 +530,36 @@ public sealed class FriendsPage : ScrollViewer
         return row;
     }
 
+    private void BlockOrReport(string who)
+    {
+        var window = new Window
+        {
+            Title = "Block or report " + who, Width = 420, SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize,
+            WindowStartupLocation = WindowStartupLocation.CenterScreen, Background = Ui.Brush("#08090C"), Foreground = Brushes.White,
+            FontFamily = new FontFamily("Segoe UI Variable Display, Segoe UI"),
+        };
+        Ui.DarkTitle(window);
+        var reason = new TextBox { Height = 70, MaxLength = 500, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Padding = new Thickness(8), Margin = new Thickness(0, 0, 0, 10) };
+        var note = Ui.Label("", 12, Ui.Warn);
+        window.Content = new Border
+        {
+            Padding = new Thickness(20),
+            Child = Ui.Stack(
+                Ui.Label($"Blocking removes {who} and stops them sending you requests, messages or calls. They are not told.", 12, Ui.Dim, margin: new Thickness(0, 0, 0, 12)),
+                Ui.Label("To report them as well, say why. The owner of STXCORE gets your reason, their profile picture and their latest messages to you.", 12, Ui.Dim, margin: new Thickness(0, 0, 0, 6)),
+                reason, note,
+                Ui.Row(
+                    Ui.Button("Block", async () => { if (await _service.Act("block", who)) window.Close(); else note.Text = _service.Problem; }, true),
+                    Ui.Button("Report and block", async () =>
+                    {
+                        if (reason.Text.Trim().Length == 0) { note.Text = "Say in a few words what is wrong."; return; }
+                        if (await _service.Report(who, reason.Text.Trim())) window.Close(); else note.Text = _service.Problem;
+                    }),
+                    Ui.Button("Cancel", window.Close))),
+        };
+        window.ShowDialog();
+    }
+
     private UIElement Tile(Friend friend)
     {
         var playing = friend.Game.Length > 0;
@@ -534,6 +602,9 @@ public sealed class FriendsPage : ScrollViewer
         phone.ToolTip = friend.Online ? "Voice call. The two of you connect directly, so each can learn the other's internet address." : "They are offline";
         remove.Opacity = 0; // shown while the pointer or keyboard is on the tile
 
+        var block = Ui.Button("Block or report", () => BlockOrReport(friend.Name));
+        block.HorizontalAlignment = HorizontalAlignment.Center;
+        block.Margin = new Thickness(0, 4, 0, 0);
         var tile = new Border
         {
             Width = 190,
@@ -543,7 +614,7 @@ public sealed class FriendsPage : ScrollViewer
             Background = Ui.Brush(playing ? "#122019" : "#14161D"),
             BorderBrush = Ui.Brush(playing ? "#1F5C3F" : "#252835"),
             BorderThickness = new Thickness(1),
-            Child = Ui.Stack(face, title, status, join, message, phone, send, remove),
+            Child = Ui.Stack(face, title, status, join, message, phone, send, remove, block),
         };
         tile.MouseEnter += (_, _) => remove.Opacity = 1;
         tile.MouseLeave += (_, _) => remove.Opacity = remove.IsKeyboardFocused ? 1 : 0;
@@ -561,10 +632,16 @@ public sealed class FriendsPage : ScrollViewer
         foreach (var who in list.Incoming)
             _requests.Children.Add(Request(who, "wants to be your friend", Ui.Accent,
                 Ui.Button("Accept", () => _ = _service.Act("accept", who), true),
-                Ui.Button("Decline", () => _ = _service.Act("remove", who))));
+                Ui.Button("Decline", () => _ = _service.Act("remove", who)),
+                Ui.Button("Block or report", () => BlockOrReport(who))));
         foreach (var who in list.Outgoing)
             _requests.Children.Add(Request(who, "hasn't answered yet", Ui.Dim, Ui.Button("Cancel", () => _ = _service.Act("remove", who))));
         _requestsCard.Visibility = _requests.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        _blocked.Children.Clear();
+        foreach (var who in list.Blocked ?? [])
+            _blocked.Children.Add(Request(who, "can't send you anything", Ui.Dim, Ui.Button("Unblock", () => _ = _service.Act("unblock", who))));
+        _blockedCard.Visibility = _blocked.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
         _friends.Children.Clear();
         void Group(string heading, IEnumerable<Friend> who)

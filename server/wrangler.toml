@@ -9,3 +9,12 @@ ADMIN_NAME = "stxtic"
 binding = "DB"
 database_name = "stxcore"
 database_id = "7d3e1d32-5ecf-4da5-8142-f256039fc1f8"
+
+# the live connection (hub.js)
+[[durable_objects.bindings]]
+name = "HUB"
+class_name = "Hub"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Hub"]

@@ -1,4 +1,4 @@
-// The owner's page at /owner: download numbers and the problem reports people send.
+﻿// The owner's page at /owner: download numbers and the problem reports people send.
 // The page itself holds no data; everything comes from requests that need the owner's sign-in.
 
 const html = `<!doctype html>
@@ -23,6 +23,8 @@ const html = `<!doctype html>
   <div id="panel" hidden>
     <div class="bar"><button id="refresh">Refresh</button><button id="signout" class="plain">Sign out</button></div>
     <section id="numbers"></section>
+    <h2>Reported people</h2>
+    <div id="flags"></div>
     <h2>Problem reports</h2>
     <div id="reports"></div>
   </div>
@@ -48,6 +50,8 @@ button.plain { background:#171c29; border:1px solid #262e42; }
 .number, .report { background:#11141c; border:1px solid #232a3b; border-radius:14px; padding:14px 16px; }
 .number b { display:block; font-size:30px; color:#8f9bff; }
 .report { margin-bottom:10px; }
+.report img { width:96px; height:96px; border-radius:50%; display:block; margin:8px 0; }
+.report button { margin:0 6px 6px 0; }
 .report p { margin:6px 0 10px; white-space:pre-wrap; overflow-wrap:anywhere; }
 pre { margin:10px 0; max-height:320px; overflow:auto; background:#08090c; border-radius:10px; padding:10px; font:11px/1.45 Consolas,monospace; white-space:pre-wrap; overflow-wrap:anywhere; }
 summary { cursor:pointer; color:#a9b4ff; font-size:14px; }
@@ -109,7 +113,9 @@ async function load() {
   $("panel").hidden = false;
   $("note").textContent = "Loading...";
   try {
-    const [stats, list, fetched] = await Promise.all([call("/admin/stats"), call("/admin/reports"), downloads()]);
+    const [stats, list, fetched, flagged] = await Promise.all([call("/admin/stats"), call("/admin/reports"), downloads(), call("/admin/flags")]);
+    $("flags").replaceChildren(...flagged.flags.map(flag));
+    if (!flagged.flags.length) $("flags").append(make("p", "dim", "No one has been reported."));
     $("numbers").replaceChildren(
       number("Downloads from the website", fetched), number("PCs that installed", stats.installs),
       number("Accounts", stats.accounts), number("Used today", stats.activeToday), number("Used this week", stats.activeWeek));
@@ -117,6 +123,25 @@ async function load() {
     if (!list.reports.length) $("reports").append(make("p", "dim", "No reports yet."));
     $("note").textContent = fetched === null ? "GitHub did not give the download count just now. Try again later." : "";
   } catch (e) { $("note").textContent = e.message; }
+}
+
+function flag(f) {
+  const card = make("article", "report");
+  card.append(make("strong", "", f.about), make("div", "dim", "reported by " + f.reporter + "  -  " + new Date(f.at * 1000).toLocaleString()), make("p", "", f.reason || "(no reason given)"));
+  if (f.picture) { const image = make("img"); image.alt = "Their profile picture"; image.src = "data:image/jpeg;base64," + f.picture; card.append(image); }
+  if (f.messages) { const d = make("details"); d.append(make("summary", "", "Their messages to the person who reported"), make("pre", "", f.messages)); card.append(d); }
+  const act = (label, question, work) => {
+    const button = make("button", "plain", label);
+    button.onclick = async () => {
+      if (question && !confirm(question)) return;
+      try { await work(); await load(); } catch (e) { $("note").textContent = e.message; }
+    };
+    card.append(button);
+  };
+  act("Remove their picture", "Remove " + f.about + "\u0027s picture?", () => call("/admin/remove-picture", { name: f.about }));
+  act("Delete their account", "Delete the account " + f.about + "? This cannot be undone.", () => call("/admin/delete", { name: f.about }));
+  act("Dismiss", "", () => call("/admin/flag-done", { id: f.id }));
+  return card;
 }
 
 function report(r) {
@@ -161,7 +186,7 @@ export function ownerFile(path) {
     headers: {
       "content-type": type,
       "cache-control": "no-store",
-      "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' https://api.github.com; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+      "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; connect-src 'self' https://api.github.com; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
       "referrer-policy": "no-referrer",
       "x-content-type-options": "nosniff",
     },

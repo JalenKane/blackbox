@@ -83,3 +83,17 @@ CREATE TABLE IF NOT EXISTS calls (
   callee_ticket TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS calls_to ON calls (callee, answered, ended);
+CREATE TABLE IF NOT EXISTS blocks (
+  blocker TEXT NOT NULL COLLATE NOCASE,
+  blocked TEXT NOT NULL COLLATE NOCASE,
+  PRIMARY KEY (blocker, blocked)
+);
+CREATE TABLE IF NOT EXISTS flags (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  reporter TEXT NOT NULL COLLATE NOCASE,
+  about TEXT NOT NULL COLLATE NOCASE,
+  reason TEXT NOT NULL,
+  picture TEXT NOT NULL,
+  messages TEXT NOT NULL,
+  at INTEGER NOT NULL
+);

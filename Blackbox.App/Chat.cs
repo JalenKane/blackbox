@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -17,11 +17,17 @@ public sealed class ChatWindow : Window
     private readonly StackPanel _lines = new();
     private readonly ScrollViewer _scroll;
     private readonly TextBlock _note = Ui.Label("", 12, Ui.Warn);
-    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(5) };
+    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(30) }; // only a fallback: new messages are pushed
     private long _last;
     private bool _busy;
 
     public static bool IsOpen(string friend) => Open.ContainsKey(friend);
+
+    /// <summary>Fetches new messages at once, when the service says one has arrived.</summary>
+    public static void Nudge()
+    {
+        foreach (var window in Open.Values.ToList()) _ = window.Refresh();
+    }
 
     public static void Show(string friend, Action read)
     {

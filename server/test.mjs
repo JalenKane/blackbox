@@ -152,4 +152,38 @@ check("the caller gets the answer", (await call("GET", "/call/state?ticket=" + m
 check("a made-up ticket opens nothing", (await call("GET", "/call/state?ticket=" + "f".repeat(64))).status === 404 && (await call("GET", "/call/state?ticket=x")).status === 401);
 await call("POST", "/call/end", { ticket: taken.ticket });
 check("hanging up ends it for both", (await call("GET", "/call/state?ticket=" + made.ticket)).ended === true && (await call("GET", "/ring", null, fay.token)).id === 0);
+const told2 = [];
+env.HUB = { idFromName: () => "x", get: () => ({ fetch: async (url, init) => {
+  const b = JSON.parse(init.body);
+  if (url.endsWith("/online")) return Response.json({ online: b.names.filter((n) => n === "eve") });
+  told2.push(b.what + " " + b.names.join(","));
+  return new Response("{}");
+} }) };
+const gil = await call("POST", "/register", { name: "gil", key, device: "9".repeat(32), version });
+await call("POST", "/friends/request", { name: "gil" }, eve.token);
+await call("POST", "/friends/accept", { name: "eve" }, gil.token);
+check("asking and accepting tell the other person", told2.includes("changed gil") && told2.includes("changed eve"));
+sql.prepare("UPDATE users SET online = 0 WHERE name = 'eve'").run();
+check("someone with an open line shows as online", (await call("POST", "/presence", { game: "" }, gil.token)).friends.find((f) => f.name === "eve").online === true);
+told2.length = 0;
+await call("POST", "/presence", { game: "Rocket League" }, gil.token);
+await call("POST", "/presence", { game: "Rocket League" }, gil.token);
+check("friends are told when a game changes, once", told2.filter((x) => x.startsWith("changed")).length === 1);
+await call("POST", "/message", { to: "eve", text: "rude thing" }, gil.token);
+await call("POST", "/call/start", { to: "eve" }, gil.token);
+check("messages and calls are pushed", told2.includes("message eve") && told2.includes("ring eve"));
+await call("POST", "/avatar", { data: "/9j/" + "A".repeat(100) }, gil.token);
+const done = await call("POST", "/friends/report", { name: "gil", reason: "rude <b>" }, eve.token);
+check("reporting blocks them", done.blocked.join() === "gil" && !done.friends.some((f) => f.name === "gil"));
+const again = await call("POST", "/friends/request", { name: "eve" }, gil.token);
+check("a blocked person cannot reach you and is not told why", again.status === 200 && again.outgoing.length === 0 && (await call("POST", "/presence", { game: "" }, eve.token)).incoming.length === 0
+  && (await call("POST", "/message", { to: "eve", text: "x" }, gil.token)).status === 403 && (await call("POST", "/call/start", { to: "eve" }, gil.token)).status === 403);
+check("you must unblock before asking them", (await call("POST", "/friends/request", { name: "gil" }, eve.token)).status === 409);
+check("only the owner sees who was reported", (await call("GET", "/admin/flags", null, eve.token)).status === 403);
+const flags = (await call("GET", "/admin/flags", null, boss.token)).flags;
+check("the owner gets the reason, picture and messages", flags.length === 1 && flags[0].about === "gil" && flags[0].reason === "rude <b>" && flags[0].picture.startsWith("/9j/") && flags[0].messages === "rude thing");
+await call("POST", "/admin/remove-picture", { name: "gil" }, boss.token);
+await call("POST", "/admin/flag-done", { id: flags[0].id }, boss.token);
+check("the owner can remove the picture and clear the report", (await call("GET", "/avatar?name=gil", null, gil.token)).status === 404 && (await call("GET", "/admin/flags", null, boss.token)).flags.length === 0);
+check("unblocking works", (await call("POST", "/friends/unblock", { name: "gil" }, eve.token)).blocked.length === 0);
 process.exit(failed ? 1 : 0);

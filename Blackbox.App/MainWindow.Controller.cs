@@ -59,7 +59,9 @@ public partial class MainWindow
         SoundHost.Content = new SoundboardPage(_settings, _soundboard);
         StoreHost.Content = _store = new StorePage(() => _games, OpenFromStore);
         _controllers.GamesChanged += () => { if (storage.IsVisible) _ = storage.Refresh(); };
-        SystemHost.Content = new SystemPage(_settings, () => _controllers.Engine.Devices, Restart, Exit);
+        var system = new SystemPage(_settings, () => _controllers.Engine.Devices, Restart, Exit);
+        system.OfferTour(() => ShowTour(again: true));
+        SystemHost.Content = system;
 
         // Quick profile switcher in the sidebar.
         ((StackPanel)LibraryNav.Parent).Children.Add(_quick);
@@ -100,6 +102,7 @@ public partial class MainWindow
             _monitor.Start();
         }
         if (!background) Show();
+        ShowTour();
         _ = ShowWhatsNew();
     }
 
@@ -226,6 +229,7 @@ public partial class MainWindow
     public void ShowFromTray()
     {
         Show();
+        ShowTour();
         _ = ShowWhatsNew();
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         Activate();

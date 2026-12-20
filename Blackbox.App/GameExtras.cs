@@ -56,7 +56,7 @@ public partial class MainWindow
     private async Task ShowWhatsNew()
     {
         var current = Updater.Current.ToString(3);
-        if (_preview || _notesBusy || _settings.SeenVersion == current || !IsVisible || _updateScreen != null) return;
+        if (_preview || _notesBusy || _settings.SeenVersion == current || !IsVisible || _updateScreen != null || _tour != null) return;
         _notesBusy = true;
         try
         {

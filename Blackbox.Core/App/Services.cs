@@ -127,6 +127,7 @@ public sealed class AppSettings
     public string SpotifyClientId { get; set; } = "";
     public bool ShareGame { get; set; } = true;
     public bool FriendAlerts { get; set; } = true;
+    public bool TourSeen { get; set; }
     public Dictionary<string, GameSetting> GameSettings { get; set; } = [];
     public bool GameSummary { get; set; } = true;
     public string SeenVersion { get; set; } = "";

@@ -451,6 +451,9 @@ public sealed class SystemPage : ScrollViewer
                 }, true)))));
     }
 
+    public void OfferTour(Action start) => ((StackPanel)Content).Children.Add(
+        Ui.Card(Ui.Stack(Ui.Heading("Tutorial"), Ui.Row(Ui.Button("Show the tutorial again", start)))));
+
     private static bool SafeStartup()
     {
         try { return Startup.Enabled; }

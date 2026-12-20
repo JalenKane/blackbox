@@ -136,6 +136,14 @@ static class ControllerTests
         var expected = SonyOutput.Crc32(0xFFFFFFFF, new byte[] { 0xA2 }.Concat(wireless.Take(74)).ToArray()) ^ 0xFFFFFFFF;
         Check("bluetooth rumble report is signed", wireless is [0x31, 0, 0x10, 0x03, ..] && wireless.Length == 547 && wireless[6] == 200
             && BitConverter.ToUInt32(wireless, 74) == expected);
+        var litUsb = SonyOutput.Light(ControllerKind.DualSense, false, 10, 20, 30, 48);
+        var litRadio = SonyOutput.Light(ControllerKind.DualSense, true, 10, 20, 30, 547);
+        var litFour = SonyOutput.Light(ControllerKind.DualShock4, false, 10, 20, 30, 32);
+        Check("light bar reports", litUsb[0] == 0x02 && litUsb[1] == 0 && litUsb[2] == 0x04 && litUsb[45] == 10 && litUsb[46] == 20 && litUsb[47] == 30
+            && litRadio[0] == 0x31 && litRadio[4] == 0x04 && litRadio[47] == 10 && litRadio[49] == 30
+            && BitConverter.ToUInt32(litRadio, 74) == (SonyOutput.Crc32(SonyOutput.Crc32(0xFFFFFFFF, [0xA2]), litRadio.AsSpan(0, 74)) ^ 0xFFFFFFFF)
+            && litFour[0] == 0x05 && litFour[1] == 0x02 && litFour[6] == 10 && litFour[8] == 30
+            && ControllerEngine.TryColour("#0A141E", out var lr, out _, out var lb) && lr == 10 && lb == 30 && !ControllerEngine.TryColour("red", out _, out _, out _));
         var xi = XInputDevice.FromRaw(0x1000, 255, 0, short.MinValue, 32767, 0, 0);
         Check("XInput mapping", xi.Buttons == (Pad.South | Pad.LT) && xi.LX == -1 && xi.LY == 1);
 

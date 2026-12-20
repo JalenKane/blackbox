@@ -108,6 +108,7 @@ public sealed class ControllerEngine : IDisposable
                     Rescan();
                 }
                 if (_active != null) Pump(_active, dt);
+                Lights();
             }
         }
         catch (Exception e) { Publish(new(null, false, false, "Controller engine stopped: " + e.Message)); }
@@ -254,6 +255,34 @@ public sealed class ControllerEngine : IDisposable
             dx += x; dy += y;
         }
         _keys.Update(keys, mouse, dx, dy);
+    }
+
+    private readonly Dictionary<string, string> _lit = [];
+
+    /// <summary>Gives each controller the active profile's colour, and the usual blue back when a profile has none.</summary>
+    private void Lights()
+    {
+        var wanted = _active?.LightBar ?? "";
+        foreach (var d in _devices.Devices)
+        {
+            var had = _lit.GetValueOrDefault(d.Id, "");
+            var next = wanted.Length == 0 && had.Length > 0 && had != "#000040" ? "#000040" : wanted;
+            if (next.Length == 0 || next == had) continue;
+            if (!TryColour(next, out var red, out var green, out var blue)) continue;
+            d.Light(red, green, blue);
+            _lit[d.Id] = next;
+        }
+        // a controller that comes back has forgotten its colour
+        if (_lit.Count > 0)
+            foreach (var gone in _lit.Keys.Where(id => _devices.Devices.All(d => d.Id != id)).ToList()) _lit.Remove(gone);
+    }
+
+    public static bool TryColour(string hex, out byte red, out byte green, out byte blue)
+    {
+        red = green = blue = 0;
+        if (hex is not ['#', ..] || hex.Length != 7 || !int.TryParse(hex.AsSpan(1), System.Globalization.NumberStyles.HexNumber, null, out var v)) return false;
+        (red, green, blue) = ((byte)(v >> 16), (byte)(v >> 8), (byte)v);
+        return true;
     }
 
     private void Teardown()

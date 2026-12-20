@@ -12,7 +12,7 @@ namespace Blackbox.App.Studio;
 public sealed class StudioPage : DockPanel
 {
     private static readonly string[] Tabs = ["Configure", "Tester", "Profiles", "Settings"];
-    private static readonly string[] Sections = ["Buttons", "Sticks", "Triggers", "Gyro"];
+    private static readonly string[] Sections = ["Buttons", "Sticks", "Triggers", "Gyro", "Light"];
 
     private readonly ControllerHub _hub;
     private readonly ControllerView _view = new();
@@ -179,7 +179,7 @@ public sealed class StudioPage : DockPanel
         grid.Children.Add(left);
 
         var sections = Ui.Row(Ui.Segments(Sections, _section, s => { _section = s; Render(); }));
-        var panel = _section switch { "Buttons" => Buttons(), "Triggers" => TriggerPanel(), "Gyro" => Gyro(), _ => Sticks() };
+        var panel = _section switch { "Buttons" => Buttons(), "Triggers" => TriggerPanel(), "Gyro" => Gyro(), "Light" => Light(), _ => Sticks() };
         var right = new DockPanel();
         SetDock(sections, Dock.Top);
         right.Children.Add(sections);
@@ -187,6 +187,32 @@ public sealed class StudioPage : DockPanel
         Grid.SetColumn(right, 1);
         grid.Children.Add(right);
         return grid;
+    }
+
+    private UIElement Light()
+    {
+        var profile = Profile;
+        var swatch = new Border { Width = 150, Height = 10, CornerRadius = new CornerRadius(5), Margin = new Thickness(0, 10, 0, 10), HorizontalAlignment = HorizontalAlignment.Left };
+        var state = Ui.Label("", 12, Ui.Dim);
+        void Show()
+        {
+            var own = profile.LightBar.Length > 0;
+            swatch.Background = own ? Ui.Brush(profile.LightBar) : Ui.Line;
+            state.Text = own ? $"{profile.Name} uses {profile.LightBar}." : $"{profile.Name} leaves the light as it is.";
+        }
+        // the controller is only told once the colour has stopped changing, not for every pixel of a drag
+        var save = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
+        save.Tick += (_, _) => { save.Stop(); Commit(); };
+        var wheel = new ColorWheel();
+        wheel.Set(profile.LightBar.Length > 0 ? profile.LightBar : "#FFFFFF");
+        wheel.Picked += colour => { profile.LightBar = colour; Show(); save.Stop(); save.Start(); };
+        var card = Ui.Card(Ui.Stack(Ui.Heading("Light bar colour"),
+            Ui.Label("Each profile can have its own colour, so you can tell which one is on. It shows while the profile is active.", 12, Ui.Dim, margin: new Thickness(0, 0, 0, 10)),
+            wheel, swatch, state,
+            Ui.Slider("Brightness", profile.LightBar.Length > 0 ? wheel.Brightness : 1, 0.05, 1, v => wheel.Brightness = v),
+            Ui.Row(Ui.Button("Don't change the light", () => { profile.LightBar = ""; save.Stop(); Commit(); Show(); }))));
+        Show();
+        return card;
     }
 
     private UIElement Sticks()

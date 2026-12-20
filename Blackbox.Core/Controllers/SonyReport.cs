@@ -86,7 +86,39 @@ public static class SonyOutput
         }
         if (sense) { r[0] = 0x31; r[2] = 0x10; r[3] = 0x03; r[5] = small; r[6] = large; }
         else { r[0] = 0x11; r[1] = 0xC0; r[3] = 0x01; r[6] = small; r[7] = large; }
-        // The checksum covers a 0xA2 header byte plus the first 74 bytes.
+        return Signed(r);
+    }
+
+    /// <summary>A report that changes only the light bar.</summary>
+    public static byte[] Light(ControllerKind kind, bool bluetooth, byte red, byte green, byte blue, int reportLength)
+    {
+        var sense = kind == ControllerKind.DualSense;
+        var r = new byte[Math.Max(reportLength, bluetooth ? 78 : sense ? 48 : 32)];
+        int at;
+        if (sense)
+        {
+            // after the header both kinds of connection share one layout: the light flag, then the colour
+            var start = bluetooth ? 3 : 1;
+            (r[0], r[start + 1], at) = (bluetooth ? (byte)0x31 : (byte)0x02, 0x04, start + 44);
+            if (bluetooth) r[2] = 0x10;
+        }
+        else if (bluetooth) (r[0], r[1], r[3], at) = (0x11, 0xC0, 0x02, 8);
+        else (r[0], r[1], at) = (0x05, 0x02, 6);
+        (r[at], r[at + 1], r[at + 2]) = (red, green, blue);
+        return bluetooth ? Signed(r) : r;
+    }
+
+    /// <summary>DualSense over Bluetooth: ends the pad's own light animation so a colour can be set.</summary>
+    public static byte[] ReleaseLight(int reportLength)
+    {
+        var r = new byte[Math.Max(reportLength, 78)];
+        (r[0], r[2], r[3 + 38], r[3 + 41]) = (0x31, 0x10, 0x02, 0x02);
+        return Signed(r);
+    }
+
+    // The checksum covers a 0xA2 header byte plus the first 74 bytes.
+    private static byte[] Signed(byte[] r)
+    {
         var crc = Crc32(Crc32(0xFFFFFFFF, [0xA2]), r.AsSpan(0, 74)) ^ 0xFFFFFFFF;
         System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(r.AsSpan(74), crc);
         return r;

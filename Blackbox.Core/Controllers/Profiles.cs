@@ -52,6 +52,8 @@ public sealed class Profile
     public string Name { get; set; } = "New profile";
     public Tuning Tuning { get; set; } = new();
     public bool SwapSticks { get; set; }
+    /// <summary>The controller's light while this profile is on, as #RRGGBB; empty leaves it alone.</summary>
+    public string LightBar { get; set; } = "";
     /// <summary>Only remapped buttons are stored. An empty list disables the button.</summary>
     public Dictionary<Pad, List<Binding>> Map { get; set; } = [];
     public GyroSettings Gyro { get; set; } = new();

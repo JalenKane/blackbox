@@ -10,7 +10,7 @@ namespace Blackbox.Core;
 public enum ClipResolution { Screen, P1080, P1440, P2160 }
 public enum ClipQuality { Standard, High, Maximum }
 
-public sealed record ClipOptions(int Seconds, int Fps, ClipResolution Resolution, ClipQuality Quality, bool Audio);
+public sealed record ClipOptions(int Seconds, int Fps, ClipResolution Resolution, ClipQuality Quality, bool Audio, bool Mic = false);
 
 /// <summary>The FFmpeg program used for recording. Fetched only when the person asks.</summary>
 public static class Ffmpeg
@@ -61,7 +61,9 @@ public sealed class Recorder : IDisposable
     private const int PieceSeconds = 2;
     private readonly string _ffmpeg;
     private Process? _process;
-    private LoopbackAudio? _audio;
+    private LoopbackAudio? _audio, _mic;
+    /// <summary>Where the microphone comes from.</summary>
+    public Func<LoopbackAudio?> OpenMic { get; set; } = LoopbackAudio.TryOpenMicrophone;
     private string _buffer = "";
     private ClipOptions? _options;
     private readonly Queue<string> _errors = new();
@@ -86,9 +88,10 @@ public sealed class Recorder : IDisposable
 
     /// <summary>Approximate size of one saved clip, from the same bit rate the recorder asks for.</summary>
     public static int EstimateMegabytes(ClipOptions o) =>
-        (int)Math.Round((Megabits(o) * 1_000_000.0 + (o.Audio ? 192_000 : 0)) * o.Seconds / 8 / 1_048_576);
+        (int)Math.Round((Megabits(o) * 1_000_000.0 + (o.Audio || o.Mic ? 192_000 : 0)) * o.Seconds / 8 / 1_048_576);
 
-    public static List<string> Arguments(ClipOptions o, string encoder, string buffer, string? audioPipe, (int Rate, int Channels) audio)
+    public static List<string> Arguments(ClipOptions o, string encoder, string buffer, string? audioPipe, (int Rate, int Channels) audio,
+        string? micPipe = null, (int Rate, int Channels) mic = default)
     {
         var source = $"ddagrab=framerate={o.Fps}";
         // The graphics card encodes captured frames directly; resizing or a non-NVIDIA encoder needs them in main memory.
@@ -96,13 +99,16 @@ public sealed class Recorder : IDisposable
         else if (!encoder.EndsWith("nvenc")) source += ",hwdownload,format=bgra,format=nv12";
 
         var args = new List<string> { "-hide_banner", "-loglevel", "error", "-y", "-thread_queue_size", "512", "-f", "lavfi", "-i", source };
-        if (audioPipe != null)
-            args.AddRange(["-thread_queue_size", "1024", "-f", "f32le", "-ar", audio.Rate.ToString(), "-ac", audio.Channels.ToString(), "-i", audioPipe]);
+        var sounds = new[] { (Pipe: audioPipe, Format: audio), (Pipe: micPipe, Format: mic) }.Where(x => x.Pipe != null).ToList();
+        foreach (var (pipeName, format) in sounds)
+            args.AddRange(["-thread_queue_size", "1024", "-probesize", "32", "-analyzeduration", "0", "-f", "f32le", "-ar", format.Rate.ToString(), "-ac", format.Channels.ToString(), "-i", pipeName!]);
+        // two sounds are mixed into one track, each at its own level
+        if (sounds.Count == 2) args.AddRange(["-filter_complex", "[1:a]aresample=48000[game];[2:a]aresample=48000[voice];[game][voice]amix=inputs=2:duration=longest:normalize=0[sound]", "-map", "0:v", "-map", "[sound]"]);
         args.AddRange(["-c:v", encoder]);
         if (encoder.EndsWith("nvenc")) args.AddRange(["-preset", "p2"]);
         var bits = $"{Megabits(o)}M";
         args.AddRange(["-b:v", bits, "-maxrate", bits, "-force_key_frames", $"expr:gte(t,n_forced*{PieceSeconds})"]);
-        if (audioPipe != null) args.AddRange(["-c:a", "aac", "-b:a", "192k", "-ac", "2"]);
+        if (sounds.Count > 0) args.AddRange(["-c:a", "aac", "-b:a", "192k", "-ac", "2"]);
         args.AddRange(["-f", "segment", "-segment_time", PieceSeconds.ToString(), "-segment_format", "mpegts", "-reset_timestamps", "1",
             "-segment_wrap", (o.Seconds / PieceSeconds + 3).ToString(), Path.Combine(buffer, "piece%04d.ts")]);
         return args;
@@ -132,24 +138,20 @@ public sealed class Recorder : IDisposable
     {
         _errors.Clear();
         _audio?.Dispose();
-        _audio = null;
-        string? pipe = null;
-        (int, int) format = (48000, 2);
-        NamedPipeServerStream? server = null;
-        if (options.Audio && LoopbackAudio.TryOpen() is { } capture)
-        {
-            var name = "blackbox-audio-" + Guid.NewGuid().ToString("N");
-            server = new NamedPipeServerStream(name, PipeDirection.Out, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 0, 1 << 20);
-            (_audio, pipe, format) = (capture, @"\\.\pipe\" + name, (capture.Rate, capture.Channels));
-        }
+        _mic?.Dispose();
+        _audio = options.Audio ? LoopbackAudio.TryOpen() : null;
+        _mic = options.Mic ? OpenMic() : null;
+        var (server, pipe, format) = Pipe(_audio);
+        var (micServer, micPipe, micFormat) = Pipe(_mic);
 
         var psi = new ProcessStartInfo(_ffmpeg) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardError = true };
-        foreach (var a in Arguments(options, encoder, _buffer, pipe, format)) psi.ArgumentList.Add(a);
+        foreach (var a in Arguments(options, encoder, _buffer, pipe, format, micPipe, micFormat)) psi.ArgumentList.Add(a);
         var process = Process.Start(psi)!;
         process.ErrorDataReceived += (_, e) => { if (e.Data != null) lock (_errors) _errors.Enqueue(e.Data); };
         process.BeginErrorReadLine();
         _process = process;
         if (server != null) _ = _audio!.Feed(server);
+        if (micServer != null) _ = _mic!.Feed(micServer);
 
         for (var i = 0; i < 30 && !process.HasExited; i++)
         {
@@ -159,6 +161,14 @@ public sealed class Recorder : IDisposable
         if (!process.HasExited) return true;
         Stop();
         return false;
+    }
+
+    private static (NamedPipeServerStream? Server, string? Path, (int, int) Format) Pipe(LoopbackAudio? source)
+    {
+        if (source == null) return (null, null, (48000, 2));
+        var name = "blackbox-audio-" + Guid.NewGuid().ToString("N");
+        var server = new NamedPipeServerStream(name, PipeDirection.Out, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 0, 1 << 20);
+        return (server, @"\\.\pipe\" + name, (source.Rate, source.Channels));
     }
 
     /// <returns>Path of the saved clip.</returns>
@@ -214,7 +224,8 @@ public sealed class Recorder : IDisposable
             _process = null;
         }
         _audio?.Dispose();
-        _audio = null;
+        _mic?.Dispose();
+        _audio = _mic = null;
     }
 
     /// <summary>A crash can leave the recorder running; only copies of our own program are stopped.</summary>

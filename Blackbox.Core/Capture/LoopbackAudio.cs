@@ -18,12 +18,17 @@ public sealed class LoopbackAudio : IDisposable
     private LoopbackAudio(IAudioClient client, IAudioCaptureClient capture, int rate, int channels, int block) =>
         (_client, _capture, Rate, Channels, _block) = (client, capture, rate, channels, block);
 
-    public static LoopbackAudio? TryOpen()
+    public static LoopbackAudio? TryOpen() => Open(microphone: false);
+
+    /// <summary>The default microphone, for people who turn it on for their clips.</summary>
+    public static LoopbackAudio? TryOpenMicrophone() => Open(microphone: true);
+
+    private static LoopbackAudio? Open(bool microphone)
     {
         try
         {
             var enumerator = (IMMDeviceEnumerator)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("BCDE0395-E52F-467C-8E3D-C4579291692E"))!)!;
-            if (enumerator.GetDefaultAudioEndpoint(0, 0, out var device) != 0) return null;
+            if (enumerator.GetDefaultAudioEndpoint(microphone ? 1 : 0, 0, out var device) != 0) return null;
             var iid = typeof(IAudioClient).GUID;
             if (device.Activate(ref iid, 23, IntPtr.Zero, out var o) != 0) return null;
             var client = (IAudioClient)o;
@@ -36,7 +41,7 @@ public sealed class LoopbackAudio : IDisposable
                 var block = (int)Marshal.ReadInt16(format, 12);
                 if (Marshal.ReadInt16(format, 14) != 32) return null; // the Windows mixer is 32-bit float
                 const int loopback = 0x00020000;
-                if (client.Initialize(0, loopback, 5_000_000, 0, format, IntPtr.Zero) != 0) return null;
+                if (client.Initialize(0, microphone ? 0 : loopback, 5_000_000, 0, format, IntPtr.Zero) != 0) return null;
                 var service = typeof(IAudioCaptureClient).GUID;
                 if (client.GetService(ref service, out var c) != 0) return null;
                 return new LoopbackAudio(client, (IAudioCaptureClient)c, rate, channels, block);
@@ -45,7 +50,7 @@ public sealed class LoopbackAudio : IDisposable
         }
         catch (Exception e) when (e is COMException or InvalidCastException)
         {
-            Log.Warn("Game audio cannot be captured: " + e.Message);
+            Log.Warn((microphone ? "The microphone" : "Game audio") + " cannot be captured: " + e.Message);
             return null;
         }
     }

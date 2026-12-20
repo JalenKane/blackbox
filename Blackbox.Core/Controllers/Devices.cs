@@ -18,6 +18,8 @@ public abstract class Device : IDisposable
     public List<string> InstanceIds { get; } = [];
     public abstract PadState Read();
     public virtual void Rumble(byte large, byte small) { }
+    /// <summary>Colours the light bar, on controllers that have one.</summary>
+    public virtual void Light(byte red, byte green, byte blue) { }
     public virtual void Dispose() { }
 }
 
@@ -79,12 +81,24 @@ public sealed class SonyDevice : Device
 
     public override PadState Read() { lock (_gate) return _state; }
 
-    public override void Rumble(byte large, byte small)
+    public override void Rumble(byte large, byte small) => Send(() => SonyOutput.Rumble(Kind, _bluetooth, large, small, _outputLength));
+
+    private bool _lightTaken;
+
+    public override void Light(byte red, byte green, byte blue)
+    {
+        // over Bluetooth a DualSense keeps its own blue light until told to let go of it
+        if (_bluetooth && Kind == ControllerKind.DualSense && !_lightTaken) Send(() => SonyOutput.ReleaseLight(_outputLength));
+        _lightTaken = true;
+        Send(() => SonyOutput.Light(Kind, _bluetooth, red, green, blue, _outputLength));
+    }
+
+    private void Send(Func<byte[]> make)
     {
         if (!Connected) return;
         try
         {
-            var report = SonyOutput.Rumble(Kind, _bluetooth, large, small, _outputLength);
+            var report = make();
             lock (_stream)
             {
                 _stream.Write(report, 0, report.Length);

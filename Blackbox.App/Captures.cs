@@ -47,7 +47,7 @@ public sealed class CaptureService : IDisposable
         return Directory.Exists(earlier) ? earlier : Path.Combine(root, "STXCORE Captures");
     }
 
-    private ClipOptions Options => new(_settings.ClipSeconds, _settings.ClipFps, _settings.ClipResolution, _settings.ClipQuality, _settings.ClipAudio);
+    private ClipOptions Options => new(_settings.ClipSeconds, _settings.ClipFps, _settings.ClipResolution, _settings.ClipQuality, _settings.ClipAudio, _settings.ClipMic);
 
     public async void SetGame(string? title)
     {
@@ -237,6 +237,7 @@ public sealed class CapturesPage : ScrollViewer
         void Gallery()
         {
             gallery.Children.Clear();
+            ClipPreviews.Keep(new[] { "Clips", "Screenshots" }.Select(f => Path.Combine(captures.Folder, f)).Where(Directory.Exists).SelectMany(f => Directory.GetFiles(f, "*.mp4")));
             var files = new[] { "Clips", "Screenshots" }.Select(f => Path.Combine(captures.Folder, f)).Where(Directory.Exists)
                 .SelectMany(f => new DirectoryInfo(f).GetFiles()).Where(f => f.Extension is ".mp4" or ".png")
                 .OrderByDescending(f => f.LastWriteTime).Take(48).ToList();
@@ -257,6 +258,7 @@ public sealed class CapturesPage : ScrollViewer
             Ui.Label($"Your screen is {System.Windows.Forms.Screen.PrimaryScreen?.Bounds.Width}×{System.Windows.Forms.Screen.PrimaryScreen?.Bounds.Height}. "
                      + "Choosing more than the screen shows enlarges the picture, and a higher frame rate than the screen refreshes repeats frames.", 11, Ui.Dim),
             Ui.Check("Record game and PC sound", settings.ClipAudio, v => { settings.ClipAudio = v; Apply(); }),
+            Ui.Check("Record my microphone too", settings.ClipMic, v => { settings.ClipMic = v; Apply(); }),
             Ui.Check("Record automatically while a game is running", settings.ClipAutoRecord, v => { settings.ClipAutoRecord = v; settings.Save(); }));
 
         var folder = Ui.Label(captures.Folder, 11, Ui.Dim);
@@ -315,6 +317,13 @@ public sealed class CapturesPage : ScrollViewer
         Status();
     }
 
+    private static async void FillPreview(FileInfo file, Grid view, TextBlock details)
+    {
+        var (picture, length) = await ClipPreviews.Get(file);
+        if (picture != null) view.Children.Insert(0, new Image { Source = picture, Stretch = Stretch.UniformToFill });
+        if (length.Length > 0) details.Text = $"Clip · {length} · {file.Length / 1048576.0:0.0} MB";
+    }
+
     private static UIElement Tile(FileInfo file, Action removed)
     {
         var clip = file.Extension == ".mp4";
@@ -337,11 +346,13 @@ public sealed class CapturesPage : ScrollViewer
         if (picture != null) view.Children.Add(new Image { Source = picture, Stretch = Stretch.UniformToFill });
         else view.Children.Add(new TextBlock { Text = "▶", FontSize = 34, Foreground = Ui.Accent, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
 
+        var details = Ui.Label($"{(clip ? "Clip" : "Screenshot")} · {file.Length / 1048576.0:0.0} MB", 10, Ui.Dim);
+        if (clip) FillPreview(file, view, details);
         var button = new Button
         {
             Style = (Style)Application.Current.Resources["Ghost"], Height = double.NaN, Margin = new Thickness(0, 0, 10, 6), ToolTip = "Open",
             Content = Ui.Stack(view, Ui.Label(Path.GetFileNameWithoutExtension(file.Name), 10),
-                Ui.Label($"{(clip ? "Clip" : "Screenshot")} · {file.Length / 1048576.0:0.0} MB", 10, Ui.Dim))
+                details)
         };
         button.MaxWidth = 250;
         button.Click += (_, _) =>

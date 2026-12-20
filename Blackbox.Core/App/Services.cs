@@ -128,6 +128,7 @@ public sealed class AppSettings
     public bool ShareGame { get; set; } = true;
     public bool FriendAlerts { get; set; } = true;
     public bool TourSeen { get; set; }
+    public bool ClipMic { get; set; }
     public bool DeadzoneOn { get; set; }
     public bool DeadzoneOnlyInGame { get; set; }
     public OverlayPosition DeadzonePosition { get; set; } = OverlayPosition.TopRight;

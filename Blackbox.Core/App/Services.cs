@@ -356,7 +356,19 @@ public static class Updater
             throw new InvalidDataException("The download did not match its checksum.");
         var file = Path.Combine(Directory.CreateTempSubdirectory("blackbox-update-").FullName, "BLACKBOX-Setup.exe");
         await File.WriteAllBytesAsync(file, bytes);
-        Process.Start(new ProcessStartInfo(file) { UseShellExecute = true })?.Dispose();
+        var setup = Process.Start(new ProcessStartInfo(file) { UseShellExecute = true });
+        // The installer reopens STXCORE itself. If it could not (it was cancelled, or hit a problem), this brings the app back
+        // once the installer is done, so an update never leaves people with a closed app.
+        try
+        {
+            if (setup != null && Environment.ProcessPath is { } app && Path.GetFileName(app).Equals("BLACKBOX.exe", StringComparison.OrdinalIgnoreCase))
+            {
+                var script = $"Wait-Process -Id {setup.Id} -ErrorAction SilentlyContinue; Start-Sleep -Seconds 3; if (-not (Get-Process BLACKBOX -ErrorAction SilentlyContinue)) {{ Start-Process -FilePath '{app.Replace("'", "''")}' }}";
+                Process.Start(new ProcessStartInfo("powershell.exe", $"-NoProfile -WindowStyle Hidden -Command \"{script}\"") { CreateNoWindow = true, UseShellExecute = false })?.Dispose();
+            }
+        }
+        catch (Exception e) { Log.Warn("Relaunch helper: " + e.Message); }
+        setup?.Dispose();
     }
 
     /// <summary>Copies a download, reporting how much of it has arrived, from 0 to 1.</summary>

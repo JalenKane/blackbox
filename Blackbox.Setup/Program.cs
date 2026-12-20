@@ -102,6 +102,9 @@ public static class Program
             && !SpeechSetup.Install().GetAwaiter().GetResult())
             Dialog.Info("You can try again from the Captures page.", "Speech recognition was not added");
         Process.Start(new ProcessStartInfo(app) { UseShellExecute = true });
+        // If it did not stay open (an old copy still shutting down held the single-instance lock), start it once more.
+        Thread.Sleep(4000);
+        if (!Running()) Process.Start(new ProcessStartInfo(app) { UseShellExecute = true });
     }
 
     /// <summary>Shortcuts and the uninstaller from before the app was renamed.</summary>

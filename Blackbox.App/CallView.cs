@@ -1,4 +1,6 @@
 using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -32,6 +34,7 @@ public sealed class CallView : IDisposable
     private readonly ContentControl _home;
     private WebView2? _web;
     private Window? _popped;
+    private SharingBanner? _banner;
 
     /// <summary>A call has begun (true) or is gone (false), so the app can show or hide its Call page.</summary>
     public event Action<bool>? Shown;
@@ -88,6 +91,7 @@ public sealed class CallView : IDisposable
                     else if (asked == "close") Close();
                 });
             };
+            _banner = new SharingBanner((int)core.BrowserProcessId, new Uri(ours).Host);
             core.Navigate(address);
             return true;
         }
@@ -132,6 +136,8 @@ public sealed class CallView : IDisposable
     {
         if (_web is not { } web) return;
         _web = null;
+        _banner?.Dispose();
+        _banner = null;
         var window = _popped;
         _popped = null;
         if (window != null) { window.Content = null; window.Close(); }
@@ -147,5 +153,45 @@ public sealed class CallView : IDisposable
         // a moment for the page to tell the other side
         if (_web != null) System.Threading.Thread.Sleep(250);
         Close();
+    }
+}
+
+/// <summary>
+/// While a screen is shared the engine puts up a "... is sharing your screen" bar, and has no setting to stop it.
+/// The call screen already shows that you are sharing, so the bar is hidden the moment it appears.
+/// Only a window of our own engine whose title names our own site is touched.
+/// </summary>
+internal sealed class SharingBanner : IDisposable
+{
+    private delegate void WinEvent(IntPtr hook, uint what, IntPtr window, int item, int child, uint thread, uint time);
+
+    [DllImport("user32.dll")] private static extern IntPtr SetWinEventHook(uint min, uint max, IntPtr module, WinEvent call, int process, uint thread, uint flags);
+    [DllImport("user32.dll")] private static extern bool UnhookWinEvent(IntPtr hook);
+    [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr window, int how);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr window, StringBuilder text, int most);
+
+    private readonly WinEvent _seen; // held so it is not collected while Windows can still call it
+    private readonly IntPtr _shown, _named;
+
+    /// <summary>Must be made and disposed on the UI thread, which is where Windows calls back.</summary>
+    public SharingBanner(int process, string site)
+    {
+        _seen = (_, _, window, item, _, _, _) =>
+        {
+            if (item != 0 || window == IntPtr.Zero) return; // the window itself, not something inside it
+            var title = new StringBuilder(256);
+            GetWindowText(window, title, title.Capacity);
+            // the bar reads "<our address> is sharing your screen." in the PC's language; a plain address has no spaces
+            var text = title.ToString();
+            if (text.Contains(' ') && text.Contains(site, StringComparison.OrdinalIgnoreCase)) ShowWindow(window, 0);
+        };
+        _shown = SetWinEventHook(0x8002, 0x8002, IntPtr.Zero, _seen, process, 0, 0); // shown
+        _named = SetWinEventHook(0x800C, 0x800C, IntPtr.Zero, _seen, process, 0, 0); // title set
+    }
+
+    public void Dispose()
+    {
+        UnhookWinEvent(_shown);
+        UnhookWinEvent(_named);
     }
 }

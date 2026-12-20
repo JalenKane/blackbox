@@ -1,3 +1,4 @@
+import { worklet, wasm } from "./rnnoise.js";
 // Voice calls between friends. The sound goes straight between the two PCs (WebRTC, encrypted);
 // this only passes along how to reach each other, rings the other person and says when a call is over.
 //
@@ -31,8 +32,10 @@ export async function callWindow(request, path, body, db) {
     // the picture is big, so it is only sent when asked for
     const other = calling ? call.callee : call.caller;
     const face = new URL(request.url).searchParams.has("picture") ? await db.prepare("SELECT data FROM avatars WHERE name = ?").bind(other).first() : null;
+    const me = calling ? call.caller : call.callee;
+    const own = new URL(request.url).searchParams.has("picture") ? await db.prepare("SELECT data FROM avatars WHERE name = ?").bind(me).first() : null;
     return reply(200, {
-      picture: face ? face.data : "",
+      picture: face ? face.data : "", mine: own ? own.data : "", me,
       role: calling ? "caller" : "callee", other: calling ? call.callee : call.caller, ended: !!call.ended,
       offer: calling ? "" : call.offer, answer: calling ? call.answer : "",
       missed: !call.answered && call.at < now() - RING,
@@ -119,12 +122,10 @@ const html = `<!doctype html>
         <video id="myVideo" autoplay playsinline muted hidden></video>
       </div>
       <button id="watch" hidden>Watch their screen</button>
-      <div id="face" title="Right-click for volume">?</div>
+      <div class="faces"><div id="face" title="Right-click for volume">?</div><div id="myFace" title="You">?</div></div>
       <h1 id="who">STXCORE</h1>
       <p id="state" role="status">Getting your microphone...</p>
       <div id="quality" title="Ping and lost sound" hidden><i></i><i></i><i></i><i></i><span id="ping"></span></div>
-      <canvas id="wave" width="360" height="44" aria-hidden="true"></canvas>
-      <p class="small">VOICE ACTIVITY</p>
     </div>
     <div id="buttons">
       <button id="mute" class="tool" disabled aria-label="Mute" title="Mute"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/><path class="slash" d="M4 4l16 16"/></svg><span>Mute</span></button>
@@ -194,6 +195,12 @@ main { flex:1; min-width:0; display:flex; flex-direction:column; }
 .kind { font-size:11px; font-weight:700; letter-spacing:1.5px; color:#9d86ff; }
 .kind span { display:inline-block; width:6px; height:6px; border-radius:50%; background:#8b6cff; margin:0 8px 1px; }
 #face { flex:none; width:128px; height:128px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:58px; font-weight:700; background:#241d3f; border:3px solid #6d4cff; box-shadow:0 0 34px #6d4cff55; position:relative; }
+.faces { display:flex; gap:22px; align-items:center; justify-content:center; flex:none; }
+#myFace { flex:none; width:128px; height:128px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:58px; font-weight:700; background:#241d3f; border:3px solid #6d4cff; }
+#myFace img { width:100%; height:100%; border-radius:50%; object-fit:cover; }
+#face, #myFace { transition:box-shadow .12s, border-color .12s; }
+#face.talking, #myFace.talking { border-color:#3ddc97; box-shadow:0 0 0 5px #3ddc97, 0 0 30px #3ddc97aa; }
+#theirCam.talking, #myVideo.talking { outline:3px solid #3ddc97; }
 #face.live::after { content:""; position:absolute; right:6px; bottom:8px; width:18px; height:18px; border-radius:50%; background:#3ddc97; border:3px solid #0b0a12; }
 #face img { width:100%; height:100%; border-radius:50%; object-fit:cover; }
 #videos { width:100%; display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:10px; }
@@ -209,8 +216,9 @@ main { flex:1; min-width:0; display:flex; flex-direction:column; }
 #menu input { width:100%; accent-color:#7c5cff; }
 #theirCam { width:min(360px,100%); max-height:34vh; }
 #myVideo { width:150px; max-height:110px; opacity:.9; border:1px solid #6d4cff; }
-#stage.video #face { display:none; }
-#stage.video #wave, #stage.video .small { display:none; }
+#stage.video #face, #stage.video #myFace { width:52px; height:52px; font-size:22px; }
+#stage.video #face::after { display:none; }
+#stage.video .small { display:none; }
 h1 { font-size:24px; }
 #state { color:#a7a3bd; min-height:20px; max-width:340px; }
 #quality { display:flex; align-items:flex-end; gap:3px; font-size:12px; font-weight:600; color:#3ddc97; }
@@ -263,7 +271,7 @@ const app = window.chrome && window.chrome.webview;
 let peer, mic, over = false, started = Date.now(), answered = false, connectedAt = 0, other = "";
 let audio, sender, gateNode, rumble, micSource, micGain, micOut, micLevel, theirs, theirLevel, boost, boosted, tones;
 let muted = false, deaf = false, line, camTrack, screenTrack, camSender, screenSender, unread = 0, lost = 0, got = 0, sureTimer;
-let voiceSlot, screenSoundSender, soundTrack, watched = true, closed = false, sharingToThem = false, hushed = 100;
+let denoiser, voiceSlot, screenSoundSender, soundTrack, watched = true, closed = false, sharingToThem = false, hushed = 100;
 
 const number = (name, usual, most) => {
   const v = Number(chosen.get(name) ?? usual);
@@ -293,19 +301,31 @@ async function devices() {
 
 const listen = (id) => navigator.mediaDevices.getUserMedia({ audio: {
   ...(id ? { deviceId: { exact: id } } : {}), echoCancellation: true, autoGainControl: true,
-  noiseSuppression: strength() > 0, voiceIsolation: strength() > 0 } });
+  // the browser's own filter only when ours could not load; one after the other sounds hollow
+  noiseSuppression: strength() > 0 && !denoiser, voiceIsolation: strength() > 0 && !denoiser } });
 
 function tune() {
   for (const id of ["volume", "isolation", "level", "gain"]) $(id + "Text").value = $(id).value + "%";
   if (rumble) rumble.frequency.value = strength() ? 60 + 100 * strength() : 10;
   if (micGain) micGain.gain.value = $("gain").value / 100;
-  if (gateNode) gateNode.port.postMessage({ level: $("level").value / 100, strength: strength() });
+  if (gateNode) gateNode.port.postMessage({ level: $("level").value / 100, strength: strength(), spectral: !denoiser });
+  route();
+}
+
+// with suppression on, the AI filter sits between the rumble cut and the gate
+function route() {
+  if (!denoiser || denoiser.on === strength() > 0) return;
+  denoiser.on = strength() > 0;
+  rumble.disconnect();
+  denoiser.disconnect();
+  if (denoiser.on) rumble.connect(denoiser).connect(gateNode);
+  else rumble.connect(gateNode);
 }
 
 // the mic goes through the filter; if this browser can't, it is sent as it is
 async function filter() {
   try {
-    audio = audio || new AudioContext();
+    audio = audio || new AudioContext({ sampleRate: 48000 }); // the rate the AI filter was trained on
     await Promise.race([audio.resume(), new Promise((r) => setTimeout(r, 1000))]);
     if (audio.state !== "running") return; // a stopped filter would send silence
     await audio.audioWorklet.addModule("/call-gate.js");
@@ -316,6 +336,15 @@ async function filter() {
     micLevel = new AnalyserNode(audio, { fftSize: 256 });
     micGain.connect(rumble).connect(gateNode).connect(micOut);
     gateNode.connect(micLevel);
+    try {
+      const file = await fetch("/rnnoise.wasm");
+      if (!file.ok) throw new Error("no filter");
+      const wasmBinary = await file.arrayBuffer();
+      await audio.audioWorklet.addModule("/call-rnnoise.js");
+      denoiser = new AudioWorkletNode(audio, "@sapphi-red/web-noise-suppressor/rnnoise",
+        { channelCount: 1, channelCountMode: "explicit", outputChannelCount: [1], processorOptions: { maxChannels: 1, wasmBinary } });
+    } catch { denoiser = undefined; } // the older filter still works without it
+    tune();
   } catch { micOut = undefined; }
 }
 
@@ -368,21 +397,19 @@ function loudnessOf(analyser) {
   return Math.min(1, Math.sqrt(total / samples.length) * 6);
 }
 
-const heard = new Array(60).fill(0);
+// a ring lights up round whoever is talking; it stays a moment so it doesn't flicker between words
+const spoke = [0, 0];
+function ring(who, level, elements) {
+  if (level > 0.06) spoke[who] = Date.now();
+  for (const id of elements) $(id).classList.toggle("talking", Date.now() - spoke[who] < 350);
+}
 function draw() {
   if (over) return;
   const mine = muted || deaf ? 0 : loudnessOf(micLevel);
   $("meter").firstChild.style.width = Math.round(mine * 100) + "%";
   $("inLevel").textContent = "Input level: " + Math.round(mine * 100) + "%";
-  heard.push(Math.max(mine, deaf ? 0 : loudnessOf(theirLevel)));
-  heard.shift();
-  const pen = $("wave").getContext("2d");
-  pen.clearRect(0, 0, 360, 44);
-  heard.forEach((v, i) => {
-    const h = 3 + v * 38;
-    pen.fillStyle = v > 0.04 ? "#8b6cff" : "#3a3654";
-    pen.fillRect(i * 6, 22 - h / 2, 3, h);
-  });
+  ring(0, mine, ["myFace", "myVideo"]);
+  ring(1, loudnessOf(theirLevel), ["face", "theirCam"]);
 }
 const drawing = setInterval(draw, 80);
 
@@ -645,6 +672,13 @@ async function start() {
     image.src = "data:image/jpeg;base64," + first.picture;
     $("face").replaceChildren(image);
   }
+  $("myFace").textContent = (first.me || "?").slice(0, 1).toUpperCase();
+  if (first.mine) {
+    const image = new Image();
+    image.alt = "";
+    image.src = "data:image/jpeg;base64," + first.mine;
+    $("myFace").replaceChildren(image);
+  }
   try {
     mic = await listen(""); // names of devices are only given out once the mic is allowed
     await devices();
@@ -672,7 +706,7 @@ async function start() {
     loudness();
   };
   peer.onconnectionstatechange = () => {
-    if (peer.connectionState === "connected") { connectedAt = connectedAt || Date.now(); $("face").className = "live"; say(clockText(0)); }
+    if (peer.connectionState === "connected") { connectedAt = connectedAt || Date.now(); $("face").classList.add("live"); say(clockText(0)); }
     else if (peer.connectionState === "failed") finish("Your two networks would not connect directly. Try Discord for this one.", true);
     else if (peer.connectionState === "disconnected") say("Reconnecting...");
   };
@@ -831,7 +865,7 @@ start().catch((e) => finish(e.message, false));`;
 const gate = `// runs on the audio thread. Learns the steady noise in each pitch band and takes it out, also while you talk,
 // then shuts out what is left between words.
 class Gate extends AudioWorkletProcessor {
-  floor = 0.003; gain = 1; hold = 0; level = 0.65; strength = 0.7;
+  floor = 0.003; gain = 1; hold = 0; level = 0.65; strength = 0.7; spectral = true;
 
   constructor() {
     super();
@@ -886,7 +920,7 @@ class Gate extends AudioWorkletProcessor {
       // the quietest this band gets is the noise; it may creep up slowly in case the room gets louder
       if (this.noise[b] < 0) { if (power > 0) this.noise[b] = power; }
       else this.noise[b] = power < this.noise[b] ? 0.9 * this.noise[b] + 0.1 * power : this.noise[b] * 1.0015;
-      const want = this.strength ? Math.max(least, 1 - (over * Math.max(0, this.noise[b])) / (power + 1e-12)) : 1;
+      const want = this.strength && this.spectral ? Math.max(least, 1 - (over * Math.max(0, this.noise[b])) / (power + 1e-12)) : 1;
       // opens fast so words are not clipped, closes gently so it doesn't warble
       this.keep[b] += (want - this.keep[b]) * (want > this.keep[b] ? 0.7 : 0.25);
       re[b] *= this.keep[b]; im[b] *= this.keep[b];
@@ -924,6 +958,8 @@ registerProcessor("gate", Gate);`;
 
 const files = {
   "/call-gate.js": [gate, "text/javascript; charset=utf-8"],
+  "/call-rnnoise.js": [worklet, "text/javascript; charset=utf-8"],
+  "/rnnoise.wasm": [wasm, "application/wasm"],
   "/call": [html, "text/html; charset=utf-8"],
   "/call.css": [css, "text/css; charset=utf-8"],
   "/call-app.js": [script, "text/javascript; charset=utf-8"],
@@ -936,7 +972,7 @@ export function callFile(path) {
     headers: {
       "content-type": type,
       "cache-control": "no-store",
-      "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; media-src 'self' blob: mediastream:; img-src data:; frame-ancestors 'none'; base-uri 'none'",
+      "content-security-policy": "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; media-src 'self' blob: mediastream:; img-src data:; frame-ancestors 'none'; base-uri 'none'",
       "permissions-policy": "microphone=(self), camera=(self), display-capture=(self)",
       "referrer-policy": "no-referrer",
       "x-content-type-options": "nosniff",

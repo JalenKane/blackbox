@@ -105,6 +105,25 @@ public static partial class Account
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { return true; }
     }
 
+    public static async Task ChangePassword(string current, string next)
+    {
+        var name = Name;
+        var (key, newKey) = await Task.Run(() => (Key(name, current), Key(name, next)));
+        var (status, body) = await Call(HttpMethod.Post, "/password", new { key, newKey }, Load()?.Token);
+        if (status != HttpStatusCode.OK) throw new AccountProblem(Problem(body));
+    }
+
+    /// <summary>For the owner: gives someone a new password to sign in with.</summary>
+    /// <returns>The password, to pass on to them. It is not kept anywhere.</returns>
+    public static async Task<string> ResetPassword(string name)
+    {
+        // no letters or numbers that look alike
+        var password = RandomNumberGenerator.GetString("abcdefghjkmnpqrstuvwxyz23456789", 12);
+        var key = await Task.Run(() => Key(name, password));
+        var (status, body) = await Call(HttpMethod.Post, "/admin/password", new { name, key }, Load()?.Token);
+        return status == HttpStatusCode.OK ? password : throw new AccountProblem(Problem(body));
+    }
+
     public static async Task<OwnerStats> Stats()
     {
         var (status, body) = await Call(HttpMethod.Get, "/admin/stats", null, Load()?.Token);

@@ -1,4 +1,4 @@
-// Runs the worker against an in-memory copy of the database: node server/test.mjs
+﻿// Runs the worker against an in-memory copy of the database: node server/test.mjs
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import worker from "./worker.js";
@@ -82,4 +82,17 @@ const wanted = await call("POST", "/friends/request", { name: "ann" }, bob.token
 const asking = await call("POST", "/presence", { game: "" }, ann.token);
 check("someone asking to be your friend shows their picture", wanted.status === 200 && asking.pictures.Bob === set.mine && (await call("GET", "/avatar?name=BOB", null, ann.token)).data === jpeg);
 check("a picture can be removed", (await call("POST", "/avatar", { data: "" }, bob.token)).mine === 0 && (await call("GET", "/avatar?name=bob", null, ann.token)).status === 404);
+const third = "c".repeat(64), fourth = "d".repeat(64), pc5 = "5".repeat(32);
+const cat = await call("POST", "/register", { name: "cat", key, device: pc5, version });
+check("only the owner can reset a password", (await call("POST", "/admin/password", { name: "cat", key: third }, ann.token)).status === 403);
+check("the owner cannot reset their own this way", (await call("POST", "/admin/password", { name: "owner", key: third }, owner.token)).status === 400);
+await call("POST", "/admin/password", { name: "CAT", key: third }, owner.token);
+check("a reset signs them out and replaces the password", (await call("POST", "/presence", { game: "" }, cat.token)).status === 401
+  && (await call("POST", "/login", { name: "cat", key, device: pc5, version })).status === 401);
+const back = await call("POST", "/login", { name: "cat", key: third, device: pc5, version });
+check("the temporary password works", back.status === 200);
+check("changing a password needs the current one", (await call("POST", "/password", { key, newKey: fourth }, back.token)).status === 403);
+check("a password can be changed", (await call("POST", "/password", { key: third, newKey: fourth }, back.token)).status === 200
+  && (await call("POST", "/presence", { game: "" }, back.token)).status === 200
+  && (await call("POST", "/login", { name: "cat", key: fourth, device: pc5, version })).status === 200);
 process.exit(failed ? 1 : 0);

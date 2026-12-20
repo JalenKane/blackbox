@@ -462,14 +462,18 @@ public sealed class SystemPage : ScrollViewer
             Ui.Card(Ui.Stack(Ui.Heading("Startup and background"), startup, background)),
             Ui.Card(Ui.Stack(Ui.Heading("Settings backup"), summary, backup)),
             Ui.Card(Ui.Stack(Ui.Heading("Updates"), Ui.Row(updateButton))),
+            Account.SignedIn ? Ui.Card(Ui.Stack(Ui.Heading("Account"), Ui.Row(Ui.Button("Change password…", () => new PasswordWindow().ShowDialog())))) : new Border(),
             Ui.Card(Ui.Stack(Ui.Heading("Compatibility and diagnostics"), checks,
-                Ui.Row(Ui.Button("Run checks again", RunChecks), Ui.Button("Save report…", () =>
+                Ui.Row(Ui.Button("Run checks again", RunChecks)))),
+            Ui.Card(Ui.Stack(Ui.Heading("Report a problem"),
+                Ui.Label("Saves one file with your app version, the checks above and the log, with your Windows and PC names taken out. Send it to whoever gave you STXCORE.", 12, Ui.Dim, margin: new Thickness(0, 0, 0, 8)),
+                Ui.Row(Ui.Button("Save report…", () =>
                 {
-                    var d = new SaveFileDialog { Filter = "Text|*.txt", FileName = "STXCORE-diagnostics.txt" };
+                    var d = new SaveFileDialog { Filter = "Text|*.txt", FileName = $"STXCORE-report-{DateTime.Now:yyyy-MM-dd}.txt", InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory) };
                     if (d.ShowDialog() != true) return;
-                    try { File.WriteAllText(d.FileName, SystemChecks.Report(last)); }
+                    try { File.WriteAllText(d.FileName, ProblemReport.Make(SystemChecks.Report(last))); Dialog.Info("Saved. Send that file along with a sentence about what went wrong.", "Report saved"); }
                     catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Dialog.Info(e.Message, "Report not saved"); }
-                })))),
+                }, true)))),
             Ui.Card(Ui.Stack(Ui.Heading("Log"), log)));
         IsVisibleChanged += (_, _) => { if (IsVisible) RunChecks(); };
     }

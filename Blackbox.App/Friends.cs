@@ -13,8 +13,8 @@ namespace Blackbox.App;
 /// <summary>Keeps the friends list fresh, also while STXCORE is in the tray, and pops up when a friend starts a game.</summary>
 public sealed class FriendsService : IDisposable
 {
-    // once a minute keeps the free service within its daily limit
-    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(60) };
+    // every two minutes, five with nobody to watch: this keeps the free service within its daily limit
+    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMinutes(2) };
     private readonly AppSettings _settings;
     private readonly FriendNews _news = new();
     private string _game = "";
@@ -99,6 +99,8 @@ public sealed class FriendsService : IDisposable
     private void Take(FriendList list)
     {
         (List, Problem) = (list, "");
+        var wait = TimeSpan.FromMinutes(list.Friends.Count + list.Incoming.Count + list.Outgoing.Count > 0 ? 2 : 5);
+        if (_timer.Interval != wait) _timer.Interval = wait;
         var news = _news.Update(list);
         if (news.Count > 0 && _settings.FriendAlerts) Toast.Show("Friends", string.Join("\n", news.Take(4)));
         foreach (var who in _news.NewRequests) RequestPopup.Add(this, who);
@@ -340,7 +342,7 @@ public sealed class FriendsPage : ScrollViewer
             return;
         }
         _pictureNote.Text = "Uploading...";
-        _pictureNote.Text = await _service.SetPicture(jpeg) ? "Saved. Your friends see it within a minute." : _service.Problem;
+        _pictureNote.Text = await _service.SetPicture(jpeg) ? "Saved. Your friends see it within a few minutes." : _service.Problem;
     }
 
     private void RenderMe()

@@ -43,6 +43,24 @@ public static class Log
     }
 }
 
+/// <summary>The file a person sends when something is wrong.</summary>
+public static class ProblemReport
+{
+    /// <summary>Takes this PC's account and computer names out of the text.</summary>
+    public static string Scrub(string text, string profileFolder, string userName, string machineName)
+    {
+        if (profileFolder.Length > 3) text = text.Replace(profileFolder, "%USERPROFILE%", StringComparison.OrdinalIgnoreCase)
+            .Replace(profileFolder.Replace('\\', '/'), "%USERPROFILE%", StringComparison.OrdinalIgnoreCase);
+        foreach (var (word, instead) in new[] { (machineName, "<pc>"), (userName, "<user>") })
+            if (word.Length >= 3) text = System.Text.RegularExpressions.Regex.Replace(text, $@"(?<![A-Za-z0-9]){System.Text.RegularExpressions.Regex.Escape(word)}(?![A-Za-z0-9])", instead, System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        return text;
+    }
+
+    public static string Make(string checks) => Scrub(
+        $"STXCORE {Updater.Current} on Windows {Environment.OSVersion.Version}, {DateTime.Now:yyyy-MM-dd HH:mm}\r\n\r\n{checks}\r\n\r\nLog:\r\n{Log.Tail(500)}\r\n",
+        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Environment.UserName, Environment.MachineName);
+}
+
 public enum OverlayPosition { TopLeft, TopCenter, TopRight, CenterLeft, CenterRight, BottomLeft, BottomCenter, BottomRight }
 public enum OverlayDetail { FpsOnly, Everything }
 

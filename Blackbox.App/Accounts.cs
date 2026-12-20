@@ -56,9 +56,62 @@ public sealed class SignInWindow : Window
                 Ui.Label("Password", margin: new Thickness(0, 10, 0, 2)), password,
                 note,
                 Ui.Row(Ui.Button("Sign in", () => Go(false), true, 38), Ui.Button("Create account", () => Go(true), false, 38)),
-                Ui.Label("Creating an account stores your username, a scrambled form of your password, a random number for this PC, the app version and when you last used it. If you add friends, it also keeps your friends list, any profile picture you upload and, while you allow it, the game you are playing, which they can see. There is no password reset by email.", 11, Ui.Dim))
+                Ui.Label("Creating an account stores your username, a scrambled form of your password, a random number for this PC, the app version and when you last used it. If you add friends, it also keeps your friends list, any profile picture you upload and, while you allow it, the game you are playing, which they can see. There is no password reset by email; the owner can give you a temporary password.", 11, Ui.Dim))
         };
         Loaded += (_, _) => name.Focus();
+    }
+}
+
+public sealed class PasswordWindow : Window
+{
+    public PasswordWindow()
+    {
+        Title = "Change password";
+        Width = 400;
+        SizeToContent = SizeToContent.Height;
+        ResizeMode = ResizeMode.NoResize;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        Background = Ui.Brush("#08090C");
+        FontFamily = new System.Windows.Media.FontFamily("Segoe UI Variable Display, Segoe UI");
+        Ui.DarkTitle(this);
+
+        PasswordBox Box() => new() { Height = 36, MaxLength = 100, Padding = new Thickness(8), Background = Ui.Brush("#171C29"), Foreground = Ui.Text, BorderBrush = Ui.Line };
+        PasswordBox current = Box(), next = Box(), again = Box();
+        var note = Ui.Label("", 12, Ui.Warn);
+        var busy = false;
+
+        async void Save()
+        {
+            if (busy) return;
+            if (next.Password.Length < 8) { note.Text = "Passwords are at least 8 characters."; return; }
+            if (next.Password != again.Password) { note.Text = "The two new passwords are not the same."; return; }
+            busy = true;
+            note.Text = "One moment…";
+            try
+            {
+                await Account.ChangePassword(current.Password, next.Password);
+                Close();
+                Dialog.Info("Your password was changed.", "Done");
+            }
+            catch (Exception e)
+            {
+                Log.Warn("Password: " + e.Message);
+                note.Text = e is AccountProblem ? e.Message : "Could not reach the service. Check your internet.";
+            }
+            busy = false;
+        }
+        again.KeyDown += (_, e) => { if (e.Key == Key.Enter) Save(); };
+
+        Content = new Border
+        {
+            Padding = new Thickness(24),
+            Child = Ui.Stack(Ui.Label("Current password"), current,
+                Ui.Label("New password", margin: new Thickness(0, 10, 0, 2)), next,
+                Ui.Label("New password again", margin: new Thickness(0, 10, 0, 2)), again,
+                note,
+                Ui.Row(Ui.Button("Change password", Save, true, 38))),
+        };
+        Loaded += (_, _) => current.Focus();
     }
 }
 
@@ -108,7 +161,11 @@ public sealed class AdminPage : ScrollViewer
                 {
                     if (Dialog.Ask($"Delete {user.Name}?", "The account is removed and can't sign in again.", "Delete", "Cancel", careful: true)) _ = Act("delete", user.Name);
                 });
-                var buttons = Ui.Row(reset, delete);
+                var password = Ui.Button("New password", () =>
+                {
+                    if (Dialog.Ask($"Give {user.Name} a new password?", "Their old one stops working. You get a temporary one to send them.", "Make one", "Cancel", careful: true)) _ = NewPassword(user.Name);
+                });
+                var buttons = user.Name.Equals(Account.Name, StringComparison.OrdinalIgnoreCase) ? Ui.Row(reset) : Ui.Row(password, reset, delete);
                 var row = new DockPanel { Margin = new Thickness(0, 4, 0, 4) };
                 DockPanel.SetDock(buttons, Dock.Right);
                 row.Children.Add(buttons);
@@ -116,6 +173,21 @@ public sealed class AdminPage : ScrollViewer
                 _users.Children.Add(row);
             }
             _note.Text = "";
+        }
+        catch (Exception e)
+        {
+            Log.Warn("Admin: " + e.Message);
+            _note.Text = e is AccountProblem ? e.Message : "Could not reach the service.";
+        }
+    }
+
+    private async Task NewPassword(string name)
+    {
+        try
+        {
+            var password = await Account.ResetPassword(name);
+            if (Dialog.Ask($"Temporary password for {name}", $"{password}\n\nSend it to them. They sign in with it, then change it on the System page. It is not shown again.", "Copy", "Close"))
+                Clipboard.SetText(password);
         }
         catch (Exception e)
         {

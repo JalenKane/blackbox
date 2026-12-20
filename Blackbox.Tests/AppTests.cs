@@ -235,6 +235,8 @@ static class AppTests
         var releases = """[{"tag_name":"v2.0.0","body":"Two.\n\nDownload STXCORE-Setup.exe. (BLACKBOX-Setup.exe is the same file, kept so older versions can update.)"},{"tag_name":"v1.5.0","body":"Mid."},{"tag_name":"v1.0.0","body":"One."},{"tag_name":"v3.0.0","body":"Future."}]""";
         Check("what's new lists only what changed since last time", ReleaseNotes.Since(releases, "1.0.0", new Version(2, 0, 0, 0)).Select(r => r.Notes).SequenceEqual(["Two.", "Mid."])
             && ReleaseNotes.Since(releases, "", new Version(2, 0, 0, 0)) is [{ Notes: "Two." }]);
+        var clean = ProblemReport.Scrub(@"C:\Users\Pat\x.txt c:/users/pat/y PAT-PC pat Patrick", @"C:\Users\Pat", "Pat", "PAT-PC");
+        Check("a problem report has no account or PC name", clean == @"%USERPROFILE%\x.txt %USERPROFILE%/y <pc> <user> Patrick");
         var news = new FriendNews();
         var first = news.Update(new([new("sam", true, "Fortnite"), new("kim", true, "")], ["lee"], []));
         var asked = news.NewRequests;

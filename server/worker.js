@@ -3,7 +3,7 @@
 // The app never sends a password: it sends a slow hash of it ("key"), which is hashed again here.
 
 const DAY = 86400;
-const ONLINE = 150; // seconds since the app last checked in
+const ONLINE = 300; // seconds since the app last checked in (it does every two minutes once you have friends)
 const MOST_FRIENDS = 200;
 const BIGGEST_PICTURE = 48000; // characters of base64; the app sends a small square JPEG
 
@@ -159,6 +159,18 @@ export default {
       return picture ? reply(200, picture) : fail(404, "No picture.");
     }
 
+    if (request.method === "POST" && path === "/password") {
+      const { key, newKey } = body;
+      if (!validKey(key) || !validKey(newKey)) return fail(400, "Bad request.");
+      if (await limited(db, "password:" + me.name.toLowerCase())) return fail(429, "Too many tries. Wait ten minutes.");
+      const user = await db.prepare("SELECT salt, hash FROM users WHERE name = ?").bind(me.name).first();
+      if (!user || !same(user.hash, await sha(user.salt + key))) return fail(403, "The current password is wrong.");
+      const salt = random(16);
+      await db.prepare("UPDATE users SET salt = ?, hash = ? WHERE name = ?").bind(salt, await sha(salt + newKey), me.name).run();
+      await db.prepare("DELETE FROM sessions WHERE name = ? AND token != ?").bind(me.name, me.token).run();
+      return reply(200, {});
+    }
+
     // "I am here, playing this", answered with the friends list.
     if (request.method === "POST" && path === "/presence") {
       const game = typeof body.game === "string" ? body.game.replace(/[\u0000-\u001f\u007f<>]/g, "").trim().slice(0, 60) : "";
@@ -222,6 +234,18 @@ export default {
       }
       else await db.prepare("UPDATE users SET device = '' WHERE name = ?").bind(body.name).run();
       await db.prepare("DELETE FROM sessions WHERE name = ? AND admin = 0").bind(body.name).run();
+      return reply(200, {});
+    }
+
+    // A temporary password for someone who forgot theirs. The owner's app makes it up and sends only its hash.
+    if (request.method === "POST" && path === "/admin/password") {
+      const { name, key } = body;
+      if (!validName(name) || !validKey(key)) return fail(400, "Bad request.");
+      if (name.toLowerCase() === me.name.toLowerCase()) return fail(400, "Change your own password on the System page.");
+      const salt = random(16);
+      const changed = await db.prepare("UPDATE users SET salt = ?, hash = ? WHERE name = ?").bind(salt, await sha(salt + key), name).run();
+      if (!changed.meta.changes) return fail(404, "No one has that username.");
+      await db.prepare("DELETE FROM sessions WHERE name = ? AND admin = 0").bind(name).run();
       return reply(200, {});
     }
 

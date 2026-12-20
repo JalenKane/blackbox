@@ -3,6 +3,9 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using System.Windows.Media.Imaging;
+using System.IO;
+using System.Text.RegularExpressions;
 using Blackbox.App.Studio;
 using Blackbox.Core;
 
@@ -35,6 +38,18 @@ public sealed class ChatPane : DockPanel
     private readonly ScrollViewer _scroll;
     private readonly TextBlock _note = Ui.Label("", 12, Ui.Warn);
     private readonly TextBox _box;
+    private readonly StackPanel _offers = new();
+    private readonly Button _attach;
+    private static readonly Dictionary<long, ImageSource> Pictures = [];
+    private static readonly Regex Picture = new(@"^\[img:(\d+)\]$", RegexOptions.Compiled);
+
+    /// <summary>Sends a picture (a small JPEG) here. Set it and the paperclip appears.</summary>
+    public Func<byte[], Task>? SendImage { get => _sendImage; set { _sendImage = value; _attach!.Visibility = value == null ? Visibility.Collapsed : Visibility.Visible; } }
+    private Func<byte[], Task>? _sendImage;
+
+    /// <summary>Controller profiles this friend has sent and you have not answered yet.</summary>
+    public Func<List<Gift>>? Offers { get; set; }
+    public Func<Gift, bool, Task>? Answer { get; set; }
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(30) };
     private long _last, _lastAt;
     private bool _busy;
@@ -61,12 +76,22 @@ public sealed class ChatPane : DockPanel
         go.Margin = new Thickness(10, 0, 0, 0);
         go.ToolTip = "Send";
         System.Windows.Automation.AutomationProperties.SetName(go, "Send");
+        _attach = Ui.Button("", Attach, false, 46);
+        _attach.Content = new TextBlock { Text = "\uE723", FontFamily = new FontFamily(Icons), FontSize = 17, Foreground = Brushes.White, Margin = new Thickness(-14, 0, -14, 0) };
+        _attach.Width = 50;
+        _attach.Padding = new Thickness(0);
+        _attach.Margin = new Thickness(0, 0, 10, 0);
+        _attach.ToolTip = "Send a picture";
+        _attach.Visibility = Visibility.Collapsed;
+        System.Windows.Automation.AutomationProperties.SetName(_attach, "Send a picture");
         var bottom = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };
         DockPanel.SetDock(go, Dock.Right);
+        DockPanel.SetDock(_attach, Dock.Left);
         bottom.Children.Add(go);
+        bottom.Children.Add(_attach);
         bottom.Children.Add(new Grid { Children = { _box, hint } });
 
-        var foot = Ui.Stack(_note, bottom);
+        var foot = Ui.Stack(_offers, _note, bottom);
         SetDock(foot, Dock.Bottom);
         Children.Add(foot);
         Children.Add(_scroll);
@@ -81,6 +106,113 @@ public sealed class ChatPane : DockPanel
     }
 
     public void FocusBox() => _box.Focus();
+
+    private async void Attach()
+    {
+        var pick = new Microsoft.Win32.OpenFileDialog { Title = "Send a picture", Filter = "Pictures|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp" };
+        if (pick.ShowDialog() != true || _sendImage == null) return;
+        try
+        {
+            _note.Text = "Sending...";
+            await _sendImage(Shrink(pick.FileName));
+            _note.Text = "";
+            await Refresh();
+        }
+        catch (Exception e)
+        {
+            Log.Warn("Picture: " + e.Message);
+            _note.Text = e is AccountProblem ? e.Message : "Could not send that picture.";
+        }
+    }
+
+    /// <summary>The picture at no more than 1280 pixels across, as a JPEG small enough for the service.</summary>
+    private static byte[] Shrink(string path)
+    {
+        var source = new BitmapImage();
+        source.BeginInit();
+        source.UriSource = new Uri(path);
+        source.CacheOption = BitmapCacheOption.OnLoad;
+        source.EndInit();
+        var scale = Math.Min(1, 1280.0 / Math.Max(source.PixelWidth, source.PixelHeight));
+        BitmapSource shown = scale < 1 ? new TransformedBitmap(source, new ScaleTransform(scale, scale)) : source;
+        foreach (var quality in new[] { 82, 65, 50, 35, 20 })
+        {
+            var encoder = new JpegBitmapEncoder { QualityLevel = quality };
+            encoder.Frames.Add(BitmapFrame.Create(shown));
+            using var memory = new MemoryStream();
+            encoder.Save(memory);
+            if (memory.Length <= 380000) return memory.ToArray();
+        }
+        throw new AccountProblem("That picture is too big to send.");
+    }
+
+    /// <summary>Shows a card for each controller profile this friend sent, to add or turn down.</summary>
+    public void ShowOffers()
+    {
+        var gifts = Offers?.Invoke() ?? [];
+        _offers.Children.Clear();
+        foreach (var gift in gifts)
+        {
+            var words = Ui.Stack(Ui.Label($"{gift.From} sent you a controller profile", 13, Brushes.White, bold: true),
+                Ui.Label($"\u201c{gift.Label}\u201d: stick, trigger, button and light settings", 12, Ui.Dim));
+            words.VerticalAlignment = VerticalAlignment.Center;
+            var card = new Border
+            {
+                Background = Ui.Brush("#1A1530"), BorderBrush = Ui.Accent, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12),
+                Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 4, 0, 4),
+            };
+            var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            async void Decide(bool add)
+            {
+                card.Child = Ui.Label(add ? "Added to your profiles." : "Turned down.", 13, Ui.Dim);
+                if (Answer != null) await Answer(gift, add);
+            }
+            var yes = Ui.Button("Add it", () => Decide(true), true, 34);
+            var no = Ui.Button("No thanks", () => Decide(false), false, 34);
+            no.Margin = new Thickness(8, 0, 0, 0);
+            buttons.Children.Add(yes);
+            buttons.Children.Add(no);
+            var row = new DockPanel();
+            SetDock(buttons, Dock.Right);
+            row.Children.Add(buttons);
+            row.Children.Add(words);
+            card.Child = row;
+            _offers.Children.Add(card);
+        }
+    }
+
+    private UIElement PictureView(long id)
+    {
+        var image = new Image { MaxWidth = 320, MaxHeight = 240, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Cursor = Cursors.Hand, HorizontalAlignment = HorizontalAlignment.Left };
+        var frame = new Border { CornerRadius = new CornerRadius(10), Margin = new Thickness(0, 4, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, Child = image, ClipToBounds = true, MinWidth = 120, MinHeight = 60, Background = Ui.Brush("#1A1530") };
+        async void Load()
+        {
+            try
+            {
+                if (!Pictures.TryGetValue(id, out var have))
+                {
+                    if (await Account.OpenMedia(id) is not { } jpeg) { frame.Child = Ui.Label("Picture no longer available", 12, Ui.Dim, margin: new Thickness(10)); return; }
+                    Pictures[id] = have = Avatar.Read(jpeg)!;
+                }
+                image.Source = have;
+                frame.MinWidth = frame.MinHeight = 0;
+            }
+            catch (Exception e) { Log.Warn("Picture: " + e.Message); }
+        }
+        Load();
+        image.MouseLeftButtonUp += (_, _) =>
+        {
+            if (image.Source == null) return;
+            var big = new Window
+            {
+                Title = "Picture", Width = 1000, Height = 720, WindowStartupLocation = WindowStartupLocation.CenterScreen, Background = Brushes.Black,
+                Content = new Image { Source = image.Source, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly },
+            };
+            Ui.DarkTitle(big);
+            big.Show();
+        };
+        return frame;
+    }
 
     private async void Send()
     {
@@ -107,6 +239,7 @@ public sealed class ChatPane : DockPanel
         _busy = true;
         try
         {
+            ShowOffers();
             var fresh = (await _fetch(_last)).Where(m => m.Id > _last).ToList();
             foreach (var message in fresh)
             {
@@ -147,7 +280,8 @@ public sealed class ChatPane : DockPanel
             head.Children.Add(Ui.Label(when, 11, Ui.Brush("#8F8BA8"), margin: new Thickness(10, 2, 0, 0)));
             body.Children.Add(head);
         }
-        body.Children.Add(text);
+        if (Picture.Match(message.Text) is { Success: true } found) body.Children.Add(PictureView(long.Parse(found.Groups[1].Value)));
+        else body.Children.Add(text);
 
         var row = new DockPanel { Margin = new Thickness(0, joined ? 0 : 12, 0, 0) };
         FrameworkElement side = joined ? new Border { Width = 38 } : Avatar.Circle(who, _picture(who), 38, Brushes.Transparent);

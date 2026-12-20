@@ -12,7 +12,7 @@ const DB = {
       bind: (...v) => ((values = v), q),
       first: async () => sql.prepare(text).get(...values) ?? null,
       all: async () => ({ results: sql.prepare(text).all(...values) }),
-      run: async () => ({ meta: { changes: Number(sql.prepare(text).run(...values).changes) } }),
+      run: async () => { const r = sql.prepare(text).run(...values); return { meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } }; },
     };
     return q;
   },
@@ -231,6 +231,13 @@ const delivered = await call("GET", "/room/state?ticket=" + first.ticket);
 check("signals reach the right person once", delivered.signals.length === 1 && delivered.signals[0].from === b.me && (await call("GET", "/room/state?ticket=" + first.ticket)).signals.length === 0);
 await call("POST", "/room/leave", { ticket: second.ticket });
 check("leaving removes them", (await call("GET", "/room/state?ticket=" + first.ticket)).peers.length === 1 && (await call("GET", "/room/state?ticket=" + second.ticket)).status === 404);
+const pic = Buffer.from("not really a jpeg but long enough to pass the size check ".repeat(4)).toString("base64");
+const sent = await call("POST", "/media", { group: group.id, data: pic }, eve.token);
+check("a picture can be sent to a group", sent.status === 200 && sent.id > 0);
+check("members can open it", (await call("GET", "/media?id=" + sent.id, null, fay.token)).data === pic);
+check("strangers cannot", (await call("GET", "/media?id=" + sent.id, null, boss.token)).status === 404);
+check("non-members cannot send to the group", (await call("POST", "/media", { group: group.id, data: pic }, boss.token)).status === 404);
+check("garbage is refused", (await call("POST", "/media", { group: group.id, data: "<script>".repeat(30) }, eve.token)).status === 400);
 await call("POST", "/group/leave", { id: group.id }, fay.token);
 await call("POST", "/group/leave", { id: group.id }, eve.token);
 check("an empty group is removed", sql.prepare("SELECT COUNT(*) AS n FROM chat_groups").get().n === 0 && sql.prepare("SELECT COUNT(*) AS n FROM group_messages").get().n === 0);

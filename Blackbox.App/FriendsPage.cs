@@ -90,8 +90,17 @@ public sealed class FriendsPage : Grid
         Children.Add(rightCard);
 
         service.Changed += Render;
+        service.ShowChat += key =>
+        {
+            _tab = key.StartsWith('#') ? "Groups" : "Friends";
+            _search.Clear();
+            Choose(key);
+            _shown?.FocusBox();
+        };
         IsVisibleChanged += (_, _) =>
         {
+            service.FriendsVisible = IsVisible;
+            if (IsVisible) service.SeenAnswers();
             ChatPane.Viewing = IsVisible ? _selected : null;
             if (IsVisible) { Render(); _ = service.Refresh(); }
         };
@@ -288,7 +297,6 @@ public sealed class FriendsPage : Grid
         words.VerticalAlignment = VerticalAlignment.Center;
         var buttons = new List<UIElement>();
         if (f.Online) buttons.Add(Mini("\uE717", "Call", () => CallThem(f)));
-        buttons.Add(Mini("\uE8F2", "Message", () => { Choose(f.Name); _shown?.FocusBox(); }));
         buttons.Add(More(f, true));
         return Entry(f.Name, Face(f.Name, 46, null, f.Online), words, _service.UnreadFrom(f.Name), [.. buttons]);
     }
@@ -312,7 +320,7 @@ public sealed class FriendsPage : Grid
         words.VerticalAlignment = VerticalAlignment.Center;
         return Entry(key, GroupFace(46), words, g.Unread,
             Mini("\uE717", g.Calling.Count > 0 ? "Join the call" : "Call", () => _service.CallGroup?.Invoke(g.Id), g.Calling.Count > 0),
-            Mini("\uE8F2", "Message", () => { Choose(key); _shown?.FocusBox(); }), GroupMore(g));
+            GroupMore(g));
     }
 
     private Button GroupMore(Group g)
@@ -343,6 +351,13 @@ public sealed class FriendsPage : Grid
         var pane = friend != null
             ? new ChatPane(friend.Name, text => Account.SendMessage(friend.Name, text), after => Account.Messages(friend.Name, after), n => _service.Picture(n), () => _ = _service.Refresh())
             : new ChatPane("", text => Account.SendGroupMessage(group!.Id, text), after => Account.GroupMessages(group!.Id, after), n => _service.Picture(n), () => _ = _service.Refresh());
+        if (friend != null)
+        {
+            pane.SendImage = async jpeg => await Account.SendMessage(friend.Name, "[img:" + await Account.SendMedia(friend.Name, 0, jpeg) + "]");
+            pane.Offers = () => _service.List.Gifts?.Where(g => Is(g.From, friend.Name)).ToList() ?? [];
+            pane.Answer = async (gift, add) => { await _service.Answer(gift, add); _ = _service.Refresh(); };
+        }
+        else pane.SendImage = async jpeg => await Account.SendGroupMessage(group!.Id, "[img:" + await Account.SendMedia("", group.Id, jpeg) + "]");
         return _panes[key] = pane;
     }
 
@@ -372,7 +387,6 @@ public sealed class FriendsPage : Grid
             words = Ui.Stack(Named(friend.Name, 22), state);
             if (friend.Game.Length > 0) buttons.Children.Add(Action("\uE768", "Join Game", () => _service.Join?.Invoke(friend.Game), true));
             if (friend.Online) buttons.Children.Add(Action("\uE717", "Call", () => CallThem(friend), friend.Game.Length == 0));
-            buttons.Children.Add(Action("\uE8F2", "Message", () => _shown?.FocusBox()));
             buttons.Children.Add(More(friend, false));
         }
         else
@@ -398,6 +412,7 @@ public sealed class FriendsPage : Grid
 
         var pane = Pane(key, friend, group);
         if (_shown != pane) { _shown = pane; _body.Content = pane; }
+        pane.ShowOffers();
     }
 
     private static Window Small(string title, UIElement content)
@@ -492,6 +507,8 @@ public sealed class FriendsPage : Grid
         mine = Round("\uE77B", "Your picture", () =>
         {
             var items = new List<(string, Action)> { (_service.List.Mine > 0 ? "Change picture" : "Upload picture", Upload) };
+            items.Add(((_settings.ShareGame ? "\u2713 " : "") + "Show friends what I'm playing", () => { _settings.ShareGame = !_settings.ShareGame; _settings.Save(); }));
+            items.Add(((_settings.FriendAlerts ? "\u2713 " : "") + "Pop up when a friend starts a game", () => { _settings.FriendAlerts = !_settings.FriendAlerts; _settings.Save(); }));
             if (_service.List.Mine > 0)
                 items.Add(("Remove picture", async () => _pictureNote.Text = await _service.SetPicture(null) ? "Picture removed." : _service.Problem));
             Menu(mine, [.. items]);

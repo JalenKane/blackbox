@@ -67,8 +67,7 @@ public partial class MainWindow
         var system = new SystemPage(_settings, () => _controllers.Engine.Devices, Restart, Exit);
         system.OfferTour(() => ShowTour(again: true));
         _studio.ExtraSettings = ControllerExtraSettings;
-        _settingsPage = new SettingsPage(_settings, system, () => _studio.ControllerSettings(), () => _studio.Render(),
-            ("Overlays", OverlaysHost), ("Captures", CapturesHost), ("Display", DisplayHost), ("Friends", FriendsHost));
+        _settingsPage = new SettingsPage(_settings, system, () => _studio.ControllerSettings(), () => _studio.Render());
         SystemHost.Content = _settingsPage;
 
         // Quick profile switcher in the sidebar.

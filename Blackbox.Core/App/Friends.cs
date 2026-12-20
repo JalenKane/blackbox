@@ -66,6 +66,22 @@ public static partial class Account
         return status == HttpStatusCode.OK ? JsonSerializer.Deserialize<Stored>(text, Json)!.Data : null;
     }
 
+    private sealed record MadeMedia(long Id);
+
+    /// <summary>Sends a picture (a small JPEG) to a friend, or to a group when <paramref name="group"/> is set. Returns its id.</summary>
+    public static async Task<long> SendMedia(string to, long group, byte[] jpeg)
+    {
+        var (status, text) = await Call(HttpMethod.Post, "/media", new { to, group, data = Convert.ToBase64String(jpeg) }, Load()?.Token);
+        if (status != HttpStatusCode.OK) throw new AccountProblem(Problem(text));
+        return JsonSerializer.Deserialize<MadeMedia>(text, Json)!.Id;
+    }
+
+    public static async Task<byte[]?> OpenMedia(long id)
+    {
+        var (status, text) = await Call(HttpMethod.Get, "/media?id=" + id, null, Load()?.Token);
+        return status == HttpStatusCode.OK ? Convert.FromBase64String(JsonSerializer.Deserialize<Stored>(text, Json)!.Data) : null;
+    }
+
     public static Task CloseGift(long id) => Call(HttpMethod.Post, "/gift/done", new { id }, Load()?.Token);
 
     private sealed record Conversation(List<Message> Messages);

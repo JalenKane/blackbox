@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
@@ -6,7 +6,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>BLACKBOX-Setup</AssemblyName>
-    <Version>4.54.3</Version>
+    <Version>4.55.0</Version>
     <ApplicationIcon>..\Blackbox.App\app.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>

@@ -87,6 +87,46 @@ public sealed class FriendsService : IDisposable
     }
 
     public Func<(string Name, string Json)>? ProfileToSend { get; set; }
+    public bool FriendsVisible { get; set; }
+
+    /// <summary>Asks the main window to open a conversation (a friend's name, or a group's key).</summary>
+    public Action<string>? OpenChat { get; set; }
+    /// <summary>Tells the Friends page to show a conversation.</summary>
+    public event Action<string>? ShowChat;
+    public void Show(string key) => ShowChat?.Invoke(key);
+
+    private HashSet<string> _outgoing = new(StringComparer.OrdinalIgnoreCase);
+    private bool _seenOnce;
+    private int _answered;
+
+    /// <summary>What is new for you in Friends: unread messages, requests waiting on you, and answers to your requests.</summary>
+    public int Badge
+    {
+        get
+        {
+            var unread = (List.Unread ?? []).Sum(u => u.Count) + (List.Groups ?? []).Sum(g => g.Unread);
+            return unread + List.Incoming.Count + _answered;
+        }
+    }
+
+    /// <summary>The Friends page was opened: answers to your requests have been seen.</summary>
+    public void SeenAnswers()
+    {
+        if (_answered == 0) return;
+        _answered = 0;
+        Changed?.Invoke();
+    }
+
+    private static byte[]? _ding;
+    private static void Ding()
+    {
+        try
+        {
+            _ding ??= Chime.Ding();
+            new System.Media.SoundPlayer(new MemoryStream(_ding)).Play();
+        }
+        catch (Exception e) { Log.Warn("Ding: " + e.Message); }
+    }
     public Action<string>? Join { get; set; }
     public Action<string>? Call { get; set; }
     private readonly Dictionary<string, long> _announced = new(StringComparer.OrdinalIgnoreCase);
@@ -124,6 +164,8 @@ public sealed class FriendsService : IDisposable
         try
         {
             await Account.SendProfile(friend, name, json);
+            try { await Account.SendMessage(friend, $"Sent a controller profile: \u201c{name}\u201d"); } catch (Exception e) { Log.Warn("Profile note: " + e.Message); }
+            ChatPane.Nudge();
             Toast.Show("Friends", $"Sent to {friend}.");
         }
         catch (Exception e)
@@ -192,18 +234,25 @@ public sealed class FriendsService : IDisposable
         // sooner while a friend is on, so their messages don't sit
         var wait = TimeSpan.FromMinutes(LiveNow ? 15 : list.Friends.Any(f => f.Online) ? 1 : list.Friends.Count + list.Incoming.Count + list.Outgoing.Count > 0 ? 2 : 5);
         if (_timer.Interval != wait) _timer.Interval = wait;
+        // who answered a request of yours: they left your waiting list, and either joined your friends or did not
+        var now = new HashSet<string>(list.Outgoing, StringComparer.OrdinalIgnoreCase);
+        if (_seenOnce)
+            foreach (var gone in _outgoing.Where(n => !now.Contains(n))) _answered++;
+        _outgoing = now;
+        _seenOnce = true;
+        if (FriendsVisible) _answered = 0;
         var news = _news.Update(list);
         if (news.Count > 0 && _settings.FriendAlerts) Toast.Show("Friends", string.Join("\n", news.Take(4)));
         foreach (var who in _news.NewRequests) RequestPopup.Add(this, who);
         foreach (var u in (list.Unread ?? []).Where(u => !ChatWindow.IsOpen(u.From) && ChatPane.Viewing != u.From && u.Id > _announced.GetValueOrDefault(u.From)))
         {
             _announced[u.From] = u.Id;
-            Toast.Show(u.From, u.Text.Length > 90 ? u.Text[..90] + "\u2026" : u.Text);
+            MessagePopup.Show(this, u.From, u.From, u.Text);
         }
         foreach (var g in (list.Groups ?? []).Where(g => g.Unread > 0 && !ChatWindow.IsOpen(ChatWindow.KeyOf(g.Id)) && ChatPane.Viewing != ChatWindow.KeyOf(g.Id) && g.LastId > _announced.GetValueOrDefault(ChatWindow.KeyOf(g.Id))))
         {
             _announced[ChatWindow.KeyOf(g.Id)] = g.LastId;
-            Toast.Show(g.Name, g.From + ": " + (g.Text.Length > 80 ? g.Text[..80] + "\u2026" : g.Text));
+            MessagePopup.Show(this, ChatWindow.KeyOf(g.Id), g.From, g.Text, g.Name);
         }
         foreach (var gift in (list.Gifts ?? []).Where(g => _offered.Add(g.Id))) RequestPopup.Offer(this, gift);
         Changed?.Invoke();
@@ -221,6 +270,70 @@ public sealed class FriendsService : IDisposable
     {
         _timer.Stop();
         _live?.Dispose();
+    }
+}
+
+/// <summary>A new message in the bottom right corner: their picture, name and what they said. Press it to open the chat.</summary>
+public static class MessagePopup
+{
+    private static Window? _open;
+
+    public static void Show(FriendsService service, string key, string from, string text, string? group = null)
+    {
+        Ding();
+        _open?.Close();
+        var said = System.Text.RegularExpressions.Regex.IsMatch(text, @"^\[img:\d+\]$") ? "Sent a picture" : text.Replace('\n', ' ');
+        if (said.Length > 120) said = said[..120].TrimEnd() + "\u2026";
+        var body = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        body.Children.Add(Ui.Label(group ?? from, 14, Brushes.White, bold: true, margin: new Thickness(0)));
+        var line = Ui.Label(group != null ? from + ": " + said : said, 12, Ui.Brush("#CFCBE6"), margin: new Thickness(0, 2, 0, 0));
+        line.TextWrapping = TextWrapping.Wrap;
+        line.MaxHeight = 36;
+        line.TextTrimming = TextTrimming.CharacterEllipsis;
+        body.Children.Add(line);
+        var face = Avatar.Circle(from, service.Picture(from), 46, Brushes.Transparent);
+        face.Margin = new Thickness(0, 0, 12, 0);
+        face.VerticalAlignment = VerticalAlignment.Center;
+        var row = new DockPanel();
+        DockPanel.SetDock(face, Dock.Left);
+        row.Children.Add(face);
+        row.Children.Add(body);
+        var card = new Border
+        {
+            Background = Ui.Brush("#15101F"), BorderBrush = Ui.Accent, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(14),
+            Padding = new Thickness(14, 12, 14, 12), Cursor = System.Windows.Input.Cursors.Hand, Child = row,
+        };
+        var window = new Window
+        {
+            WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = Brushes.Transparent, ShowInTaskbar = false,
+            ShowActivated = false, Topmost = true, Width = 350, SizeToContent = SizeToContent.Height, Content = card,
+        };
+        window.Loaded += (_, _) =>
+        {
+            window.Left = SystemParameters.WorkArea.Right - window.ActualWidth - 16;
+            window.Top = SystemParameters.WorkArea.Bottom - window.ActualHeight - 16;
+            Ui.FadeIn(card);
+        };
+        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(9) };
+        void Done() { timer.Stop(); if (_open == window) _open = null; window.Close(); }
+        timer.Tick += (_, _) => Done();
+        card.MouseEnter += (_, _) => timer.Stop();
+        card.MouseLeave += (_, _) => timer.Start();
+        card.MouseLeftButtonUp += (_, _) => { Done(); service.OpenChat?.Invoke(key); };
+        _open = window;
+        window.Show();
+        timer.Start();
+    }
+
+    private static byte[]? _sound;
+    private static void Ding()
+    {
+        try
+        {
+            _sound ??= Chime.Ding();
+            new System.Media.SoundPlayer(new MemoryStream(_sound)).Play();
+        }
+        catch (Exception e) { Log.Warn("Ding: " + e.Message); }
     }
 }
 

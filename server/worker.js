@@ -113,7 +113,7 @@ export default {
     }
     if (request.method === "POST") {
       const text = await request.text();
-      if (text.length > (path === "/avatar" ? BIGGEST_PICTURE + 100 : path === "/report" ? 80000 : path === "/sync" ? 250000 : path === "/gift" ? 30000 : path === "/call/signal" || path === "/room/signal" ? 25000 : 2000)) return fail(413, "Too much data.");
+      if (text.length > (path === "/avatar" ? BIGGEST_PICTURE + 100 : path === "/report" ? 80000 : path === "/sync" ? 250000 : path === "/gift" ? 30000 : path === "/media" ? 600000 : path === "/call/signal" || path === "/room/signal" ? 25000 : 2000)) return fail(413, "Too much data.");
       try { body = JSON.parse(text || "{}") || {}; } catch { return fail(400, "Bad request."); }
     }
 
@@ -224,6 +224,35 @@ export default {
     if (request.method === "POST" && path === "/gift/done") {
       await db.prepare("DELETE FROM gifts WHERE id = ? AND recipient = ?").bind(Number(body.id) || 0, me.name).run();
       return reply(200, {});
+    }
+
+    // A picture sent in a chat: a small JPEG, kept for the people in that chat. Only the newest twenty from each person are kept.
+    if (request.method === "POST" && path === "/media") {
+      const { to, group, data } = body;
+      if (typeof data !== "string" || data.length < 100 || data.length > 560000 || !/^[A-Za-z0-9+/=]+$/.test(data)) return fail(400, "That picture cannot be sent.");
+      let target;
+      if (group) {
+        const id = Number(group) || 0;
+        if (!id || !(await db.prepare("SELECT 1 FROM group_members WHERE grp = ? AND name = ?").bind(id, me.name).first())) return fail(404, "You are not in that group.");
+        target = "#" + id;
+      } else {
+        if (!validName(to)) return fail(400, "That picture cannot be sent.");
+        const [low, high] = pair(me.name, to);
+        const friend = await db.prepare("SELECT accepted FROM friends WHERE low = ? AND high = ?").bind(low, high).first();
+        if (!friend || !friend.accepted) return fail(403, "You can only send to friends.");
+        target = to;
+      }
+      if (await limited(db, "media:" + me.name.toLowerCase())) return fail(429, "Too many pictures. Wait ten minutes.");
+      const made = await db.prepare("INSERT INTO media (sender, target, data, at) VALUES (?, ?, ?, ?)").bind(me.name, target, data, now()).run();
+      await db.prepare("DELETE FROM media WHERE sender = ? AND id NOT IN (SELECT id FROM media WHERE sender = ? ORDER BY id DESC LIMIT 20)").bind(me.name, me.name).run();
+      return reply(200, { id: made.meta.last_row_id });
+    }
+    if (request.method === "GET" && path === "/media") {
+      const row = await db.prepare("SELECT sender, target, data FROM media WHERE id = ?").bind(Number(new URL(request.url).searchParams.get("id")) || 0).first();
+      if (!row) return fail(404, "That picture is gone.");
+      let allowed = row.sender === me.name || row.target.toLowerCase() === me.name.toLowerCase();
+      if (!allowed && row.target.startsWith("#")) allowed = !!(await db.prepare("SELECT 1 FROM group_members WHERE grp = ? AND name = ?").bind(Number(row.target.slice(1)), me.name).first());
+      return allowed ? reply(200, { data: row.data }) : fail(404, "That picture is gone.");
     }
 
     // Messages between friends. They are kept so they can be read later, the newest hundred for each pair.

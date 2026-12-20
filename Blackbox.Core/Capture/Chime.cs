@@ -29,6 +29,25 @@ public static class Chime
         return File(samples);
     }
 
+    /// <summary>A new message: a soft, bright bell that rises and fades away, like a small choir note. Short enough not to get in the way.</summary>
+    public static byte[] Ding()
+    {
+        var samples = new short[(int)(Rate * 2.2)];
+        var mix = new double[samples.Length];
+        // C6, then G6, then C7, each a bell with a quiet octave and a fifth above it
+        foreach (var (frequency, start, level) in new[] { (1046.5, 0.0, 1.0), (1567.98, 0.16, 0.9), (2093.0, 0.34, 0.8) })
+            for (var i = (int)(start * Rate); i < mix.Length; i++)
+            {
+                var t = (double)i / Rate - start;
+                var envelope = (1 - Math.Exp(-t / 0.004)) * Math.Exp(-t * 2.6) * Math.Min(1, (mix.Length - i) / (Rate * 0.3));
+                mix[i] += level * envelope * (Math.Sin(2 * Math.PI * frequency * t) + 0.8 * Math.Sin(2 * Math.PI * frequency * 1.004 * t)
+                    + 0.22 * Math.Sin(2 * Math.PI * frequency * 2 * t) + 0.08 * Math.Sin(2 * Math.PI * frequency * 3.01 * t));
+            }
+        var loudest = mix.Max(Math.Abs);
+        for (var i = 0; i < mix.Length; i++) samples[i] = (short)(mix[i] / loudest * 7000);
+        return File(samples);
+    }
+
     public static byte[] Wave()
     {
         var samples = new short[Rate * 6 / 10];

@@ -33,6 +33,8 @@ public partial class MainWindow
         _friends.ProfileReceived = Receive;
         _friends.Join = Join;
         _friends.Changed += ShowSupport;
+        _friends.Changed += ShowBadge;
+        _friends.OpenChat = key => { ShowFromTray(); ShowPage("Friends"); _friends.Show(key); };
         _calls = new Calls(_friends, _settings);
         var view = new CallView(CallHost);
         view.Shown += on =>
@@ -134,6 +136,13 @@ public partial class MainWindow
     private Button? _support;
 
     /// <summary>A heart beside the TikTok and Discord buttons, there only once the owner has set a tip page.</summary>
+    private void ShowBadge()
+    {
+        var count = _friends!.Badge;
+        FriendsBadge.Text = count > 99 ? "99+" : "+" + count;
+        FriendsBadgeBox.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void ShowSupport()
     {
         var link = _friends!.List.Support ?? "";

@@ -61,6 +61,7 @@ public sealed class Profile
     public GyroSettings Gyro { get; set; } = new();
     /// <summary>Hold-to-repeat buttons and their repeat interval in milliseconds.</summary>
     public Dictionary<Pad, int> Turbo { get; set; } = [];
+    public List<Macro> Macros { get; set; } = [];
 }
 
 public sealed class Preset
@@ -184,6 +185,8 @@ public sealed class ProfileStore
         if (p == null) throw new InvalidDataException("That file is not a STXCORE controller profile.");
         Sanitize(p);
         p.Id = Guid.NewGuid().ToString("N");
+        // someone else's file must not be able to type on this PC until its owner has looked and switched it on
+        foreach (var m in p.Macros.Where(m => m.TypesKeys)) m.Enabled = false;
         return Add(p);
     }
 
@@ -207,6 +210,7 @@ public sealed class ProfileStore
         p.Gyro ??= new();
         p.Map ??= [];
         p.Turbo ??= [];
+        Macro.Sanitize(p);
         foreach (var key in p.Turbo.Keys.ToList()) p.Turbo[key] = Math.Clamp(p.Turbo[key], TurboGate.MinMs, TurboGate.MaxMs);
         foreach (var s in new[] { p.Tuning.LeftStick ??= new(), p.Tuning.RightStick ??= new() })
         {

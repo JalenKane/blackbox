@@ -25,6 +25,7 @@ public sealed class ControllerEngine : IDisposable
         public Device? Owner; // who receives rumble
     }
     private readonly Dictionary<string, TurboGate> _turbo = [];
+    private readonly Dictionary<string, MacroRunner> _macros = [];
     private readonly Stopwatch _time = Stopwatch.StartNew();
     private readonly Thread _thread;
     private volatile bool _stop;
@@ -78,7 +79,8 @@ public sealed class ControllerEngine : IDisposable
 
     /// <summary>Does this profile need a virtual controller, or only keyboard/mouse output?</summary>
     public static bool NeedsVirtualPad(Profile p) => !(
-        p.Map.Values.All(v => v.All(b => b.Kind != BindKind.Pad)) && !p.SwapSticks && IsNeutral(p.Tuning));
+        !p.Macros.Any(m => m.Ready && (m.Block || m.Steps.Any(s => s.Buttons != Pad.None || s.Left != null || s.Right != null)))
+        && p.Map.Values.All(v => v.All(b => b.Kind != BindKind.Pad)) && !p.SwapSticks && IsNeutral(p.Tuning));
 
     private static bool IsNeutral(Tuning t) =>
         new[] { t.LeftStick, t.RightStick }.All(s => s.Inner == 0 && s.Outer == 0 && s.Sensitivity == 1 && s.AntiDeadzone == 0 && s.Curve == CurveType.Linear)
@@ -134,6 +136,7 @@ public sealed class ControllerEngine : IDisposable
                 _parked.Add(handle);
             }
             _turbo.Remove(d.Id);
+            _macros.Remove(d.Id);
             _keys.ReleaseAll();
             Log($"removed {d.Name} ({d.Id})");
             DeviceChanged?.Invoke(d, false);
@@ -155,6 +158,7 @@ public sealed class ControllerEngine : IDisposable
             && NeedsVirtualPad(profile) == NeedsVirtualPad(_active) && _backend.Available == hasPad)
         {
             _active = profile;
+            _macros.Clear();
             _keys.ReleaseAll();
             Publish(Status with { ProfileName = profile.Name });
             return;
@@ -255,7 +259,11 @@ public sealed class ControllerEngine : IDisposable
             // a shortcut's second button is for STXCORE, not the game
             if (ShortcutHold != Pad.None && (input.Buttons & ShortcutHold) != 0) input.Buttons &= ~ShortcutButtons;
             if (!_turbo.TryGetValue(d.Id, out var turbo)) _turbo[d.Id] = turbo = new TurboGate();
-            Transform.Apply(turbo.Step(input, profile, _time.Elapsed.TotalSeconds), profile, route.Output);
+            if (!_macros.TryGetValue(d.Id, out var macros)) _macros[d.Id] = macros = new MacroRunner();
+            var seconds = _time.Elapsed.TotalSeconds;
+            var played = macros.Begin(input, profile, seconds);
+            Transform.Apply(turbo.Step(played, profile, seconds), profile, route.Output);
+            macros.Finish(route.Output);
             route.Handle?.Pad.Send(route.Output.Pad);
             keys.UnionWith(route.Output.Keys);
             mouse.UnionWith(route.Output.Mouse);
@@ -312,6 +320,7 @@ public sealed class ControllerEngine : IDisposable
         }
         if (pads.Count > 0) Thread.Sleep(250); // let Windows remove the virtual pads
         _routes.Clear();
+        _macros.Clear();
         _parked.Clear();
         _virtualSlots.Clear();
         if (_hidden) HidHide.Restore();

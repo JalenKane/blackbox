@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using Blackbox.Core;
 using Blackbox.Core.Controllers;
 
@@ -103,6 +103,45 @@ static class ControllerTests
         gate.Step(default, turboProfile, 11);
         Check("turbo restarts pressed after release", At(11.05).Buttons == (Pad.South | Pad.East) || At(11.05).RT == 1);
 
+        var combo = new Macro
+        {
+            Trigger = Pad.LB, Mode = MacroMode.Once,
+            Steps = [new() { Buttons = Pad.South, HoldMs = 50, WaitMs = 50 }, new() { Buttons = Pad.RT, Left = new(0, 1), Keys = [65], HoldMs = 50, WaitMs = 0 }]
+        };
+        var mp = new Profile { Macros = [combo] };
+        var runner = new MacroRunner();
+        Output Play(double at, Pad held)
+        {
+            var result = new Output();
+            Transform.Apply(runner.Begin(new PadState { Buttons = held }, mp, at), mp, result);
+            runner.Finish(result);
+            return result;
+        }
+        Check("macro starts on press and hides its button", Play(1, Pad.LB).Pad.Buttons == Pad.South);
+        Check("macro pauses between steps", Play(1.07, Pad.None).Pad.Buttons == Pad.None);
+        var second = Play(1.12, Pad.None);
+        Check("macro second step: trigger, stick, key", second.Pad.RT == 1 && second.Pad.LY == 1 && second.Keys.SetEquals([65]));
+        Check("a once macro ends by itself", Play(1.2, Pad.None) is { Pad.Buttons: Pad.None, Keys.Count: 0 });
+        combo.Mode = MacroMode.WhileHeld;
+        runner = new MacroRunner();
+        Check("held macro repeats, stops on release", Play(2, Pad.LB).Pad.Buttons == Pad.South && Play(2.16, Pad.LB).Pad.Buttons == Pad.South
+            && Play(2.17, Pad.None).Pad.Buttons == Pad.None);
+        combo.Mode = MacroMode.Toggle;
+        runner = new MacroRunner();
+        Play(3, Pad.LB);
+        var still = Play(3.16, Pad.None).Pad.Buttons;
+        Check("toggle macro runs until pressed again", still == Pad.South && Play(3.3, Pad.LB).Pad.Buttons == Pad.None);
+        Check("a macro needs a virtual controller", ControllerEngine.NeedsVirtualPad(mp));
+        var recorder = new MacroRecorder();
+        recorder.Add(default, 0);
+        recorder.Add(new PadState { Buttons = Pad.South }, 1);
+        recorder.Add(default, 1.1);
+        recorder.Add(new PadState { LX = 0.02f, LY = 0.99f }, 1.3);
+        recorder.Add(default, 1.5);
+        var taken = recorder.Finish(3);
+        Check("recording keeps holds, gaps and stick direction", taken.Count == 2 && taken[0] is { Buttons: Pad.South, HoldMs: 100, WaitMs: 200 }
+            && taken[1] is { HoldMs: 200, WaitMs: 30 } && taken[1].Left is { } aim && Near(aim.X, 0) && Near(aim.Y, 1));
+
         var sink = new FakeSink();
         var keys = new KeyState(sink);
         var held = new HashSet<int> { 65 };
@@ -161,6 +200,11 @@ static class ControllerTests
             && r.Tuning.RightStick.Inner == 0.03 && r.Map[Pad.South][0].Code == (int)Pad.West);
         store.Export(rl, export);
         var imported = store.Import(export);
+        store.Export(new Profile { Name = "Typer", Macros = [new() { Trigger = Pad.LB, Steps = [new() { Keys = [65] }] }, new() { Trigger = Pad.RB, Steps = [new() { Buttons = Pad.South }] }] }, export);
+        var typer = store.Import(export);
+        Check("an imported macro that types keys starts switched off", !typer.Macros[0].Enabled && typer.Macros[1].Enabled);
+        store.Delete(typer);
+        store.Export(imported, export);
         Check("import/export round trip", imported.Id != rl.Id && imported.Name == "Rocket League 2" && imported.Tuning.RightStick.Inner == 0.03);
         File.WriteAllText(export, "{\"Name\":\"x\",\"Tuning\":{\"LeftStick\":{\"Inner\":99,\"Sensitivity\":-4}},\"Map\":{\"South\":[{\"Kind\":\"Mouse\",\"Code\":50}]}}");
         var bad = store.Import(export);

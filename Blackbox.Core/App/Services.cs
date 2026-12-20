@@ -127,6 +127,8 @@ public sealed class AppSettings
     public string SpotifyClientId { get; set; } = "";
     public bool ShareGame { get; set; } = true;
     public bool FriendAlerts { get; set; } = true;
+    /// <summary>The popup and bell for a new message.</summary>
+    public bool MessageAlerts { get; set; } = true;
     /// <summary>What friends see after your name while you type: "boink is ...".</summary>
     public string TypingWord { get; set; } = "typing";
     /// <summary>"" (online), "dnd", "sleep" or "invisible".</summary>

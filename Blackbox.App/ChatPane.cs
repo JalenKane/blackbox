@@ -350,7 +350,15 @@ public sealed class ChatPane : DockPanel
         _lastWho = who;
         _lastAt = message.At;
 
-        var text = new TextBlock { Text = message.Text, TextWrapping = TextWrapping.Wrap, FontSize = 14, Foreground = Brushes.White, Margin = new Thickness(0, 2, 0, 0) };
+        // a read-only box, so the words can be selected and copied (hover, drag over them, Ctrl+C or right-click)
+        var text = new TextBox
+        {
+            Text = message.Text, TextWrapping = TextWrapping.Wrap, FontSize = 14, Foreground = Brushes.White, IsReadOnly = true, Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0), Padding = new Thickness(0), Margin = new Thickness(-2, 2, 0, 0), Cursor = Cursors.IBeam,
+            SelectionBrush = Ui.Brush("#6D4CFF"), IsTabStop = false,
+        };
+        // a box would otherwise swallow the mouse wheel, and the chat would stop scrolling over a message
+        text.PreviewMouseWheel += (_, e) => { e.Handled = true; _scroll.ScrollToVerticalOffset(_scroll.VerticalOffset - e.Delta); };
         var when = DateTimeOffset.FromUnixTimeSeconds(message.At).LocalDateTime.ToString("h:mm tt");
         var body = new StackPanel();
         if (!joined)

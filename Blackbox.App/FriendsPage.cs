@@ -557,6 +557,7 @@ public sealed class FriendsPage : Grid
                 _settings.TypingWord = word.Length == 0 ? "typing" : word[..Math.Min(24, word.Length)];
                 _settings.Save();
             }));
+            items.Add(((_settings.MessageAlerts ? "\u2713 " : "") + (_settings.StatusMode is "dnd" or "sleep" ? "Message popups and sound (off while Do not disturb or Sleep is on)" : "Message popups and sound"), () => { _settings.MessageAlerts = !_settings.MessageAlerts; _settings.Save(); }));
             items.Add(((_settings.ShareGame ? "\u2713 " : "") + "Show friends what I'm playing", () => { _settings.ShareGame = !_settings.ShareGame; _settings.Save(); }));
             items.Add(((_settings.FriendAlerts ? "\u2713 " : "") + "Pop up when a friend starts a game", () => { _settings.FriendAlerts = !_settings.FriendAlerts; _settings.Save(); }));
             if (_service.List.Mine > 0)

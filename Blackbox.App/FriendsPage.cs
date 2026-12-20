@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Shapes;
@@ -114,7 +114,7 @@ public sealed class FriendsPage : Grid
 
     private static Grid Hinted(TextBox box, string hint)
     {
-        var words = Ui.Label(hint, 13, Ui.Dim, margin: new Thickness(15, 0, 0, 0));
+        var words = Ui.Label(hint, 13, Ui.Dim, margin: new Thickness(13, 0, 0, 0));
         words.VerticalAlignment = VerticalAlignment.Center;
         words.IsHitTestVisible = false;
         box.TextChanged += (_, _) => words.Visibility = box.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;

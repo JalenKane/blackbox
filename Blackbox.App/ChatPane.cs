@@ -92,20 +92,39 @@ public sealed class ChatPane : DockPanel
             if (_box.Text.Length > 0 && Typing != null && DateTime.UtcNow - _toldAt > TimeSpan.FromSeconds(3)) { _toldAt = DateTime.UtcNow; Typing(); }
         };
         _box.KeyDown += (_, e) => { if (e.Key == Key.Enter) Send(); };
+        // paste a picture (a screenshot, or a copied file) straight into the chat
+        _box.PreviewKeyDown += (_, e) =>
+        {
+            var paste = (e.Key == Key.V && Keyboard.Modifiers == ModifierKeys.Control) || (e.Key == Key.Insert && Keyboard.Modifiers == ModifierKeys.Shift);
+            if (paste && _sendImage != null && PictureIn(Clipboard.GetDataObject()) is { } pasted) { e.Handled = true; _ = SendPicture(pasted); }
+        };
+        // drag a picture from anywhere onto the chat
+        AllowDrop = true;
+        PreviewDragOver += (_, e) =>
+        {
+            e.Effects = _sendImage != null && (e.Data.GetDataPresent(DataFormats.FileDrop) || e.Data.GetDataPresent(DataFormats.Bitmap)) ? DragDropEffects.Copy : DragDropEffects.None;
+            e.Handled = true;
+        };
+        PreviewDrop += (_, e) =>
+        {
+            if (_sendImage == null || PictureIn(e.Data) is not { } dropped) return;
+            e.Handled = true;
+            _ = SendPicture(dropped);
+        };
 
         var go = Ui.Button("", Send, true, 46);
-        go.Content = new TextBlock { Text = "\uE724", FontFamily = new FontFamily(Icons), FontSize = 17, Foreground = Brushes.White, Margin = new Thickness(-14, 0, -14, 0) };
-        go.Width = 50;
+        go.Content = Icon("\uE724");
+        go.Width = 46;
         go.Padding = new Thickness(0);
         go.Margin = new Thickness(10, 0, 0, 0);
         go.ToolTip = "Send";
         System.Windows.Automation.AutomationProperties.SetName(go, "Send");
         _attach = Ui.Button("", Attach, false, 46);
-        _attach.Content = new TextBlock { Text = "\uE723", FontFamily = new FontFamily(Icons), FontSize = 17, Foreground = Brushes.White, Margin = new Thickness(-14, 0, -14, 0) };
-        _attach.Width = 50;
+        _attach.Content = Icon("\uE91B");
+        _attach.Width = 46;
         _attach.Padding = new Thickness(0);
         _attach.Margin = new Thickness(0, 0, 10, 0);
-        _attach.ToolTip = "Send a picture";
+        _attach.ToolTip = "Send a picture (you can also paste or drag one in)";
         _attach.Visibility = Visibility.Collapsed;
         System.Windows.Automation.AutomationProperties.SetName(_attach, "Send a picture");
         var bottom = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };
@@ -131,14 +150,55 @@ public sealed class ChatPane : DockPanel
 
     public void FocusBox() => _box.Focus();
 
+    private static TextBlock Icon(string code) => new()
+    {
+        Text = code, FontFamily = new FontFamily(Icons), FontSize = 17, Foreground = Brushes.White,
+        HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Center,
+        Margin = new Thickness(-16, 0, -16, 0),
+    };
+
+    private static readonly string[] PictureTypes = [".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp"];
+
+    /// <summary>A picture on the clipboard or being dragged: raw image data, or the first picture file.</summary>
+    private static BitmapSource? PictureIn(IDataObject? data)
+    {
+        try
+        {
+            if (data == null) return null;
+            if (data.GetDataPresent(DataFormats.FileDrop) && data.GetData(DataFormats.FileDrop) is string[] files
+                && files.FirstOrDefault(f => PictureTypes.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase)) is { } file)
+                return Open(file);
+            if (data.GetDataPresent(DataFormats.Bitmap) && data.GetData(DataFormats.Bitmap) is BitmapSource image) return image;
+        }
+        catch (Exception e) { Log.Warn("Picture paste: " + e.Message); }
+        return null;
+    }
+
+    private static BitmapSource Open(string path)
+    {
+        var source = new BitmapImage();
+        source.BeginInit();
+        source.UriSource = new Uri(path);
+        source.CacheOption = BitmapCacheOption.OnLoad;
+        source.EndInit();
+        source.Freeze();
+        return source;
+    }
+
     private async void Attach()
     {
         var pick = new Microsoft.Win32.OpenFileDialog { Title = "Send a picture", Filter = "Pictures|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp" };
-        if (pick.ShowDialog() != true || _sendImage == null) return;
+        if (pick.ShowDialog() != true) return;
+        await SendPicture(Open(pick.FileName));
+    }
+
+    private async Task SendPicture(BitmapSource picture)
+    {
+        if (_sendImage == null) return;
         try
         {
             _note.Text = "Sending...";
-            await _sendImage(Shrink(pick.FileName));
+            await _sendImage(Shrink(picture));
             _note.Text = "";
             await Refresh();
         }
@@ -150,13 +210,8 @@ public sealed class ChatPane : DockPanel
     }
 
     /// <summary>The picture at no more than 1280 pixels across, as a JPEG small enough for the service.</summary>
-    private static byte[] Shrink(string path)
+    private static byte[] Shrink(BitmapSource source)
     {
-        var source = new BitmapImage();
-        source.BeginInit();
-        source.UriSource = new Uri(path);
-        source.CacheOption = BitmapCacheOption.OnLoad;
-        source.EndInit();
         var scale = Math.Min(1, 1280.0 / Math.Max(source.PixelWidth, source.PixelHeight));
         BitmapSource shown = scale < 1 ? new TransformedBitmap(source, new ScaleTransform(scale, scale)) : source;
         foreach (var quality in new[] { 82, 65, 50, 35, 20 })

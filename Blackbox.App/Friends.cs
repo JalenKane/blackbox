@@ -101,6 +101,7 @@ public sealed class FriendsService : IDisposable
         (List, Problem) = (list, "");
         var news = _news.Update(list);
         if (news.Count > 0 && _settings.FriendAlerts) Toast.Show("Friends", string.Join("\n", news.Take(4)));
+        foreach (var who in _news.NewRequests) RequestPopup.Add(this, who);
         Changed?.Invoke();
         _ = FetchPictures(list);
     }
@@ -113,6 +114,95 @@ public sealed class FriendsService : IDisposable
     }
 
     public void Dispose() => _timer.Stop();
+}
+
+/// <summary>A friend request in the corner of the screen, answered right there. One at a time; it does not take over the keyboard.</summary>
+public static class RequestPopup
+{
+    private static readonly Queue<string> Waiting = new();
+    private static Window? _open;
+
+    public static void Add(FriendsService service, string name)
+    {
+        if (!Waiting.Contains(name)) Waiting.Enqueue(name);
+        Next(service);
+    }
+
+    private static void Next(FriendsService service)
+    {
+        if (_open != null) return;
+        while (Waiting.Count > 0)
+        {
+            var name = Waiting.Dequeue();
+            if (!service.List.Incoming.Contains(name)) continue; // already answered
+            _open = Make(service, name);
+            _open.Show();
+            return;
+        }
+    }
+
+    private static Window Make(FriendsService service, string name)
+    {
+        var window = new Window
+        {
+            WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = Brushes.Transparent, ShowInTaskbar = false,
+            ShowActivated = false, Topmost = true, Width = 340, SizeToContent = SizeToContent.Height,
+        };
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
+        void Draw() => window.Content = Card(service, name, action =>
+        {
+            window.Close();
+            if (action != null) _ = service.Act(action, name);
+        });
+        void Changed()
+        {
+            if (!service.List.Incoming.Contains(name)) window.Close(); // answered on the Friends page
+            else Draw(); // their picture may have arrived
+        }
+        Draw();
+        service.Changed += Changed;
+        timer.Tick += (_, _) => window.Close();
+        window.Closed += (_, _) =>
+        {
+            timer.Stop();
+            service.Changed -= Changed;
+            _open = null;
+            Next(service);
+        };
+        window.Loaded += (_, _) =>
+        {
+            window.Left = SystemParameters.WorkArea.Right - window.ActualWidth - 16;
+            window.Top = SystemParameters.WorkArea.Bottom - window.ActualHeight - 100; // above the other notices
+            Ui.FadeIn((UIElement)window.Content);
+            timer.Start();
+        };
+        return window;
+    }
+
+    /// <param name="answer">accept, remove (decline), or null to leave it for later.</param>
+    internal static FrameworkElement Card(FriendsService service, string name, Action<string?> answer)
+    {
+        var face = Avatar.Circle(name, service.Picture(name), 56, Ui.Accent);
+        face.Margin = new Thickness(0, 0, 12, 0);
+        var words = Ui.Stack(Ui.Label(name, 15, bold: true), Ui.Label("wants to be your friend", 12, Ui.Dim));
+        words.VerticalAlignment = VerticalAlignment.Center;
+        var later = Ui.Button("\u2715", () => answer(null));
+        later.VerticalAlignment = VerticalAlignment.Top;
+        later.ToolTip = "Later";
+        var top = new DockPanel();
+        DockPanel.SetDock(face, Dock.Left);
+        DockPanel.SetDock(later, Dock.Right);
+        top.Children.Add(face);
+        top.Children.Add(later);
+        top.Children.Add(words);
+        var buttons = Ui.Row(Ui.Button("Accept", () => answer("accept"), true), Ui.Button("Decline", () => answer("remove")));
+        buttons.Margin = new Thickness(68, 8, 0, 0);
+        return new Border
+        {
+            Background = Ui.Panel, BorderBrush = Ui.Accent, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(14),
+            Padding = new Thickness(14, 12, 12, 8), Child = Ui.Stack(top, buttons),
+        };
+    }
 }
 
 /// <summary>Profile pictures: a small square JPEG, shown in a circle.</summary>

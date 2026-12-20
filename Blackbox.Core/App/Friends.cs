@@ -42,6 +42,10 @@ public sealed class FriendNews
     private Dictionary<string, string>? _games;
     private HashSet<string> _asked = [];
 
+    /// <summary>Who has asked to be your friend since the list before this one.</summary>
+    public List<string> NewRequests { get; private set; } = [];
+
+    /// <returns>Games friends have started.</returns>
     public List<string> Update(FriendList list)
     {
         var news = new List<string>();
@@ -49,8 +53,7 @@ public sealed class FriendNews
             // the first list after opening only sets the starting point, so opening the app isn't a burst of pop-ups
             if (friend.Game.Length > 0 && _games != null && _games.GetValueOrDefault(friend.Name, "") != friend.Game)
                 news.Add($"{friend.Name} is playing {friend.Game}");
-        foreach (var name in list.Incoming.Where(n => !_asked.Contains(n)))
-            news.Add($"{name} wants to be your friend");
+        NewRequests = list.Incoming.Where(n => !_asked.Contains(n)).ToList();
         _games = list.Friends.ToDictionary(f => f.Name, f => f.Game);
         _asked = [.. list.Incoming];
         return news;

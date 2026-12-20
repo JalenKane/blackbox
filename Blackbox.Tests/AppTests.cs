@@ -256,6 +256,11 @@ static class AppTests
             && StoreLinks.InApp("https://store.epicgames.com/p/some-game", _ => true) == "com.epicgames.launcher://store/p/some-game"
             && StoreLinks.InApp("https://store.steampowered.com/app/730/", _ => false) == "https://store.steampowered.com/app/730/"
             && StoreLinks.InApp("https://www.gog.com/game/x", _ => true) == "https://www.gog.com/game/x");
+        var sum = new string('a', 64);
+        var newer = Updater.ParseLatest("4.40.1 " + sum + "\n", "o/r", new Version(4, 40, 0, 0));
+        Check("the update file is read, and only newer versions count", newer is { Url: "https://github.com/o/r/releases/download/v4.40.1/BLACKBOX-Setup.exe" } && newer.Sha256 == sum
+            && Updater.ParseLatest("4.40.0 " + sum, "o/r", new Version(4, 40, 0, 0)) == null && Updater.ParseLatest("<html>", "o/r", new Version(1, 0)) == null
+            && Updater.ParseLatest("4.41.0 nothex", "o/r", new Version(1, 0)) == null);
         var news = new FriendNews();
         var first = news.Update(new([new("sam", true, "Fortnite"), new("kim", true, "")], ["lee"], []));
         var asked = news.NewRequests;

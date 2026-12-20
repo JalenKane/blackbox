@@ -293,8 +293,24 @@ public static class Updater
     {
         if (!ValidRepo(repo)) return null;
         using var http = Client();
+        // A small file with each release says which is newest. Unlike GitHub's API it has no hourly limit,
+        // which a few restarts and other programs on the same connection could use up.
+        using (var latest = await http.GetAsync($"https://github.com/{repo}/releases/latest/download/latest.txt"))
+        {
+            if (latest.IsSuccessStatusCode) return ParseLatest(await latest.Content.ReadAsStringAsync(), repo, Current);
+            if (latest.StatusCode != System.Net.HttpStatusCode.NotFound) latest.EnsureSuccessStatusCode();
+        }
         using var doc = JsonDocument.Parse(await http.GetStringAsync($"https://api.github.com/repos/{repo}/releases/latest"));
         return Parse(doc.RootElement, repo, Current);
+    }
+
+    /// <param name="text">The version and the installer's SHA-256, separated by a space.</param>
+    public static UpdateInfo? ParseLatest(string text, string repo, Version current)
+    {
+        if (text.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) is not [var number, var hash]
+            || !System.Text.RegularExpressions.Regex.IsMatch(number, @"^\d+\.\d+\.\d+$") || !System.Text.RegularExpressions.Regex.IsMatch(hash, "^[0-9a-f]{64}$")) return null;
+        var version = Version.Parse(number);
+        return version <= current ? null : new(version, $"https://github.com/{repo}/releases/download/v{number}/BLACKBOX-Setup.exe", hash);
     }
 
     public static UpdateInfo? Parse(JsonElement release, string repo, Version current)

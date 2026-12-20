@@ -122,6 +122,8 @@ public static partial class Account
     public static async Task CreateGroup(string name, IEnumerable<string> members) => await GroupPost("/group/create", new { name, members });
     public static Task AddToGroup(long id, string name) => GroupPost("/group/add", new { id, name });
     public static Task LeaveGroup(long id) => GroupPost("/group/leave", new { id });
+    /// <summary>Lets the other people in a chat know you are typing, in your own words ("yapping", "babbling"...).</summary>
+    public static Task Typing(string to, long group, string verb) => GroupPost("/typing", new { to, group, verb });
     public static Task SendGroupMessage(long id, string text) => GroupPost("/group/message", new { id, text });
     public static Task<string> JoinGroupCall(long id) => CallTicket("/group/call", new { id });
 

@@ -386,6 +386,11 @@ public sealed class FriendsPage : Grid
         var pane = friend != null
             ? new ChatPane(friend.Name, text => Account.SendMessage(friend.Name, text), after => Account.Messages(friend.Name, after), n => _service.Picture(n), () => _ = _service.Refresh())
             : new ChatPane("", text => Account.SendGroupMessage(group!.Id, text), after => Account.GroupMessages(group!.Id, after), n => _service.Picture(n), () => _ = _service.Refresh());
+        pane.ChatKey = friend?.Name ?? ChatWindow.KeyOf(group!.Id);
+        pane.Typing = () => _ = Task.Run(async () =>
+        {
+            try { await Account.Typing(friend?.Name ?? "", friend == null ? group!.Id : 0, _settings.TypingWord); } catch { }
+        });
         if (friend != null)
         {
             pane.SendImage = async jpeg => await Account.SendMessage(friend.Name, "[img:" + await Account.SendMedia(friend.Name, 0, jpeg) + "]");
@@ -544,6 +549,14 @@ public sealed class FriendsPage : Grid
             var items = new List<(string, Action)> { (_service.List.Mine > 0 ? "Change picture" : "Upload picture", Upload) };
             foreach (var (mode, label) in new[] { ("", "Online"), ("dnd", "Do not disturb"), ("sleep", "Sleep"), ("invisible", "Appear offline") })
                 items.Add(((_settings.StatusMode == mode ? "\u2713 " : "") + "Status: " + label, () => _ = _service.SetStatus(mode)));
+            items.Add(($"Typing text: \u201c{_settings.TypingWord}\u201d (change)", () =>
+            {
+                var word = Ui.Prompt(Application.Current.MainWindow, "Friends see: " + Account.Name + " is ...", _settings.TypingWord);
+                if (word == null) return;
+                word = word.Replace("|", "").Trim();
+                _settings.TypingWord = word.Length == 0 ? "typing" : word[..Math.Min(24, word.Length)];
+                _settings.Save();
+            }));
             items.Add(((_settings.ShareGame ? "\u2713 " : "") + "Show friends what I'm playing", () => { _settings.ShareGame = !_settings.ShareGame; _settings.Save(); }));
             items.Add(((_settings.FriendAlerts ? "\u2713 " : "") + "Pop up when a friend starts a game", () => { _settings.FriendAlerts = !_settings.FriendAlerts; _settings.Save(); }));
             if (_service.List.Mine > 0)

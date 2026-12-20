@@ -39,6 +39,25 @@ public sealed class ChatPane : DockPanel
     private readonly TextBlock _note = Ui.Label("", 12, Ui.Warn);
     private readonly TextBox _box;
     private readonly StackPanel _offers = new();
+    private readonly TextBlock _typing = Ui.Label("", 12, Ui.Brush("#B9B6D0"), margin: new Thickness(4, 2, 0, 2));
+    private readonly DispatcherTimer _typingOff = new() { Interval = TimeSpan.FromSeconds(5) };
+    private DateTime _toldAt;
+
+    /// <summary>Which conversation this is, as typing news names it: the friend's name, or # and the group's number.</summary>
+    public string ChatKey { get; set; } = "";
+    /// <summary>Called, at most every few seconds, while you type.</summary>
+    public Action? Typing { get; set; }
+
+    /// <summary>Someone in a conversation is typing; shows "name is word" for a few seconds.</summary>
+    public static void Someone(string key, string name, string word)
+    {
+        foreach (var pane in Live.ToList().Where(p => p.ChatKey.Equals(key, StringComparison.OrdinalIgnoreCase)))
+        {
+            pane._typing.Text = $"{name} is {word}...";
+            pane._typingOff.Stop();
+            pane._typingOff.Start();
+        }
+    }
     private readonly Button _attach;
     private static readonly Dictionary<long, ImageSource> Pictures = [];
     private static readonly Regex Picture = new(@"^\[img:(\d+)\]$", RegexOptions.Compiled);
@@ -66,7 +85,12 @@ public sealed class ChatPane : DockPanel
         var hint = Ui.Label("Type a message...", 13, Ui.Dim, margin: new Thickness(17, 0, 0, 0));
         hint.VerticalAlignment = VerticalAlignment.Center;
         hint.IsHitTestVisible = false;
-        _box.TextChanged += (_, _) => hint.Visibility = _box.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        _typingOff.Tick += (_, _) => { _typingOff.Stop(); _typing.Text = ""; };
+        _box.TextChanged += (_, _) =>
+        {
+            hint.Visibility = _box.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (_box.Text.Length > 0 && Typing != null && DateTime.UtcNow - _toldAt > TimeSpan.FromSeconds(3)) { _toldAt = DateTime.UtcNow; Typing(); }
+        };
         _box.KeyDown += (_, e) => { if (e.Key == Key.Enter) Send(); };
 
         var go = Ui.Button("", Send, true, 46);
@@ -91,7 +115,7 @@ public sealed class ChatPane : DockPanel
         bottom.Children.Add(_attach);
         bottom.Children.Add(new Grid { Children = { _box, hint } });
 
-        var foot = Ui.Stack(_offers, _note, bottom);
+        var foot = Ui.Stack(_offers, _note, _typing, bottom);
         SetDock(foot, Dock.Bottom);
         Children.Add(foot);
         Children.Add(_scroll);
@@ -243,6 +267,7 @@ public sealed class ChatPane : DockPanel
             var fresh = (await _fetch(_last)).Where(m => m.Id > _last).ToList();
             foreach (var message in fresh)
             {
+                if (!message.Mine) { _typing.Text = ""; _typingOff.Stop(); }
                 _lines.Children.Add(Line(message));
                 _last = message.Id;
             }

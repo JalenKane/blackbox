@@ -272,6 +272,24 @@ export default {
 
     if (path.startsWith("/group/")) return groupApp(request, path, body, db, me, pair, validName, tell, env);
 
+    // "is typing...": nothing is stored, the other people's open apps are just told. The words are the sender's own choice.
+    if (path === "/typing" && request.method === "POST") {
+      const verb = (typeof body.verb === "string" ? body.verb.replace(/[\u0000-\u001f\u007f<>|]/g, "").trim().slice(0, 24) : "") || "typing";
+      if (body.group) {
+        const id = Number(body.group) || 0;
+        const members = id ? (await db.prepare("SELECT name FROM group_members WHERE grp = ?").bind(id).all()).results.map((r) => r.name) : [];
+        if (!members.some((n) => n.toLowerCase() === me.name.toLowerCase())) return fail(404, "You are not in that group.");
+        await tell(env, members.filter((n) => n.toLowerCase() !== me.name.toLowerCase()), "typing|#" + id + "|" + me.name + "|" + verb);
+      } else {
+        if (!validName(body.to)) return fail(400, "Bad request.");
+        const [low, high] = pair(me.name, body.to);
+        const friend = await db.prepare("SELECT accepted FROM friends WHERE low = ? AND high = ?").bind(low, high).first();
+        if (!friend || !friend.accepted) return fail(403, "You can only message friends.");
+        await tell(env, [body.to], "typing|" + me.name + "|" + me.name + "|" + verb);
+      }
+      return reply(200, {});
+    }
+
     if (path === "/message" && request.method === "POST") {
       const { to } = body;
       const text = typeof body.text === "string" ? body.text.replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, "").trim().slice(0, 500) : "";

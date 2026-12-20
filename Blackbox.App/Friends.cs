@@ -43,6 +43,12 @@ public sealed class FriendsService : IDisposable
         var screen = Dispatcher.CurrentDispatcher;
         _live.Said += what => screen.BeginInvoke(() =>
         {
+            if (what.StartsWith("typing|", StringComparison.Ordinal))
+            {
+                var part = what.Split('|');
+                if (part.Length >= 4 && !Quiet) ChatPane.Someone(part[1], part[2], part[3]);
+                return;
+            }
             Pushed?.Invoke(what);
             if (what == "message") { ChatWindow.Nudge(); ChatPane.Nudge(); }
             if (what != "ring") _ = Refresh();

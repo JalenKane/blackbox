@@ -198,7 +198,11 @@ public sealed class StudioPage : DockPanel
         {
             var own = profile.LightBar.Length > 0;
             swatch.Background = own ? Ui.Brush(profile.LightBar) : Ui.Line;
-            state.Text = own ? $"{profile.Name} uses {profile.LightBar}." : $"{profile.Name} leaves the light as it is.";
+            state.Text = own ? $"{profile.Name} uses {profile.LightBar}."
+                : profile.Id == Store.Default.Id ? "No colour chosen." : $"{profile.Name} uses the default profile's colour.";
+            // the colour of a profile that isn't running doesn't show, so say which one is
+            if (_hub.Session.Active is { } running && running.Id != profile.Id)
+                state.Text += $"\nYour controller is using {running.Name} right now. Choose that profile at the top to change what you see.";
         }
         // the controller is only told once the colour has stopped changing, not for every pixel of a drag
         var save = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };

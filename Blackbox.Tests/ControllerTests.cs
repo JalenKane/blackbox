@@ -144,6 +144,8 @@ static class ControllerTests
             && BitConverter.ToUInt32(litRadio, 74) == (SonyOutput.Crc32(SonyOutput.Crc32(0xFFFFFFFF, [0xA2]), litRadio.AsSpan(0, 74)) ^ 0xFFFFFFFF)
             && litFour[0] == 0x05 && litFour[1] == 0x02 && litFour[6] == 10 && litFour[8] == 30
             && ControllerEngine.TryColour("#0A141E", out var lr, out _, out var lb) && lr == 10 && lb == 30 && !ControllerEngine.TryColour("red", out _, out _, out _));
+        Check("a profile without a colour uses the default one, never a dim light", ControllerEngine.LightFor("", "#C0C6FF", true) == "#C0C6FF"
+            && ControllerEngine.LightFor("#FF0000", "#C0C6FF", true) == "#FF0000" && ControllerEngine.LightFor("", "", false) == "" && ControllerEngine.LightFor("", "", true) == "#0040FF");
         var xi = XInputDevice.FromRaw(0x1000, 255, 0, short.MinValue, 32767, 0, 0);
         Check("XInput mapping", xi.Buttons == (Pad.South | Pad.LT) && xi.LX == -1 && xi.LY == 1);
 

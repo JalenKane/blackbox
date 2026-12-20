@@ -105,8 +105,14 @@ public sealed class SonyDevice : Device
                 _stream.Flush();
             }
         }
-        catch (Exception e) when (e is IOException or ObjectDisposedException or UnauthorizedAccessException or NotSupportedException) { }
+        catch (Exception e) when (e is IOException or ObjectDisposedException or UnauthorizedAccessException or NotSupportedException)
+        {
+            if (!_writeFailed) Log.Warn($"{Name}: could not send to the controller: {e.Message}");
+            _writeFailed = true;
+        }
     }
+
+    private bool _writeFailed;
 
     public override void Dispose()
     {

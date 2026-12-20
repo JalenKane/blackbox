@@ -27,6 +27,7 @@ public sealed class ControllerHub : IDisposable
         Session = new ProfileSession(Store, p =>
         {
             Engine.OutputType = Store.Config.VirtualType;
+            Engine.DefaultLight = Store.Default.LightBar;
             Engine.Activate(p, Store.Config.HidePhysical);
         });
         Session.GameActivated += (title, profile) => Notify("Controller profile activated", $"{profile.Name} for {title}");

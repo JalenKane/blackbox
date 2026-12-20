@@ -257,22 +257,30 @@ public sealed class ControllerEngine : IDisposable
         _keys.Update(keys, mouse, dx, dy);
     }
 
-    private readonly Dictionary<string, string> _lit = [];
+    private readonly Dictionary<string, (string Colour, long At)> _lit = [];
 
-    /// <summary>Gives each controller the active profile's colour, and the usual blue back when a profile has none.</summary>
+    /// <summary>The global default profile's colour, used by profiles that have none of their own.</summary>
+    public string DefaultLight { get; set; } = "";
+
+    /// <summary>What the light should be: the profile's colour, else the default profile's, else the usual blue
+    /// once a colour has been set. Empty means the light was never asked for and is left alone.</summary>
+    public static string LightFor(string own, string fallback, bool setBefore) =>
+        own.Length > 0 ? own : fallback.Length > 0 ? fallback : setBefore ? "#0040FF" : "";
+
     private void Lights()
     {
-        var wanted = _active?.LightBar ?? "";
         foreach (var d in _devices.Devices)
         {
-            var had = _lit.GetValueOrDefault(d.Id, "");
-            var next = wanted.Length == 0 && had.Length > 0 && had != "#000040" ? "#000040" : wanted;
-            if (next.Length == 0 || next == had) continue;
+            var had = _lit.TryGetValue(d.Id, out var last);
+            var next = LightFor(_active?.LightBar ?? "", DefaultLight, had);
+            // said again every couple of seconds: reconnecting or another program can turn it off
+            if (next.Length == 0 || (had && next == last.Colour && Environment.TickCount64 - last.At < 2000)) continue;
             if (!TryColour(next, out var red, out var green, out var blue)) continue;
             d.Light(red, green, blue);
-            _lit[d.Id] = next;
+            if (!had || next != last.Colour) Log($"light {next} for {d.Name}");
+            _lit[d.Id] = (next, Environment.TickCount64);
         }
-        // a controller that comes back has forgotten its colour
+        // a controller that comes back is told at once
         if (_lit.Count > 0)
             foreach (var gone in _lit.Keys.Where(id => _devices.Devices.All(d => d.Id != id)).ToList()) _lit.Remove(gone);
     }

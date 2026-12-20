@@ -54,6 +54,8 @@ public sealed class Profile
     public bool SwapSticks { get; set; }
     /// <summary>The controller's light while this profile is on, as #RRGGBB; empty leaves it alone.</summary>
     public string LightBar { get; set; } = "";
+    /// <summary>How strong the game's vibration is, 0 (off) to 1.</summary>
+    public double Vibration { get; set; } = 1;
     /// <summary>Only remapped buttons are stored. An empty list disables the button.</summary>
     public Dictionary<Pad, List<Binding>> Map { get; set; } = [];
     public GyroSettings Gyro { get; set; } = new();
@@ -199,6 +201,7 @@ public sealed class ProfileStore
     /// <summary>Imported or hand-edited files must never push values outside the supported ranges.</summary>
     public static void Sanitize(Profile p)
     {
+        p.Vibration = Clamp(p.Vibration, 0, 1);
         p.Name = string.IsNullOrWhiteSpace(p.Name) ? "Profile" : p.Name.Trim()[..Math.Min(p.Name.Trim().Length, 60)];
         p.Tuning ??= new();
         p.Gyro ??= new();

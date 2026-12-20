@@ -65,6 +65,7 @@ public partial class MainWindow
         _controllers.GamesChanged += () => { if (storage.IsVisible) _ = storage.Refresh(); };
         var system = new SystemPage(_settings, () => _controllers.Engine.Devices, Restart, Exit);
         system.OfferTour(() => ShowTour(again: true));
+        _studio.ExtraSettings = ControllerExtraSettings;
         SystemHost.Content = system;
 
         // Quick profile switcher in the sidebar.
@@ -104,6 +105,7 @@ public partial class MainWindow
             _display.Apply();
             _musicKeys.Attach(this);
             if (Account.Required) _friends!.Start();
+            StartControllerExtras();
             _ = WatchForUpdates();
             _monitor.Start();
         }

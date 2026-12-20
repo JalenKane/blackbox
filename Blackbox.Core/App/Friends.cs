@@ -7,7 +7,10 @@ namespace Blackbox.Core;
 public sealed record Friend(string Name, bool Online, string Game);
 /// <param name="Pictures">Which version of their picture each person has; no entry means no picture.</param>
 /// <param name="Mine">The version of your own picture, 0 for none.</param>
-public sealed record FriendList(List<Friend> Friends, List<string> Incoming, List<string> Outgoing, Dictionary<string, long>? Pictures = null, long Mine = 0);
+public sealed record FriendList(List<Friend> Friends, List<string> Incoming, List<string> Outgoing, Dictionary<string, long>? Pictures = null, long Mine = 0, List<Gift>? Gifts = null);
+
+/// <summary>A controller profile a friend has sent.</summary>
+public sealed record Gift(long Id, string From, string Label);
 
 public static partial class Account
 {
@@ -22,6 +25,34 @@ public static partial class Account
         var (status, text) = await Call(HttpMethod.Get, "/avatar?name=" + Uri.EscapeDataString(name), null, Load()?.Token);
         return status == HttpStatusCode.OK ? Convert.FromBase64String(JsonSerializer.Deserialize<Stored>(text, Json)!.Data) : null;
     }
+
+    public static async Task SaveProfiles(string json)
+    {
+        var (status, text) = await Call(HttpMethod.Post, "/sync", new { data = json }, Load()?.Token);
+        if (status != HttpStatusCode.OK) throw new AccountProblem(Problem(text));
+    }
+
+    /// <returns>Null when nothing has been saved.</returns>
+    public static async Task<string?> LoadProfiles()
+    {
+        var (status, text) = await Call(HttpMethod.Get, "/sync", null, Load()?.Token);
+        if (status == HttpStatusCode.NotFound) return null;
+        return status == HttpStatusCode.OK ? JsonSerializer.Deserialize<Stored>(text, Json)!.Data : throw new AccountProblem(Problem(text));
+    }
+
+    public static async Task SendProfile(string to, string label, string json)
+    {
+        var (status, text) = await Call(HttpMethod.Post, "/gift", new { to, label, data = json }, Load()?.Token);
+        if (status != HttpStatusCode.OK) throw new AccountProblem(Problem(text));
+    }
+
+    public static async Task<string?> OpenGift(long id)
+    {
+        var (status, text) = await Call(HttpMethod.Get, "/gift?id=" + id, null, Load()?.Token);
+        return status == HttpStatusCode.OK ? JsonSerializer.Deserialize<Stored>(text, Json)!.Data : null;
+    }
+
+    public static Task CloseGift(long id) => Call(HttpMethod.Post, "/gift/done", new { id }, Load()?.Token);
 
     private static async Task<FriendList> FriendCall(string path, object body)
     {

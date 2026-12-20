@@ -12,7 +12,7 @@ namespace Blackbox.App.Studio;
 public sealed class StudioPage : DockPanel
 {
     private static readonly string[] Tabs = ["Configure", "Tester", "Profiles", "Settings"];
-    private static readonly string[] Sections = ["Buttons", "Sticks", "Triggers", "Gyro", "Light"];
+    private static readonly string[] Sections = ["Buttons", "Sticks", "Triggers", "Gyro", "Extras"];
 
     private readonly ControllerHub _hub;
     private readonly ControllerView _view = new();
@@ -179,7 +179,7 @@ public sealed class StudioPage : DockPanel
         grid.Children.Add(left);
 
         var sections = Ui.Row(Ui.Segments(Sections, _section, s => { _section = s; Render(); }));
-        var panel = _section switch { "Buttons" => Buttons(), "Triggers" => TriggerPanel(), "Gyro" => Gyro(), "Light" => Light(), _ => Sticks() };
+        var panel = _section switch { "Buttons" => Buttons(), "Triggers" => TriggerPanel(), "Gyro" => Gyro(), "Extras" => Light(), _ => Sticks() };
         var right = new DockPanel();
         SetDock(sections, Dock.Top);
         right.Children.Add(sections);
@@ -216,7 +216,18 @@ public sealed class StudioPage : DockPanel
             Ui.Slider("Brightness", profile.LightBar.Length > 0 ? wheel.Brightness : 1, 0.05, 1, v => wheel.Brightness = v),
             Ui.Row(Ui.Button("Don't change the light", () => { profile.LightBar = ""; save.Stop(); Commit(); Show(); }))));
         Show();
-        return card;
+        var motors = Ui.Stack(Ui.Heading("Vibration strength"),
+            Ui.Label("How strongly the controller shakes when a game asks for it, while this profile is active.", 12, Ui.Dim, margin: new Thickness(0, 0, 0, 8)),
+            Ui.Slider("Strength", profile.Vibration, 0, 1, v => { profile.Vibration = v; save.Stop(); save.Start(); }),
+            Ui.Row(Ui.Button("Test it", () =>
+            {
+                if (Device is not { } pad) return;
+                pad.Rumble((byte)(200 * profile.Vibration), (byte)(200 * profile.Vibration));
+                var stop = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+                stop.Tick += (_, _) => { stop.Stop(); pad.Rumble(0, 0); };
+                stop.Start();
+            })));
+        return Ui.Stack(Ui.Card(motors), card);
     }
 
     private UIElement Sticks()
@@ -599,7 +610,18 @@ public sealed class StudioPage : DockPanel
 
     // ------------------------------------------------------------ settings
 
+    /// <summary>More cards for the Settings tab.</summary>
+    public Func<UIElement>? ExtraSettings { get; set; }
+
     private UIElement Settings()
+    {
+        var all = new StackPanel();
+        all.Children.Add(OwnSettings());
+        if (ExtraSettings?.Invoke() is { } more) all.Children.Insert(0, more);
+        return all;
+    }
+
+    private UIElement OwnSettings()
     {
         var c = Store.Config;
         var panel = Ui.Stack(Ui.Card(Ui.Stack(

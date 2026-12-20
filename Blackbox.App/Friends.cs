@@ -53,6 +53,37 @@ public sealed class FriendsService : IDisposable
         if (_again) { _again = false; await Refresh(); }
     }
 
+    public Func<(string Name, string Json)>? ProfileToSend { get; set; }
+    public Action<string>? ProfileReceived { get; set; }
+    private readonly HashSet<long> _offered = [];
+
+    public async Task Send(string friend)
+    {
+        if (ProfileToSend is not { } choose) return;
+        var (name, json) = choose();
+        if (!Dialog.Ask($"Send \u201c{name}\u201d to {friend}?", "They get your stick, trigger, button and light settings from this profile, and choose whether to add it.", "Send", "Cancel")) return;
+        try
+        {
+            await Account.SendProfile(friend, name, json);
+            Toast.Show("Friends", $"Sent to {friend}.");
+        }
+        catch (Exception e)
+        {
+            Log.Warn("Sending a profile: " + e.Message);
+            Dialog.Info(e is AccountProblem ? e.Message : "Could not send it. Check your internet.", "Not sent");
+        }
+    }
+
+    public async Task Answer(Gift gift, bool add)
+    {
+        try
+        {
+            if (add && await Account.OpenGift(gift.Id) is { } json) ProfileReceived?.Invoke(json);
+            await Account.CloseGift(gift.Id);
+        }
+        catch (Exception e) { Log.Warn("A sent profile: " + e.Message); }
+    }
+
     public ImageSource? Picture(string name) => _pictures.TryGetValue(name, out var p) ? p.Image : null;
 
     // fetches only the pictures that are new or changed; they are kept in memory
@@ -104,6 +135,7 @@ public sealed class FriendsService : IDisposable
         var news = _news.Update(list);
         if (news.Count > 0 && _settings.FriendAlerts) Toast.Show("Friends", string.Join("\n", news.Take(4)));
         foreach (var who in _news.NewRequests) RequestPopup.Add(this, who);
+        foreach (var gift in (list.Gifts ?? []).Where(g => _offered.Add(g.Id))) RequestPopup.Offer(this, gift);
         Changed?.Invoke();
         _ = FetchPictures(list);
     }
@@ -123,6 +155,13 @@ public static class RequestPopup
 {
     private static readonly Queue<string> Waiting = new();
     private static Window? _open;
+    private static readonly Queue<Gift> Offers = new();
+
+    public static void Offer(FriendsService service, Gift gift)
+    {
+        Offers.Enqueue(gift);
+        Next(service);
+    }
 
     public static void Add(FriendsService service, string name)
     {
@@ -141,6 +180,44 @@ public static class RequestPopup
             _open.Show();
             return;
         }
+        if (Offers.Count == 0) return;
+        _open = MakeOffer(service, Offers.Dequeue());
+        _open.Show();
+    }
+
+    private static Window MakeOffer(FriendsService service, Gift gift)
+    {
+        var window = new Window
+        {
+            WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = Brushes.Transparent, ShowInTaskbar = false,
+            ShowActivated = false, Topmost = true, Width = 340, SizeToContent = SizeToContent.Height,
+        };
+        var face = Avatar.Circle(gift.From, service.Picture(gift.From), 56, Ui.Accent);
+        face.Margin = new Thickness(0, 0, 12, 0);
+        var words = Ui.Stack(Ui.Label(gift.From, 15, bold: true), Ui.Label($"sent you the controller profile \u201c{gift.Label}\u201d", 12, Ui.Dim));
+        words.VerticalAlignment = VerticalAlignment.Center;
+        var top = new DockPanel();
+        DockPanel.SetDock(face, Dock.Left);
+        top.Children.Add(face);
+        top.Children.Add(words);
+        void Answer(bool add) { window.Close(); _ = service.Answer(gift, add); }
+        var buttons = Ui.Row(Ui.Button("Add it", () => Answer(true), true), Ui.Button("No thanks", () => Answer(false)));
+        buttons.Margin = new Thickness(68, 8, 0, 0);
+        window.Content = new Border
+        {
+            Background = Ui.Panel, BorderBrush = Ui.Accent, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(14),
+            Padding = new Thickness(14, 12, 12, 8), Child = Ui.Stack(top, buttons),
+        };
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
+        timer.Tick += (_, _) => window.Close(); // left unanswered, it is offered again next time STXCORE opens
+        window.Closed += (_, _) => { timer.Stop(); _open = null; Next(service); };
+        window.Loaded += (_, _) =>
+        {
+            window.Left = SystemParameters.WorkArea.Right - window.ActualWidth - 16;
+            window.Top = SystemParameters.WorkArea.Bottom - window.ActualHeight - 100;
+            timer.Start();
+        };
+        return window;
     }
 
     private static Window Make(FriendsService service, string name)
@@ -424,7 +501,10 @@ public sealed class FriendsPage : ScrollViewer
             if (Dialog.Ask($"Remove {friend.Name}?", "You'll stop seeing each other's games.", "Remove", "Cancel", careful: true)) _ = _service.Act("remove", friend.Name);
         });
         remove.HorizontalAlignment = HorizontalAlignment.Center;
-        remove.Margin = new Thickness(0, 10, 0, 0);
+        remove.Margin = new Thickness(0, 4, 0, 0);
+        var send = Ui.Button("Send profile", () => _ = _service.Send(friend.Name));
+        send.HorizontalAlignment = HorizontalAlignment.Center;
+        send.Margin = new Thickness(0, 10, 0, 0);
         remove.Opacity = 0; // shown while the pointer or keyboard is on the tile
 
         var tile = new Border
@@ -436,7 +516,7 @@ public sealed class FriendsPage : ScrollViewer
             Background = Ui.Brush(playing ? "#122019" : "#14161D"),
             BorderBrush = Ui.Brush(playing ? "#1F5C3F" : "#252835"),
             BorderThickness = new Thickness(1),
-            Child = Ui.Stack(face, title, status, remove),
+            Child = Ui.Stack(face, title, status, send, remove),
         };
         tile.MouseEnter += (_, _) => remove.Opacity = 1;
         tile.MouseLeave += (_, _) => remove.Opacity = remove.IsKeyboardFocused ? 1 : 0;

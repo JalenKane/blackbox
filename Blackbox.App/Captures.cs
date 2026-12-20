@@ -64,6 +64,7 @@ public sealed class CaptureService : IDisposable
         try
         {
             _manual = manual;
+            if (DiskSpace.Free(Folder) is < DiskSpace.Low) Toast.Show("Low disk space", "Less than 10 GB is left for clips.");
             if (!await _recorder.Start(Options, Folder) && manual) Dialog.Info(_recorder.Problem, "Recording did not start");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
@@ -234,8 +235,14 @@ public sealed class CapturesPage : ScrollViewer
             setup.Content = Ui.Card(Ui.Stack(Ui.Label("Set up clip recording", 14, bold: true), note, Ui.Row(get)));
         }
 
+        var space = Ui.Label("", 11, Ui.Dim);
         void Gallery()
         {
+            var used = new[] { "Clips", "Screenshots" }.Select(f => Path.Combine(captures.Folder, f)).Where(Directory.Exists)
+                .SelectMany(f => new DirectoryInfo(f).GetFiles()).Sum(f => f.Length);
+            var free = DiskSpace.Free(captures.Folder);
+            space.Text = DiskSpace.Describe(used, free);
+            space.Foreground = free < DiskSpace.Low ? Ui.Warn : Ui.Dim;
             gallery.Children.Clear();
             ClipPreviews.Keep(new[] { "Clips", "Screenshots" }.Select(f => Path.Combine(captures.Folder, f)).Where(Directory.Exists).SelectMany(f => Directory.GetFiles(f, "*.mp4")));
             var files = new[] { "Clips", "Screenshots" }.Select(f => Path.Combine(captures.Folder, f)).Where(Directory.Exists)
@@ -262,7 +269,7 @@ public sealed class CapturesPage : ScrollViewer
             Ui.Check("Record automatically while a game is running", settings.ClipAutoRecord, v => { settings.ClipAutoRecord = v; settings.Save(); }));
 
         var folder = Ui.Label(captures.Folder, 11, Ui.Dim);
-        var where = Ui.Stack(Ui.Heading("Save to"), folder, Ui.Row(
+        var where = Ui.Stack(Ui.Heading("Save to"), folder, space, Ui.Row(
             Ui.Button("Change folder…", () =>
             {
                 var picker = new Microsoft.Win32.OpenFolderDialog();

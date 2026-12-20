@@ -42,6 +42,8 @@ public sealed class ControllerEngine : IDisposable
     public EngineStatus Status { get; private set; } = new(null, false, false, "Controller translation is off.");
     public IReadOnlyList<Device> Devices => _devices.Devices;
     public bool ViGEmAvailable => _backend.Available;
+    public Pad ShortcutHold { get; set; }
+    public Pad ShortcutButtons { get; set; }
     /// <summary>Set while a controller page is visible so the UI stays responsive.</summary>
     public bool Watching { get; set; }
 
@@ -223,7 +225,11 @@ public sealed class ControllerEngine : IDisposable
     {
         var handle = new PadHandle(playStation);
         var before = OccupiedSlots();
-        var pad = _backend.Create((large, small) => handle.Owner?.Rumble(large, small), playStation);
+        var pad = _backend.Create((large, small) =>
+        {
+            var strength = _active?.Vibration ?? 1;
+            handle.Owner?.Rumble((byte)(large * strength), (byte)(small * strength));
+        }, playStation);
         if (pad == null) return null;
         handle.Pad = pad;
         Log($"virtual {(playStation ? "DualShock 4" : "Xbox 360")} for {device.Name}");
@@ -246,6 +252,8 @@ public sealed class ControllerEngine : IDisposable
         {
             if (!_routes.TryGetValue(d.Id, out var route)) continue;
             var input = d.Read();
+            // a shortcut's second button is for STXCORE, not the game
+            if (ShortcutHold != Pad.None && (input.Buttons & ShortcutHold) != 0) input.Buttons &= ~ShortcutButtons;
             if (!_turbo.TryGetValue(d.Id, out var turbo)) _turbo[d.Id] = turbo = new TurboGate();
             Transform.Apply(turbo.Step(input, profile, _time.Elapsed.TotalSeconds), profile, route.Output);
             route.Handle?.Pad.Send(route.Output.Pad);

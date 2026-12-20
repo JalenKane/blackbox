@@ -237,6 +237,16 @@ static class AppTests
             && ReleaseNotes.Since(releases, "", new Version(2, 0, 0, 0)) is [{ Notes: "Two." }]);
         var clean = ProblemReport.Scrub(@"C:\Users\Pat\x.txt c:/users/pat/y PAT-PC pat Patrick", @"C:\Users\Pat", "Pat", "PAT-PC");
         Check("a problem report has no account or PC name", clean == @"%USERPROFILE%\x.txt %USERPROFILE%/y <pc> <user> Patrick");
+        var padWatch = new ShortcutWatcher();
+        var usual = new Dictionary<string, Blackbox.Core.Controllers.Pad>();
+        var psButton = Blackbox.Core.Controllers.Pad.Guide;
+        var triangle = Blackbox.Core.Controllers.Pad.North;
+        var tapped = padWatch.Update(triangle, psButton, usual);
+        padWatch.Update(psButton, psButton, usual);
+        var combo = padWatch.Update(psButton | triangle, psButton, usual);
+        var stillDown = padWatch.Update(psButton | triangle, psButton, usual);
+        Check("a controller shortcut fires once, only with the hold button", tapped.Count == 0 && combo is ["clip"] && stillDown.Count == 0);
+        Check("low disk space is said plainly", DiskSpace.Describe(0, 5L << 30).Contains("Only 5.0 GB") && !DiskSpace.Describe(0, 50L << 30).Contains("Only"));
         var news = new FriendNews();
         var first = news.Update(new([new("sam", true, "Fortnite"), new("kim", true, "")], ["lee"], []));
         var asked = news.NewRequests;

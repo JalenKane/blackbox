@@ -56,7 +56,7 @@ public sealed class SignInWindow : Window
                 Ui.Label("Password", margin: new Thickness(0, 10, 0, 2)), password,
                 note,
                 Ui.Row(Ui.Button("Sign in", () => Go(false), true, 38), Ui.Button("Create account", () => Go(true), false, 38)),
-                Ui.Label("Creating an account stores your username, a scrambled form of your password, a random number for this PC, the app version and when you last used it. If you add friends, it also keeps your friends list, any profile picture you upload and, while you allow it, the game you are playing, which they can see. There is no password reset by email; the owner can give you a temporary password.", 11, Ui.Dim))
+                Ui.Label("Creating an account stores your username, a scrambled form of your password, a random number for this PC, the app version and when you last used it. If you add friends, it also keeps your friends list, any profile picture you upload, a copy of your controller profiles (you can turn this off), profiles you send friends and, while you allow it, the game you are playing, which they can see. There is no password reset by email; the owner can give you a temporary password.", 11, Ui.Dim))
         };
         Loaded += (_, _) => name.Focus();
     }

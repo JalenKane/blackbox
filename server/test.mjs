@@ -111,4 +111,18 @@ await call("POST", "/admin/report-delete", { id: (await call("GET", "/admin/repo
 check("a report can be deleted", (await call("GET", "/admin/reports", null, boss.token)).reports.length === 9);
 const page = await worker.fetch(new Request("https://x/owner"), env);
 check("the page is served with no data in it", page.status === 200 && !(await page.text()).includes("dan") && page.headers.get("content-security-policy").includes("script-src 'self'"));
+const eve = await call("POST", "/register", { name: "eve", key, device: "7".repeat(32), version });
+const fay = await call("POST", "/register", { name: "fay", key, device: "8".repeat(32), version });
+const profiles = JSON.stringify({ Profiles: [{ Name: "Freestyle" }] });
+check("profiles are kept for their owner only", (await call("POST", "/sync", { data: profiles }, eve.token)).status === 200
+  && (await call("GET", "/sync", null, eve.token)).data === profiles && (await call("GET", "/sync", null, fay.token)).status === 404 && (await call("GET", "/sync")).status === 401);
+check("strangers cannot send a profile", (await call("POST", "/gift", { to: "fay", label: "A", data: "{}" }, eve.token)).status === 403);
+await call("POST", "/friends/request", { name: "fay" }, eve.token);
+await call("POST", "/friends/accept", { name: "eve" }, fay.token);
+check("a friend can send one", (await call("POST", "/gift", { to: "fay", label: "Freestyle <x>", data: "{\"Name\":\"Freestyle\"}" }, eve.token)).status === 200);
+const inbox = (await call("POST", "/presence", { game: "" }, fay.token)).gifts;
+check("it waits for them by name", inbox.length === 1 && inbox[0].from === "eve" && inbox[0].label === "Freestyle x");
+check("only they can open it", (await call("GET", "/gift?id=" + inbox[0].id, null, eve.token)).status === 404 && (await call("GET", "/gift?id=" + inbox[0].id, null, fay.token)).data.includes("Freestyle"));
+await call("POST", "/gift/done", { id: inbox[0].id }, fay.token);
+check("once answered it is gone", (await call("POST", "/presence", { game: "" }, fay.token)).gifts.length === 0);
 process.exit(failed ? 1 : 0);

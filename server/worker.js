@@ -18,7 +18,9 @@ async function friends(db, me) {
     .bind(me, me, me)
     .all();
   const own = await db.prepare("SELECT ver FROM avatars WHERE name = ?").bind(me).first();
-  const list = { friends: [], incoming: [], outgoing: [], pictures: {}, mine: own ? own.ver : 0 };
+  const list = { friends: [], incoming: [], outgoing: [], pictures: {}, mine: own ? own.ver : 0, gifts: [] };
+  const gifts = await db.prepare("SELECT id, sender, label FROM gifts WHERE recipient = ? ORDER BY id").bind(me).all();
+  list.gifts = gifts.results.map((g) => ({ id: g.id, from: g.sender, label: g.label }));
   for (const r of rows.results) {
     if (r.ver) list.pictures[r.name] = r.ver;
     if (!r.accepted) (r.asker.toLowerCase() === me.toLowerCase() ? list.outgoing : list.incoming).push(r.name);
@@ -93,7 +95,7 @@ export default {
     }
     if (request.method === "POST") {
       const text = await request.text();
-      if (text.length > (path === "/avatar" ? BIGGEST_PICTURE + 100 : path === "/report" ? 80000 : 2000)) return fail(413, "Too much data.");
+      if (text.length > (path === "/avatar" ? BIGGEST_PICTURE + 100 : path === "/report" ? 80000 : path === "/sync" ? 250000 : path === "/gift" ? 30000 : 2000)) return fail(413, "Too much data.");
       try { body = JSON.parse(text || "{}") || {}; } catch { return fail(400, "Bad request."); }
     }
 
@@ -165,6 +167,43 @@ export default {
       return reply(200, {});
     }
 
+    // A copy of this person's controller profiles, for their own use.
+    if (path === "/sync" && request.method === "POST") {
+      const data = body.data;
+      if (typeof data !== "string" || !data.startsWith("{") || data.length > 200000) return fail(400, "Those profiles cannot be saved.");
+      await db.prepare("INSERT INTO sync (name, data, at) VALUES (?, ?, ?) ON CONFLICT(name) DO UPDATE SET data = excluded.data, at = excluded.at")
+        .bind(me.name, data, now()).run();
+      return reply(200, {});
+    }
+    if (path === "/sync" && request.method === "GET") {
+      const row = await db.prepare("SELECT data, at FROM sync WHERE name = ?").bind(me.name).first();
+      return row ? reply(200, row) : fail(404, "Nothing saved.");
+    }
+
+    // A controller profile sent to a friend. Only friends can send, and only the person it is for can read it.
+    if (request.method === "POST" && path === "/gift") {
+      const { to, data } = body;
+      const label = typeof body.label === "string" ? body.label.replace(/[\u0000-\u001f\u007f<>]/g, "").trim().slice(0, 60) : "";
+      if (!validName(to) || typeof data !== "string" || !data.startsWith("{") || data.length > 20000 || !label) return fail(400, "That profile cannot be sent.");
+      const [low, high] = pair(me.name, to);
+      const friend = await db.prepare("SELECT accepted FROM friends WHERE low = ? AND high = ?").bind(low, high).first();
+      if (!friend || !friend.accepted) return fail(403, "You can only send to friends.");
+      if (await limited(db, "gift:" + me.name.toLowerCase())) return fail(429, "Too many sent. Wait ten minutes.");
+      await db.prepare("INSERT INTO gifts (sender, recipient, label, data, at) VALUES (?, ?, ?, ?, ?)").bind(me.name, to, label, data, now()).run();
+      // three waiting from one person to another is plenty
+      await db.prepare("DELETE FROM gifts WHERE sender = ? AND recipient = ? AND id NOT IN (SELECT id FROM gifts WHERE sender = ? AND recipient = ? ORDER BY id DESC LIMIT 3)")
+        .bind(me.name, to, me.name, to).run();
+      return reply(200, {});
+    }
+    if (request.method === "GET" && path === "/gift") {
+      const row = await db.prepare("SELECT data FROM gifts WHERE id = ? AND recipient = ?").bind(Number(new URL(request.url).searchParams.get("id")) || 0, me.name).first();
+      return row ? reply(200, row) : fail(404, "It is gone.");
+    }
+    if (request.method === "POST" && path === "/gift/done") {
+      await db.prepare("DELETE FROM gifts WHERE id = ? AND recipient = ?").bind(Number(body.id) || 0, me.name).run();
+      return reply(200, {});
+    }
+
     if (request.method === "POST" && path === "/avatar") {
       const data = body.data;
       if (data === "") await db.prepare("DELETE FROM avatars WHERE name = ?").bind(me.name).run();
@@ -216,6 +255,7 @@ export default {
 
       if (path === "/friends/remove") {
         await db.prepare("DELETE FROM friends WHERE low = ? AND high = ?").bind(low, high).run();
+        await db.prepare("DELETE FROM gifts WHERE (sender = ? AND recipient = ?) OR (sender = ? AND recipient = ?)").bind(me.name, other, other, me.name).run();
         return friends(db, me.name);
       }
       if (path === "/friends/accept") {
@@ -270,6 +310,8 @@ export default {
         await db.prepare("DELETE FROM friends WHERE low = ? OR high = ?").bind(body.name, body.name).run();
         await db.prepare("DELETE FROM avatars WHERE name = ?").bind(body.name).run();
         await db.prepare("DELETE FROM reports WHERE name = ?").bind(body.name).run();
+        await db.prepare("DELETE FROM sync WHERE name = ?").bind(body.name).run();
+        await db.prepare("DELETE FROM gifts WHERE sender = ? OR recipient = ?").bind(body.name, body.name).run();
       }
       else await db.prepare("UPDATE users SET device = '' WHERE name = ?").bind(body.name).run();
       await db.prepare("DELETE FROM sessions WHERE name = ? AND admin = 0").bind(body.name).run();

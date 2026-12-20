@@ -34,6 +34,14 @@ public partial class MainWindow
         _friends.Join = Join;
         _friends.Changed += ShowSupport;
         _calls = new Calls(_friends, _settings);
+        var view = new CallView(CallHost);
+        view.Shown += on =>
+        {
+            CallNav.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+            if (on) { ShowFromTray(); ShowPage("Call"); }
+            else if (CallHost.Visibility == Visibility.Visible) ShowPage("Friends");
+        };
+        _calls.View = view;
         _friends.Call = name => _ = _calls.Call(name);
         _upload.Tick += async (_, _) => { _upload.Stop(); await Upload(); };
         _controllers.Store.Changed += () => { if (_settings.ProfileBackup && _settings.ProfilesSynced) { _upload.Stop(); _upload.Start(); } };

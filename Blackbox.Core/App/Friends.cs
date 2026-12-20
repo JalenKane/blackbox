@@ -5,7 +5,7 @@ using System.Text.Json;
 namespace Blackbox.Core;
 
 /// <param name="Last">When an offline friend was last on, in Unix seconds; 0 if not known.</param>
-public sealed record Friend(string Name, bool Online, string Game, long Last = 0, string Via = "");
+public sealed record Friend(string Name, bool Online, string Game, long Last = 0, string Via = "", long Since = 0);
 /// <param name="Pictures">Which version of their picture each person has; no entry means no picture.</param>
 /// <param name="Mine">The version of your own picture, 0 for none.</param>
 public sealed record FriendList(List<Friend> Friends, List<string> Incoming, List<string> Outgoing, Dictionary<string, long>? Pictures = null, long Mine = 0, List<Gift>? Gifts = null, List<Unread>? Unread = null, List<string>? Blocked = null, string? Support = null, List<string>? Supporters = null);
@@ -109,7 +109,7 @@ public static partial class Account
     }
 
     /// <summary>Says this person is here, and what they play (empty to say nothing), and gets the friends list.</summary>
-    public static Task<FriendList> Presence(string game, string via = "") => FriendCall("/presence", new { game, via });
+    public static Task<FriendList> Presence(string game, string via = "", bool fresh = false) => FriendCall("/presence", new { game, via, fresh });
 
     /// <param name="action">request, accept or remove.</param>
     public static Task<FriendList> FriendAction(string action, string name) => FriendCall("/friends/" + action, new { name });
@@ -130,7 +130,9 @@ public sealed class FriendNews
         var news = new List<string>();
         foreach (var friend in list.Friends)
             // the first list after opening only sets the starting point, so opening the app isn't a burst of pop-ups
-            if (friend.Game.Length > 0 && _games != null && _games.GetValueOrDefault(friend.Name, "") != friend.Game)
+            if (friend.Game.Length > 0 && _games != null && _games.GetValueOrDefault(friend.Name, "") != friend.Game
+                // only a game just opened: not one that was already going when they or you came online
+                && DateTimeOffset.UtcNow.ToUnixTimeSeconds() - friend.Since < 180)
                 news.Add($"{friend.Name} is playing {friend.Game}" + (friend.Via.Length > 0 ? " on " + friend.Via : ""));
         NewRequests = list.Incoming.Where(n => !_asked.Contains(n)).ToList();
         _games = list.Friends.ToDictionary(f => f.Name, f => f.Game);

@@ -8,7 +8,7 @@ using Blackbox.Core;
 
 namespace Blackbox.App;
 
-/// <summary>Voice calls with friends. The talking happens in a small Edge window, which every Windows PC has.</summary>
+/// <summary>Calls with friends. The talking happens on the Call page inside STXCORE, or in Edge if that page cannot be shown.</summary>
 public sealed class Calls : IDisposable
 {
     // only while a friend is on; this is what keeps the free service within its daily limit
@@ -37,6 +37,9 @@ public sealed class Calls : IDisposable
             if (what == "live") Watch();
         };
     }
+
+    /// <summary>The call page inside the app.</summary>
+    public CallView? View { get; set; }
 
     public async Task Call(string friend)
     {
@@ -133,12 +136,13 @@ public sealed class Calls : IDisposable
         };
     }
 
-    private void Open(string ticket)
+    private async void Open(string ticket)
     {
         // after the # nothing is sent to the server with the request for the page
         var s = _settings;
         var address = Account.Server + "/call#" + ticket + "&mic=" + Uri.EscapeDataString(s.CallMic) + "&out=" + Uri.EscapeDataString(s.CallSpeaker)
             + $"&iso={s.CallIsolation}&sens={s.CallSensitivity}&vol={s.CallVolume}";
+        if (View != null && await View.Open(address)) return;
         try { Process.Start(new ProcessStartInfo("msedge.exe", $"--app={address} --window-size=420,740") { UseShellExecute = true })?.Dispose(); }
         catch (System.ComponentModel.Win32Exception)
         {
@@ -150,5 +154,9 @@ public sealed class Calls : IDisposable
         }
     }
 
-    public void Dispose() => _ring.Stop();
+    public void Dispose()
+    {
+        _ring.Stop();
+        View?.Dispose();
+    }
 }

@@ -74,9 +74,14 @@ public partial class MainWindow
         // Quick profile switcher in the sidebar.
         ((StackPanel)LibraryNav.Parent).Children.Add(_quick);
         _controllers.Changed += BuildQuickSwitch;
+        // games found in the first minute were already open before STXCORE was
+        var looking = DateTime.UtcNow;
+        var alreadyOpen = new HashSet<string>();
         _controllers.GamesRunning += (running, processes) =>
         {
             _stats.Tick(running, DateTime.Now);
+            alreadyOpen.IntersectWith(running.Select(r => r.Key));
+            if (DateTime.UtcNow - looking < TimeSpan.FromSeconds(60)) alreadyOpen.UnionWith(running.Select(r => r.Key));
             var keys = running.Select(r => r.Key).ToHashSet();
             if (!keys.SetEquals(_runningKeys)) { _runningKeys = keys; Render(); }
             _performance.SetRunning(running, processes);
@@ -86,7 +91,8 @@ public partial class MainWindow
             GameChanged(running.Select(r => (r.Key, r.Title)).ToList());
             var playing = running.Count > 0 ? _games.FirstOrDefault(g => g.Key == running[0].Key) : null;
             _friends?.Playing(running.Count > 0 ? running[0].Title : "",
-                playing != null && playing.Platform != Platform.Custom ? Game.PlatformName(playing.Platform) : "");
+                playing != null && playing.Platform != Platform.Custom ? Game.PlatformName(playing.Platform) : "",
+                running.Count > 0 && !alreadyOpen.Contains(running[0].Key));
             RequireUpdate();
         };
         BuildQuickSwitch();
@@ -331,6 +337,12 @@ public partial class MainWindow
     private void DisplayNav_Click(object sender, RoutedEventArgs e) => ShowPage("Display");
     private void AdminNav_Click(object sender, RoutedEventArgs e) => ShowPage("Admin");
     private void FriendsNav_Click(object sender, RoutedEventArgs e) => ShowPage("Friends");
+
+    private void CallNav_Click(object sender, RoutedEventArgs e)
+    {
+        ShowPage("Call");
+        _calls?.View?.Front(); // popped out: bring that window forward too
+    }
     private void StorageNav_Click(object sender, RoutedEventArgs e) => ShowPage("Storage");
     private void StoreNav_Click(object sender, RoutedEventArgs e) => ShowPage("Store");
     private void BigScreen_Click(object sender, RoutedEventArgs e) =>
@@ -389,7 +401,7 @@ public partial class MainWindow
         if (page == "System") _settingsPage?.Show("General");
         else _settingsPage?.Release();
         foreach (var (name, view, nav) in new (string, FrameworkElement, Button)[]
-                 { ("Library", LibraryView, LibraryNav), ("Store", StoreHost, StoreNav), ("Studio", StudioHost, StudioNav), ("Macros", MacrosHost, MacrosNav), ("Performance", PerformanceHost, PerformanceNav), ("Overlays", OverlaysHost, OverlaysNav), ("Captures", CapturesHost, CapturesNav), ("Storage", StorageHost, StorageNav), ("Friends", FriendsHost, FriendsNav), ("Admin", AdminHost, AdminNav), ("Display", DisplayHost, DisplayNav), ("Soundboard", SoundHost, SoundNav), ("System", SystemHost, SystemNav) })
+                 { ("Library", LibraryView, LibraryNav), ("Store", StoreHost, StoreNav), ("Studio", StudioHost, StudioNav), ("Macros", MacrosHost, MacrosNav), ("Performance", PerformanceHost, PerformanceNav), ("Overlays", OverlaysHost, OverlaysNav), ("Captures", CapturesHost, CapturesNav), ("Storage", StorageHost, StorageNav), ("Friends", FriendsHost, FriendsNav), ("Admin", AdminHost, AdminNav), ("Display", DisplayHost, DisplayNav), ("Soundboard", SoundHost, SoundNav), ("System", SystemHost, SystemNav), ("Call", CallHost, CallNav) })
         {
             view.Visibility = name == page ? Visibility.Visible : Visibility.Collapsed;
             nav.Style = (Style)Application.Current.Resources[name == page ? "NavActive" : "Nav"];

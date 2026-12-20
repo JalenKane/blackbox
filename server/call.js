@@ -96,57 +96,142 @@ const html = `<!doctype html>
 <link rel="stylesheet" href="/call.css">
 </head>
 <body>
-<main>
-  <button id="gear" aria-label="Call settings" aria-expanded="false" title="Call settings">
-    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M10.3 3h3.4l.5 2.6 1.7 1 2.5-.9 1.7 3-2 1.7v2l2 1.7-1.7 3-2.5-.9-1.7 1-.5 2.6h-3.4l-.5-2.6-1.7-1-2.5.9-1.7-3 2-1.7v-2l-2-1.7 1.7-3 2.5.9 1.7-1z"/></svg>
-  </button>
-  <div id="face" aria-hidden="true">?</div>
-  <h1 id="who">STXCORE</h1>
-  <p id="state" role="status">Getting your microphone...</p>
-  <div id="ping" title="How long a sound takes to reach them and come back" hidden></div>
-  <div id="buttons">
-    <button id="mute" class="icon" disabled title="Mute" aria-label="Mute"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/><path class="slash" d="M4 4l16 16"/></svg></button>
-    <button id="deafen" class="icon" disabled title="Deafen" aria-label="Deafen"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="6" rx="2"/><rect x="17" y="14" width="4" height="6" rx="2"/><path class="slash" d="M4 4l16 16"/></svg></button>
-    <button id="hangup" class="icon" title="Hang up" aria-label="Hang up"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 15c-.5-2 .5-3.500 2-4.500 4.500-2.500 9.500-2.500 14 0 1.500 1 2.500 2.500 2 4.500l-.5 1.500-4.500-1v-3a12 12 0 0 0-8 0v3l-4.500 1z"/></svg></button>
-  </div>
-  <div id="tune" hidden>
-    <label>Microphone <select id="input"></select></label>
-    <label>Speakers <select id="output"></select></label>
-    <label>Their volume <output id="volumeText"></output><input id="volume" type="range" min="0" max="200"></label>
-    <label>Voice isolation <output id="isolationText"></output><input id="isolation" type="range" min="0" max="100"></label>
-    <label>Mic sensitivity <output id="levelText"></output><input id="level" type="range" min="0" max="100"></label>
-  </div>
-  <audio id="sound" autoplay></audio>
-</main>
+<header>
+  <b>STXCORE</b>
+  <nav>
+    <button id="popout" class="top" aria-label="Pop out into its own window" title="Pop out into its own window" hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-8 8M18 14v5H5V6h5"/></svg></button>
+    <button id="shield" class="top" aria-label="Is this call private?" title="Is this call private?" ><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v5c0 5-3.500 8.500-8 10-4.500-1.500-8-5-8-10V6z"/><path d="M9 12l2 2 4-4"/></svg></button>
+    <button id="help" class="top" aria-label="Help" title="Help" ><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.7.3-1 .8-1 1.700M12 17v.01"/></svg></button>
+    <button id="gear" class="top" aria-label="Call settings" title="Call settings" aria-expanded="false"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M10.3 3h3.4l.5 2.6 1.7 1 2.5-.9 1.7 3-2 1.7v2l2 1.7-1.7 3-2.5-.9-1.7 1-.5 2.6h-3.4l-.5-2.6-1.7-1-2.5.9-1.7-3 2-1.7v-2l-2-1.7 1.7-3 2.5.9 1.7-1z"/></svg></button>
+  </nav>
+  <div id="note" role="note" hidden></div>
+</header>
+<div id="app">
+  <main>
+    <div id="stage">
+      <p class="kind">VOICE CALL <span></span> SECURE</p>
+      <div id="videos" hidden>
+        <video id="theirScreen" autoplay playsinline muted hidden></video>
+        <video id="theirCam" autoplay playsinline muted hidden></video>
+        <video id="myVideo" autoplay playsinline muted hidden></video>
+      </div>
+      <div id="face" aria-hidden="true">?</div>
+      <h1 id="who">STXCORE</h1>
+      <p id="state" role="status">Getting your microphone...</p>
+      <div id="quality" title="Ping and lost sound" hidden><i></i><i></i><i></i><i></i><span id="ping"></span></div>
+      <canvas id="wave" width="360" height="44" aria-hidden="true"></canvas>
+      <p class="small">VOICE ACTIVITY</p>
+    </div>
+    <div id="buttons">
+      <button id="mute" class="tool" disabled aria-label="Mute" title="Mute"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/><path class="slash" d="M4 4l16 16"/></svg><span>Mute</span></button>
+      <button id="deafen" class="tool" disabled aria-label="Deafen" title="Deafen"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="6" rx="2"/><rect x="17" y="14" width="4" height="6" rx="2"/><path class="slash" d="M4 4l16 16"/></svg><span>Deafen</span></button>
+      <button id="camera" class="tool" disabled aria-label="Camera" title="Camera"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="12" height="12" rx="2"/><path d="M15 10l6-3v10l-6-3"/></svg><span>Camera</span></button>
+      <button id="screen" class="tool" disabled aria-label="Screen Share" title="Screen Share"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4M9 11l3-3 3 3M12 8v5"/></svg><span>Screen Share</span></button>
+      <button id="chat" class="tool" disabled aria-label="Chat" title="Chat"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg><span>Chat</span></button>
+      <button id="hangup" class="tool"  aria-label="Hang up" title="Hang up"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 15c-.5-2 .5-3.500 2-4.500 4.500-2.500 9.500-2.500 14 0 1.500 1 2.500 2.500 2 4.500l-.5 1.500-4.500-1v-3a12 12 0 0 0-8 0v3l-4.500 1z"/></svg><span>Hang up</span></button>
+    </div>
+  </main>
+  <aside id="side">
+    <section id="tune">
+      <h2>AUDIO SETTINGS</h2>
+      <label>MICROPHONE <select id="input"></select></label>
+      <label>Mic volume <output id="gainText"></output><input id="gain" type="range" min="0" max="200" value="100"></label>
+      <div id="meter" aria-hidden="true"><i></i></div>
+      <small id="inLevel">Input level: 0%</small>
+      <label>SPEAKERS <select id="output"></select></label>
+      <label>Their volume <output id="volumeText"></output><input id="volume" type="range" min="0" max="200"></label>
+      <label class="switch">Noise suppression <input id="noise" type="checkbox" checked></label>
+      <details>
+        <summary>ADVANCED AUDIO</summary>
+        <label>Voice isolation <output id="isolationText"></output><input id="isolation" type="range" min="0" max="100"></label>
+        <label>Mic sensitivity <output id="levelText"></output><input id="level" type="range" min="0" max="100"></label>
+        <label class="switch">Ask before hanging up <input id="sure" type="checkbox" checked></label>
+      </details>
+      <h2>IN THIS CALL</h2>
+      <ul id="people"><li>You <span id="mine"></span></li><li><b id="other">...</b> <span id="their"></span></li></ul>
+      <small>Audio settings apply to this call.</small>
+    </section>
+    <section id="talk" hidden>
+      <h2>CHAT</h2>
+      <div id="lines" aria-live="polite"></div>
+      <form id="say"><input id="words" maxlength="500" autocomplete="off" placeholder="Message..." aria-label="Message"><button>Send</button></form>
+      <small>Messages are gone when the call ends.</small>
+    </section>
+  </aside>
+</div>
+<audio id="sound" autoplay></audio>
 <script src="/call-app.js"></script>
 </body>
 </html>`;
 
 const css = `* { box-sizing:border-box; margin:0; padding:0; }
-body { background:#08090c; color:#f2f4f8; font:15px/1.5 "Segoe UI",system-ui,sans-serif; text-align:center; }
-main { min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; padding:20px; }
-#face { flex:none; width:90px; height:90px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:44px; font-weight:700; background:#6d4ae8; border:3px solid #2c3247; }
-#face.live { border-color:#3ddc97; }
-h1 { font-size:22px; }
-p { color:#9aa3ba; min-height:22px; max-width:300px; }
-#buttons { display:flex; flex-wrap:wrap; justify-content:center; gap:10px; }
-button { font:inherit; font-weight:600; color:#fff; border:0; border-radius:12px; padding:12px 22px; background:#1b1f2a; cursor:pointer; }
-button:disabled { opacity:.5; cursor:default; }
-button.on { background:#6d4ae8; }
-#gear { position:absolute; top:12px; right:12px; padding:8px; line-height:0; }
-#tune[hidden] { display:none; }
+[hidden] { display:none !important; }
+html, body { height:100%; }
+:root { color-scheme:dark; }
+body { display:flex; flex-direction:column; background:#0b0a12; color:#f2f4f8; font:14px/1.45 "Segoe UI",system-ui,sans-serif; overflow:hidden; }
+header { position:relative; display:flex; align-items:center; justify-content:space-between; padding:8px 14px; border-bottom:1px solid #201d30; }
+header b { letter-spacing:4px; }
+header nav { display:flex; gap:6px; }
+button { font:inherit; font-weight:600; color:#fff; border:0; border-radius:10px; background:#1a1826; cursor:pointer; padding:8px 14px; }
+button:disabled { opacity:.45; cursor:default; }
+button.top { padding:7px; line-height:0; background:transparent; }
+button.top:hover, button.top.on { background:#2b2446; }
+#note { position:absolute; right:14px; top:46px; z-index:5; max-width:280px; padding:12px 14px; border-radius:12px; background:#1a1826; border:1px solid #362f55; white-space:pre-line; }
+#app { flex:1; min-height:0; display:flex; position:relative; }
+main { flex:1; min-width:0; display:flex; flex-direction:column; }
+#stage { flex:1; min-height:0; overflow:auto; display:flex; flex-direction:column; align-items:center; justify-content:safe center; gap:8px; padding:14px; text-align:center; }
+.kind { font-size:11px; font-weight:700; letter-spacing:1.5px; color:#9d86ff; }
+.kind span { display:inline-block; width:6px; height:6px; border-radius:50%; background:#8b6cff; margin:0 8px 1px; }
+#face { flex:none; width:128px; height:128px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:58px; font-weight:700; background:#241d3f; border:3px solid #6d4cff; box-shadow:0 0 34px #6d4cff55; position:relative; }
+#face.live::after { content:""; position:absolute; right:6px; bottom:8px; width:18px; height:18px; border-radius:50%; background:#3ddc97; border:3px solid #0b0a12; }
 #face img { width:100%; height:100%; border-radius:50%; object-fit:cover; }
-#tune { width:min(320px,100%); display:flex; flex-direction:column; gap:8px; text-align:left; color:#9aa3ba; font-size:13px; }
-#tune label { display:grid; grid-template-columns:1fr auto; gap:2px 8px; }
-#tune select, #tune input { grid-column:1 / -1; width:100%; accent-color:#6d4ae8; }
-#tune select { font:inherit; color:#f2f4f8; background:#1b1f2a; border:0; border-radius:8px; padding:6px; }
-button.icon { width:56px; height:56px; border-radius:50%; padding:0; display:flex; align-items:center; justify-content:center; }
-.slash { display:none; }
-.on .slash { display:inline; }
-#ping { font-size:13px; font-weight:600; color:#3ddc97; }
-#ping.fair { color:#f2c55c; }
-#ping.bad { color:#ff5a5f; }
-#hangup { background:#c2414b; }`;
+#videos { width:100%; display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:10px; }
+#videos video { background:#000; border-radius:12px; max-width:100%; }
+#theirScreen { width:100%; max-height:52vh; }
+#theirCam { width:min(360px,100%); max-height:34vh; }
+#myVideo { width:150px; max-height:110px; opacity:.9; border:1px solid #6d4cff; }
+#stage.video #face { display:none; }
+#stage.video #wave, #stage.video .small { display:none; }
+h1 { font-size:24px; }
+#state { color:#a7a3bd; min-height:20px; max-width:340px; }
+#quality { display:flex; align-items:flex-end; gap:3px; font-size:12px; font-weight:600; color:#3ddc97; }
+#quality i { width:4px; border-radius:1px; background:currentColor; height:5px; }
+#quality i:nth-child(2) { height:8px; } #quality i:nth-child(3) { height:11px; } #quality i:nth-child(4) { height:14px; }
+#quality.fair { color:#f2c55c; } #quality.bad { color:#ff5a5f; }
+#quality.fair i:nth-child(4) { opacity:.25; }
+#quality.bad i:nth-child(n+3) { opacity:.25; }
+#ping { margin-left:6px; line-height:14px; }
+.small { font-size:10px; letter-spacing:1.5px; color:#77738f; }
+#buttons { display:flex; justify-content:center; gap:8px; margin:0 12px 12px; padding:8px; border-radius:16px; background:#12111c; border:1px solid #242136; }
+button.tool { flex:1; max-width:110px; min-width:0; display:flex; flex-direction:column; align-items:center; gap:4px; padding:9px 4px; font-size:11px; color:#c9c5dd; background:transparent; }
+button.tool:hover:enabled { background:#201d30; }
+button.tool svg { color:#a48cff; }
+button.tool.on { background:#5b3df5; color:#fff; } button.tool.on svg { color:#fff; }
+.slash { display:none; } .on .slash { display:inline; }
+button#hangup { background:#d32f3f; color:#fff; } button#hangup svg { color:#fff; } button#hangup:hover { background:#e23b4b; }
+aside { width:290px; flex:none; overflow:auto; padding:12px; border-left:1px solid #201d30; background:#100f19; }
+aside section { display:flex; flex-direction:column; gap:8px; min-height:100%; }
+h2 { font-size:11px; letter-spacing:1.5px; color:#a48cff; margin-top:4px; }
+aside label { display:grid; grid-template-columns:1fr auto; gap:3px 8px; font-size:11px; font-weight:600; color:#a7a3bd; }
+aside label select, aside label input[type=range] { grid-column:1 / -1; width:100%; accent-color:#7c5cff; }
+select, #words { font:inherit; font-size:13px; color:#f2f4f8; background:#1a1826; border:1px solid #2c2842; border-radius:8px; padding:7px; }
+label.switch input { width:18px; height:18px; accent-color:#7c5cff; }
+#meter { height:6px; border-radius:3px; background:#1a1826; overflow:hidden; } #meter i { display:block; height:100%; width:0; background:#3ddc97; }
+small { color:#77738f; font-size:11px; }
+summary { cursor:pointer; font-size:11px; font-weight:700; letter-spacing:1.5px; color:#a48cff; padding:6px 0; }
+details label { margin-bottom:8px; }
+ul { list-style:none; } li { display:flex; justify-content:space-between; padding:4px 0; } li span { color:#a7a3bd; font-size:12px; }
+#talk { height:100%; }
+#lines { flex:1; overflow:auto; display:flex; flex-direction:column; gap:6px; }
+#lines div { max-width:90%; padding:6px 10px; border-radius:10px; background:#1a1826; overflow-wrap:anywhere; white-space:pre-wrap; align-self:flex-start; }
+#lines div.me { background:#3b2a99; align-self:flex-end; }
+#say { display:flex; gap:6px; } #words { flex:1; min-width:0; } #say button { background:#5b3df5; }
+@media (max-width:720px) {
+  aside { position:absolute; inset:0 0 0 auto; width:min(290px,100%); display:none; z-index:3; }
+  #side.open { display:block; }
+  button.tool span { display:none; }
+}
+@media (min-width:721px) { #side.closed { display:none; } }`;
 
 const script = `"use strict";
 const $ = (id) => document.getElementById(id);
@@ -154,26 +239,33 @@ const $ = (id) => document.getElementById(id);
 const [ticket, ...given] = location.hash.slice(1).split("&");
 const chosen = new URLSearchParams(given.join("&"));
 history.replaceState(null, "", location.pathname); // the ticket is not left in the address
-let peer, mic, over = false, started = Date.now(), answered = false, connectedAt = 0;
-let audio, sender, gateNode, rumble, micSource, micOut, theirs, boost, boosted, ringer, muted = false, deaf = false;
+// inside STXCORE the page can ask to move between the app and its own window
+const app = window.chrome && window.chrome.webview;
+let peer, mic, over = false, started = Date.now(), answered = false, connectedAt = 0, other = "";
+let audio, sender, gateNode, rumble, micSource, micGain, micOut, micLevel, theirs, theirLevel, boost, boosted, ringer, tones;
+let muted = false, deaf = false, line, camTrack, screenTrack, camSender, screenSender, unread = 0, lost = 0, got = 0, sureTimer;
 
 const number = (name, usual, most) => {
   const v = Number(chosen.get(name) ?? usual);
   return Number.isFinite(v) ? Math.min(most, Math.max(0, v)) : usual;
 };
 $("volume").value = number("vol", 100, 200);
-$("isolation").value = number("iso", 70, 100);
+const wanted = number("iso", 70, 100);
+$("isolation").value = wanted || 70;
+$("noise").checked = wanted > 0;
 $("level").value = number("sens", 65, 100);
+$("sure").checked = localStorage.getItem("sure") !== "no";
 
 const say = (text) => ($("state").textContent = text);
 const real = (d) => d.deviceId && d.deviceId !== "default" && d.deviceId !== "communications";
+const strength = () => ($("noise").checked ? $("isolation").value / 100 : 0);
 
-// fills the two lists and returns the id of the device asked for by name, if it is there
+// fills the two lists
 async function devices() {
   const all = await navigator.mediaDevices.enumerateDevices();
-  for (const [id, kind, wanted] of [["input", "audioinput", chosen.get("mic")], ["output", "audiooutput", chosen.get("out")]]) {
+  for (const [id, kind, name] of [["input", "audioinput", chosen.get("mic")], ["output", "audiooutput", chosen.get("out")]]) {
     const list = $(id), mine = all.filter((d) => d.kind === kind && real(d));
-    const before = list.value || (wanted && mine.find((d) => d.label.includes(wanted))?.deviceId) || "";
+    const before = list.value || (name && mine.find((d) => d.label.includes(name))?.deviceId) || "";
     list.replaceChildren(new Option("Windows default", ""), ...mine.map((d) => new Option(d.label, d.deviceId)));
     list.value = mine.some((d) => d.deviceId === before) ? before : "";
   }
@@ -181,13 +273,13 @@ async function devices() {
 
 const listen = (id) => navigator.mediaDevices.getUserMedia({ audio: {
   ...(id ? { deviceId: { exact: id } } : {}), echoCancellation: true, autoGainControl: true,
-  noiseSuppression: $("isolation").value > 0, voiceIsolation: $("isolation").value > 0 } });
+  noiseSuppression: strength() > 0, voiceIsolation: strength() > 0 } });
 
 function tune() {
-  for (const [id, text] of [["volume", "volumeText"], ["isolation", "isolationText"], ["level", "levelText"]]) $(text).value = $(id).value + "%";
-  const strength = $("isolation").value / 100;
-  if (rumble) rumble.frequency.value = strength ? 60 + 100 * strength : 10;
-  if (gateNode) gateNode.port.postMessage({ level: $("level").value / 100, strength });
+  for (const id of ["volume", "isolation", "level", "gain"]) $(id + "Text").value = $(id).value + "%";
+  if (rumble) rumble.frequency.value = strength() ? 60 + 100 * strength() : 10;
+  if (micGain) micGain.gain.value = $("gain").value / 100;
+  if (gateNode) gateNode.port.postMessage({ level: $("level").value / 100, strength: strength() });
 }
 
 // the mic goes through the filter; if this browser can't, it is sent as it is
@@ -197,10 +289,13 @@ async function filter() {
     await Promise.race([audio.resume(), new Promise((r) => setTimeout(r, 1000))]);
     if (audio.state !== "running") return; // a stopped filter would send silence
     await audio.audioWorklet.addModule("/call-gate.js");
+    micGain = new GainNode(audio);
     rumble = new BiquadFilterNode(audio, { type: "highpass" });
     gateNode = new AudioWorkletNode(audio, "gate");
     micOut = audio.createMediaStreamDestination();
-    rumble.connect(gateNode).connect(micOut);
+    micLevel = new AnalyserNode(audio, { fftSize: 256 });
+    micGain.connect(rumble).connect(gateNode).connect(micOut);
+    gateNode.connect(micLevel);
   } catch { micOut = undefined; }
 }
 
@@ -213,7 +308,7 @@ async function useMic() {
   if (micOut) {
     if (micSource) micSource.disconnect();
     micSource = audio.createMediaStreamSource(mic);
-    micSource.connect(rumble);
+    micSource.connect(micGain);
   }
   if (sender) await sender.replaceTrack(micOut ? micOut.stream.getAudioTracks()[0] : mic.getAudioTracks()[0]);
 }
@@ -241,6 +336,34 @@ async function speakers() {
   } catch { say("Could not use those speakers."); }
 }
 
+// how loud right now, 0 to 1
+function loudnessOf(analyser) {
+  if (!analyser) return 0;
+  const samples = new Float32Array(analyser.fftSize);
+  analyser.getFloatTimeDomainData(samples);
+  let total = 0;
+  for (const v of samples) total += v * v;
+  return Math.min(1, Math.sqrt(total / samples.length) * 6);
+}
+
+const heard = new Array(60).fill(0);
+function draw() {
+  if (over) return;
+  const mine = muted || deaf ? 0 : loudnessOf(micLevel);
+  $("meter").firstChild.style.width = Math.round(mine * 100) + "%";
+  $("inLevel").textContent = "Input level: " + Math.round(mine * 100) + "%";
+  heard.push(Math.max(mine, deaf ? 0 : loudnessOf(theirLevel)));
+  heard.shift();
+  const pen = $("wave").getContext("2d");
+  pen.clearRect(0, 0, 360, 44);
+  heard.forEach((v, i) => {
+    const h = 3 + v * 38;
+    pen.fillStyle = v > 0.04 ? "#8b6cff" : "#3a3654";
+    pen.fillRect(i * 6, 22 - h / 2, 3, h);
+  });
+}
+const drawing = setInterval(draw, 80);
+
 // what the caller hears while the other side rings: two seconds of tone, four of quiet
 function ringing(on) {
   clearInterval(ringer);
@@ -265,7 +388,7 @@ function ringing(on) {
   beep();
   ringer = setInterval(beep, 6000);
 }
-let tones;
+
 async function call(path, body) {
   const response = await fetch(body ? path : path + "?ticket=" + ticket,
     body ? { method: "POST", body: JSON.stringify({ ...body, ticket }) } : undefined);
@@ -274,42 +397,147 @@ async function call(path, body) {
   return data;
 }
 
-function label(id, text) { $(id).title = text; $(id).setAttribute("aria-label", text); }
+function label(id, text) {
+  $(id).title = text;
+  $(id).setAttribute("aria-label", text);
+  $(id).querySelector("span").textContent = text;
+}
+
+// ------------------------------------------------------------ between the two sides: chat and who is muted
+
+function tellThem(message) {
+  if (line && line.readyState === "open") line.send(JSON.stringify(message));
+}
+
+function status() {
+  const words = [deaf ? "deafened" : muted ? "muted" : "", camTrack ? "camera" : "", screenTrack ? "sharing" : ""].filter(Boolean);
+  $("mine").textContent = words.join(", ");
+  tellThem({ state: { muted: muted || deaf, deaf, cam: !!camTrack, screen: !!screenTrack } });
+}
+
+function addLine(text, mine) {
+  const row = document.createElement("div");
+  row.textContent = text;
+  if (mine) row.className = "me";
+  $("lines").append(row);
+  $("lines").scrollTop = $("lines").scrollHeight;
+}
+
+function received(data) {
+  let message;
+  try { message = JSON.parse(data); } catch { return; }
+  if (typeof message.chat === "string") {
+    addLine(message.chat.slice(0, 500), false);
+    if ($("talk").hidden) label("chat", "Chat (" + ++unread + ")");
+  }
+  if (message.state) {
+    const s = message.state;
+    $("their").textContent = [s.deaf ? "deafened" : s.muted ? "muted" : "", s.cam ? "camera" : "", s.screen ? "sharing" : ""].filter(Boolean).join(", ");
+    $("theirCam").hidden = !s.cam;
+    $("theirScreen").hidden = !s.screen;
+    videoArea();
+  }
+}
+
+function videoArea() {
+  const any = !$("theirCam").hidden || !$("theirScreen").hidden || !$("myVideo").hidden;
+  $("videos").hidden = !any;
+  $("stage").classList.toggle("video", any);
+}
+
+// ------------------------------------------------------------ camera and screen
+
+function preview() {
+  const track = screenTrack || camTrack;
+  $("myVideo").srcObject = track ? new MediaStream([track]) : null;
+  $("myVideo").hidden = !track;
+  $("camera").classList.toggle("on", !!camTrack);
+  $("screen").classList.toggle("on", !!screenTrack);
+  videoArea();
+  status();
+}
+
+async function camera() {
+  if (camTrack) {
+    camTrack.stop();
+    camTrack = undefined;
+    await camSender.replaceTrack(null);
+  } else {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 } } });
+      if (over) return stream.getTracks().forEach((t) => t.stop());
+      camTrack = stream.getVideoTracks()[0];
+      await camSender.replaceTrack(camTrack);
+    } catch { say("No camera found, or it is not allowed."); }
+  }
+  preview();
+}
+
+async function stopScreen() {
+  if (!screenTrack) return;
+  screenTrack.stop();
+  screenTrack = undefined;
+  if (!over) await screenSender.replaceTrack(null);
+  preview();
+}
+
+async function share() {
+  if (screenTrack) return stopScreen();
+  try {
+    const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 30 } }, audio: false });
+    if (over) return stream.getTracks().forEach((t) => t.stop());
+    screenTrack = stream.getVideoTracks()[0];
+    screenTrack.onended = () => stopScreen();
+    await screenSender.replaceTrack(screenTrack);
+    preview();
+  } catch {} // they closed the box without picking anything
+}
+
+// ------------------------------------------------------------ the call
+
+const leave = () => (app ? app.postMessage("close") : window.close());
 
 function finish(text, tell) {
   if (over) return;
   over = true;
   clearInterval(clock);
-  $("ping").hidden = true;
+  clearInterval(drawing);
+  $("quality").hidden = true;
   ringing(false);
   if (audio) audio.close();
-  $("deafen").disabled = true;
   if (tell) call("/call/end", {}).catch(() => {});
-  if (mic) for (const t of mic.getTracks()) t.stop();
+  for (const t of [...(mic ? mic.getTracks() : []), camTrack, screenTrack]) t && t.stop();
   if (peer) peer.close();
-  $("mute").disabled = true;
+  for (const id of ["mute", "deafen", "camera", "screen", "chat"]) $(id).disabled = true;
+  $("videos").hidden = true;
+  $("stage").classList.remove("video");
   $("face").className = "";
   label("hangup", "Close");
   say(text);
   // an ordinary ending closes the window; a problem stays up to be read
-  if (["Call ended.", "No answer.", "They did not answer."].includes(text)) setTimeout(() => window.close(), 1200);
+  if (["Call ended.", "No answer.", "They did not answer."].includes(text)) setTimeout(leave, 1200);
 }
 
-// every second: how long the call has been going and how far away they are
+const clockText = (s) => [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map((n) => String(n).padStart(2, "0")).join(":");
+
+// every second: how long the call has been going, how far away they are and how much sound got lost
 async function tick() {
   if (over || !connectedAt || peer.connectionState !== "connected") return;
-  const s = Math.floor((Date.now() - connectedAt) / 1000);
-  say("Connected  " + Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"));
-  let ping;
+  say(clockText(Math.floor((Date.now() - connectedAt) / 1000)));
+  let ping, nowLost = 0, nowGot = 0;
   (await peer.getStats()).forEach((r) => {
     if (r.type === "candidate-pair" && r.state === "succeeded" && r.currentRoundTripTime !== undefined && (ping === undefined || r.nominated))
       ping = Math.round(r.currentRoundTripTime * 1000);
+    if (r.type === "inbound-rtp" && r.kind === "audio") { nowLost = r.packetsLost || 0; nowGot = r.packetsReceived || 0; }
   });
+  const missing = Math.max(0, nowLost - lost), arrived = Math.max(0, nowGot - got);
+  lost = nowLost; got = nowGot;
   if (ping === undefined || over) return;
-  const kind = ping < 90 ? "" : ping < 180 ? "fair" : "bad";
-  $("ping").textContent = ping + " ms ping" + (kind === "bad" ? "  -  lagging" : "");
-  $("ping").className = kind;
-  $("ping").hidden = false;
+  const loss = missing + arrived ? Math.round((100 * missing) / (missing + arrived)) : 0;
+  const kind = ping >= 180 || loss >= 8 ? "bad" : ping >= 90 || loss >= 3 ? "fair" : "";
+  $("ping").textContent = ping + " ms  " + loss + "% loss" + (kind === "bad" ? "  lagging" : "");
+  $("quality").className = kind;
+  $("quality").hidden = false;
 }
 const clock = setInterval(() => tick().catch(() => {}), 1000);
 
@@ -320,12 +548,24 @@ const gathered = () => new Promise((done) => {
   setTimeout(done, 4000);
 });
 
+// the camera has the first video slot and the shared screen the second, on both sides
+function videoSlots() {
+  const [first, second] = peer.getTransceivers().filter((t) => t.receiver.track.kind === "video");
+  first.direction = second.direction = "sendrecv";
+  camSender = first.sender;
+  screenSender = second.sender;
+  $("theirCam").srcObject = new MediaStream([first.receiver.track]);
+  $("theirScreen").srcObject = new MediaStream([second.receiver.track]);
+  $("camera").disabled = $("screen").disabled = false;
+}
+
 async function start() {
   const response = await fetch("/call/state?picture=1&ticket=" + ticket);
   const first = await response.json();
   if (!response.ok) throw new Error(first.error || "Something went wrong.");
-  $("who").textContent = first.other;
-  $("face").textContent = first.other.slice(0, 1).toUpperCase();
+  other = first.other;
+  $("who").textContent = $("other").textContent = other;
+  $("face").textContent = other.slice(0, 1).toUpperCase();
   if (first.picture) {
     const image = new Image();
     image.alt = "";
@@ -340,18 +580,33 @@ async function start() {
     await useMic();
     await speakers();
   } catch {
-    return finish("No microphone. Allow it in the box at the top, then call again.", true);
+    return finish("No microphone. Allow it in Windows settings, then call again.", true);
   }
   peer = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.cloudflare.com:3478" }, { urls: "stun:stun.l.google.com:19302" }] });
   sender = peer.addTrack(micOut ? micOut.stream.getAudioTracks()[0] : mic.getAudioTracks()[0], mic);
-  peer.ontrack = (e) => { theirs = e.streams[0]; $("sound").srcObject = theirs; loudness(); };
+  line = peer.createDataChannel("talk", { negotiated: true, id: 0 });
+  line.onopen = () => { $("chat").disabled = false; status(); };
+  line.onmessage = (e) => received(e.data);
+  peer.ontrack = (e) => {
+    if (e.track.kind !== "audio") return;
+    theirs = e.streams[0];
+    $("sound").srcObject = theirs;
+    if (audio && audio.state === "running") {
+      theirLevel = new AnalyserNode(audio, { fftSize: 256 });
+      audio.createMediaStreamSource(theirs).connect(theirLevel);
+    }
+    loudness();
+  };
   peer.onconnectionstatechange = () => {
-    if (peer.connectionState === "connected") { connectedAt = connectedAt || Date.now(); $("face").className = "live"; say("Connected"); }
+    if (peer.connectionState === "connected") { connectedAt = connectedAt || Date.now(); $("face").className = "live"; say(clockText(0)); }
     else if (peer.connectionState === "failed") finish("Your two networks would not connect directly. Try Discord for this one.", true);
     else if (peer.connectionState === "disconnected") say("Reconnecting...");
   };
   $("mute").disabled = $("deafen").disabled = false;
   if (first.role === "caller") {
+    peer.addTransceiver("video", { direction: "sendrecv" });
+    peer.addTransceiver("video", { direction: "sendrecv" });
+    videoSlots();
     await peer.setLocalDescription(await peer.createOffer());
     await gathered();
     await call("/call/signal", { sdp: peer.localDescription.sdp });
@@ -378,6 +633,7 @@ async function watch() {
       if (now.role === "callee" && now.offer && !answered) {
         answered = true;
         await peer.setRemoteDescription({ type: "offer", sdp: now.offer });
+        videoSlots();
         await peer.setLocalDescription(await peer.createAnswer());
         await gathered();
         await call("/call/signal", { sdp: peer.localDescription.sdp });
@@ -391,21 +647,24 @@ async function watch() {
 function quiet() {
   if (mic) mic.getAudioTracks()[0].enabled = !muted && !deaf;
   label("mute", muted || deaf ? "Unmute" : "Mute");
-  $("mute").className = muted || deaf ? "icon on" : "icon";
+  $("mute").classList.toggle("on", muted || deaf);
   label("deafen", deaf ? "Undeafen" : "Deafen");
-  $("deafen").className = deaf ? "icon on" : "icon";
+  $("deafen").classList.toggle("on", deaf);
   loudness();
+  status();
 }
 // unmuting while deafened brings the sound back too
 $("mute").onclick = () => { if (deaf) deaf = muted = false; else muted = !muted; quiet(); };
 $("deafen").onclick = () => { deaf = !deaf; quiet(); };
+$("camera").onclick = () => camera();
+$("screen").onclick = () => share();
 $("volume").oninput = () => { tune(); loudness(); };
-$("level").oninput = tune;
-$("isolation").oninput = tune;
+$("gain").oninput = $("level").oninput = $("isolation").oninput = tune;
 // the browser's own noise suppression is set when the mic is opened
-let filtering = $("isolation").value > 0;
-$("isolation").onchange = () => {
-  if (filtering === $("isolation").value > 0) return;
+let filtering = strength() > 0;
+$("isolation").onchange = $("noise").onchange = () => {
+  tune();
+  if (filtering === strength() > 0) return;
   filtering = !filtering;
   if (mic && !over) useMic().catch(() => say("Could not change the microphone."));
 };
@@ -413,12 +672,59 @@ $("input").onchange = () => useMic().catch(() => say("Could not use that microph
 $("output").onchange = speakers;
 navigator.mediaDevices.addEventListener("devicechange", () => devices().catch(() => {}));
 tune();
-$("gear").onclick = () => {
-  $("tune").hidden = !$("tune").hidden;
-  $("gear").setAttribute("aria-expanded", String(!$("tune").hidden));
-  $("gear").className = $("tune").hidden ? "" : "on";
+
+$("chat").onclick = () => {
+  const open = $("talk").hidden;
+  $("talk").hidden = !open;
+  $("tune").hidden = open;
+  $("chat").classList.toggle("on", open);
+  if (open) { unread = 0; label("chat", "Chat"); $("side").classList.add("open"); $("side").classList.remove("closed"); $("words").focus(); }
+  else $("side").classList.remove("open");
 };
-$("hangup").onclick = () => { if (over) window.close(); else finish("Call ended.", true); };
+$("say").onsubmit = (e) => {
+  e.preventDefault();
+  const text = $("words").value.trim();
+  if (!text || !line || line.readyState !== "open") return;
+  tellThem({ chat: text });
+  addLine(text, true);
+  $("words").value = "";
+};
+// wide windows show the settings from the start; narrow ones keep them behind the gear
+$("gear").onclick = () => {
+  const narrow = matchMedia("(max-width:720px)").matches;
+  if (!$("talk").hidden) $("chat").onclick();
+  else if (narrow) $("side").classList.toggle("open");
+  else $("side").classList.toggle("closed");
+  if (narrow && $("talk").hidden && !$("side").classList.contains("open")) $("side").classList.remove("closed");
+  $("gear").setAttribute("aria-expanded", String($("side").offsetParent !== null));
+};
+function note(text) {
+  const open = $("note").hidden || $("note").textContent !== text;
+  $("note").textContent = text;
+  $("note").hidden = !open;
+}
+$("shield").onclick = () => note("Sound, video and chat go straight between your two PCs, encrypted. STXCORE only introduces you to each other and cannot hear the call.");
+$("help").onclick = () => note("Robotic or cutting out: check the ping under the timer.\\nThey can't hear you: pick your mic under Audio Settings and watch the input level.\\nBackground noise: turn on Noise suppression.\\nEcho: use headphones.");
+if (app) {
+  $("popout").hidden = false;
+  $("popout").onclick = () => app.postMessage("popout");
+  app.addEventListener("message", (e) => {
+    if (e.data === "end") return finish("Call ended.", true);
+    const out = e.data === "popped";
+    $("popout").classList.toggle("on", out);
+    $("popout").title = out ? "Put the call back in STXCORE" : "Pop out into its own window";
+  });
+}
+$("sure").onchange = () => localStorage.setItem("sure", $("sure").checked ? "yes" : "no");
+$("hangup").onclick = () => {
+  if (over) return leave();
+  if ($("sure").checked && connectedAt && !sureTimer) {
+    label("hangup", "Sure? Click again");
+    sureTimer = setTimeout(() => { sureTimer = undefined; if (!over) label("hangup", "Hang up"); }, 3000);
+    return;
+  }
+  finish("Call ended.", true);
+};
 addEventListener("pagehide", () => { if (!over) navigator.sendBeacon("/call/end", JSON.stringify({ ticket })); });
 start().catch((e) => finish(e.message, false));`;
 
@@ -531,7 +837,7 @@ export function callFile(path) {
       "content-type": type,
       "cache-control": "no-store",
       "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; media-src 'self' blob: mediastream:; img-src data:; frame-ancestors 'none'; base-uri 'none'",
-      "permissions-policy": "microphone=(self)",
+      "permissions-policy": "microphone=(self), camera=(self), display-capture=(self)",
       "referrer-policy": "no-referrer",
       "x-content-type-options": "nosniff",
     },

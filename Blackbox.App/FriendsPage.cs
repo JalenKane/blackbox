@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Shapes;
@@ -42,14 +42,19 @@ public sealed class FriendsPage : ScrollViewer
         var search = Hinted(_search, "Search for friends...");
         search.Width = 270;
         var add = Round("\uE8FA", "Add a friend", () => { _name.BringIntoView(); _name.Focus(); });
-        var tools = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top, Children = { search, add, _me } };
+        var buttonsBeside = new StackPanel { Orientation = Orientation.Horizontal, Children = { add, _me } };
+        search.Width = double.NaN;
+        search.MaxWidth = 420;
+        var tools = new DockPanel { Margin = new Thickness(0, 12, 14, 0), MaxWidth = 520, HorizontalAlignment = HorizontalAlignment.Left, Width = 520 };
+        DockPanel.SetDock(buttonsBeside, Dock.Right);
+        tools.Children.Add(buttonsBeside);
+        tools.Children.Add(search);
+        SizeChanged += (_, _) => tools.Width = Math.Max(240, Math.Min(520, ActualWidth - 30));
+        // the Support, Discord and TikTok buttons sit above the top right corner
         var heading = Ui.Stack(Ui.Label("Friends", 28, Brushes.White, bold: true), Ui.Label("See who's on and what they're up to.", 13, Ui.Dim));
-        // the Discord and TikTok buttons sit above the right edge
-        var header = new DockPanel { Margin = new Thickness(0, 0, 110, 16), LastChildFill = false };
-        DockPanel.SetDock(heading, Dock.Left);
-        DockPanel.SetDock(tools, Dock.Right);
-        header.Children.Add(heading);
-        header.Children.Add(tools);
+        heading.Margin = new Thickness(0, 0, 230, 0);
+        var header = Ui.Stack(heading, tools);
+        header.Margin = new Thickness(0, 0, 0, 16);
 
         _requestsCard = Panel(Ui.Stack(Ui.Heading("Requests"), _requests));
         _blockedCard = Panel(Ui.Stack(Ui.Heading("Blocked"), _blocked));
@@ -261,9 +266,8 @@ public sealed class FriendsPage : ScrollViewer
         if (friend == null) buttons.Children.Add(Action("\uE91B", "Change picture", Upload, true));
         else
         {
-            buttons.Children.Add(friend.Game.Length > 0
-                ? Action("\uE768", "Join Game", () => _service.Join?.Invoke(friend.Game), true)
-                : Action("\uE717", "Call", () => CallThem(friend), true));
+            if (friend.Game.Length > 0) buttons.Children.Add(Action("\uE768", "Join Game", () => _service.Join?.Invoke(friend.Game), true));
+            buttons.Children.Add(Action("\uE717", "Call", () => CallThem(friend), friend.Game.Length == 0));
             buttons.Children.Add(Action("\uE8F2", "Message", () => _service.Chat(friend.Name)));
             buttons.Children.Add(Action("\uE77B", "View Profile", () => Profile(friend)));
             buttons.Children.Add(More(friend));

@@ -18,6 +18,7 @@ public sealed class FriendsService : IDisposable
     private readonly AppSettings _settings;
     private readonly FriendNews _news = new();
     private string _game = "", _via = "";
+    private bool _fresh;
     private readonly Dictionary<string, (long Version, ImageSource Image)> _pictures = new(StringComparer.OrdinalIgnoreCase);
     private bool _busy, _again;
 
@@ -66,11 +67,12 @@ public sealed class FriendsService : IDisposable
     }
 
     /// <summary>Tells friends at once when a game starts or ends.</summary>
-    public void Playing(string title, string launcher = "")
+    /// <param name="fresh">False when it was already running before STXCORE started looking.</param>
+    public void Playing(string title, string launcher = "", bool fresh = true)
     {
         title = title.Replace("®", "").Replace("™", "").Trim();
         if (title == _game) return;
-        (_game, _via) = (title, title.Length > 0 ? launcher : "");
+        (_game, _via, _fresh) = (title, title.Length > 0 ? launcher : "", title.Length > 0 && fresh);
         if (_timer.IsEnabled) _ = Refresh();
     }
 
@@ -78,7 +80,7 @@ public sealed class FriendsService : IDisposable
     {
         if (_busy) { _again = true; return; }
         _busy = true;
-        try { Take(await Account.Presence(_settings.ShareGame ? _game : "", _settings.ShareGame ? _via : "")); }
+        try { Take(await Account.Presence(_settings.ShareGame ? _game : "", _settings.ShareGame ? _via : "", _fresh)); }
         catch (Exception e) { Fail(e); }
         _busy = false;
         if (_again) { _again = false; await Refresh(); }

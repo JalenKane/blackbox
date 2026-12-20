@@ -264,9 +264,11 @@ static class AppTests
         var news = new FriendNews();
         var first = news.Update(new([new("sam", true, "Fortnite"), new("kim", true, "")], ["lee"], []));
         var asked = news.NewRequests;
-        var next = news.Update(new([new("sam", true, "Fortnite"), new("kim", true, "Rocket League")], ["lee"], []));
+        var next = news.Update(new([new("sam", true, "Fortnite"), new("kim", true, "Rocket League", Since: DateTimeOffset.UtcNow.ToUnixTimeSeconds())], ["lee"], []));
         var quiet = news.Update(new([new("sam", false, ""), new("kim", true, "Rocket League")], [], []));
         Check("a pop-up only when a friend starts something new", first.Count == 0 && asked is ["lee"] && news.NewRequests.Count == 0 && next is ["kim is playing Rocket League"] && quiet.Count == 0);
+        var old = news.Update(new([new("kim", true, "Fortnite", Since: DateTimeOffset.UtcNow.ToUnixTimeSeconds() - 3600)], [], []));
+        Check("nothing about a game they opened long ago", old.Count == 0);
         Directory.Delete(dir, true);
     }
 }

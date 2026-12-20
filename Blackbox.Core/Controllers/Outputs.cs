@@ -177,6 +177,9 @@ public sealed class KeyState(IKeyboardMouse sink)
         if (mx != 0 || my != 0) { sink.Move(mx, my); _x -= mx; _y -= my; }
     }
 
+    /// <summary>Is this virtual key or mouse button one that was pressed from here?</summary>
+    public bool Holds(int vk) => _keys.Contains(vk) || vk switch { 1 => _buttons.Contains(0), 2 => _buttons.Contains(1), 4 => _buttons.Contains(2), _ => false };
+
     public void ReleaseAll()
     {
         var none = new HashSet<int>();

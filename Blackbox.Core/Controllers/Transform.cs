@@ -31,8 +31,21 @@ public static class Transform
         return t <= 0 ? 0 : s.AntiDeadzone + (1 - s.AntiDeadzone) * t;
     }
 
+    /// <summary>How tall the squircle is compared with its width.</summary>
+    public const double SquircleHeight = 0.8;
+
     public static (float X, float Y) Stick(float x, float y, StickSettings s)
     {
+        // Squircle: a rounded square, wider than tall, for both the dead middle and the full-output edge, so up and
+        // down reach full sooner while left and right keep their whole travel. The stick direction is kept.
+        if (s.Shape == DeadzoneShape.Squircle)
+        {
+            var norm = Math.Pow(Math.Pow(x, 4) + Math.Pow(y / SquircleHeight, 4), 0.25);
+            var length = Math.Sqrt(x * x + y * y);
+            if (length < 1e-6) return (0, 0);
+            var scale = Magnitude(Math.Min(norm, 1), s) / length;
+            return ((float)Math.Clamp(x * scale, -1, 1), (float)Math.Clamp(y * scale, -1, 1));
+        }
         // Cross: each axis has its own deadzone, so small off-axis drift snaps to straight lines.
         if (s.Shape == DeadzoneShape.Cross)
         {

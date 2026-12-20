@@ -73,6 +73,7 @@ internal static class Native
     [StructLayout(LayoutKind.Sequential)] public struct KeyInput { public ushort Vk, Scan; public int Flags, Time; public IntPtr Extra; }
     [StructLayout(LayoutKind.Explicit)] public struct InputUnion { [FieldOffset(0)] public MouseInput Mouse; [FieldOffset(0)] public KeyInput Key; }
     [StructLayout(LayoutKind.Sequential)] public struct Input { public int Type; public InputUnion U; }
+    [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int vk);
     [DllImport("user32.dll")] public static extern uint SendInput(uint count, Input[] inputs, int size);
     [DllImport("user32.dll")] public static extern uint MapVirtualKey(uint code, uint type);
 }

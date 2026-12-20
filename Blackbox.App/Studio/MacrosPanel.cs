@@ -16,7 +16,7 @@ public sealed partial class StudioPage
         var list = profile.Macros;
         _macro = Math.Clamp(_macro, 0, Math.Max(0, list.Count - 1));
 
-        var panel = Ui.Stack(Ui.Label("A macro plays a set of presses when you press its start button. " +
+        var panel = Ui.Stack(Ui.Label("A macro plays a set of presses when you press its start button, key or mouse button. " +
             "Some online games ban accounts for macros (Rocket League and Fortnite among them), so use them there at your own risk.",
             11, Ui.Dim, margin: new Thickness(0, 0, 0, 8)));
         var names = Ui.Row();
@@ -48,18 +48,19 @@ public sealed partial class StudioPage
         var second = PadNames.All.FirstOrDefault(p => p != first && (macro.Trigger & p) != 0);
 
         var card = Ui.Stack(Ui.Label(macro.Name, 14, bold: true),
-            Ui.Label(macro.Trigger == Pad.None ? "Choose a start button below." : macro.Steps.Count == 0 ? "Record or add steps below."
+            Ui.Label(macro.Key < 0 || (macro.Key == 0 && macro.Trigger == Pad.None) ? "Choose what starts it below." : macro.Steps.Count == 0 ? "Record or add steps below."
                 : macro.Enabled ? "Ready. It works while this profile is active." : "Switched off.",
                 12, macro.Ready ? Ui.Good : Ui.Warn),
             Ui.Check("On", macro.Enabled, v => { macro.Enabled = v; Save(); }),
-            Ui.Label("Start button"),
-            Ui.Combo(buttons.Prepend(("Choose…", Pad.None)), first, p => { macro.Trigger = p | (second == p ? Pad.None : second); Save(); }),
-            Ui.Label("Held together with (optional)", 11, Ui.Dim),
-            Ui.Combo(buttons.Prepend(("Nothing", Pad.None)), second, p => { macro.Trigger = first | p; Save(); }),
+            Ui.Label("Start it with"),
+            Ui.Combo(new[] { ("Controller", false), ("Keyboard or mouse", true) }, macro.Key != 0, desk => { macro.Key = desk ? -1 : 0; Save(); }),
+            Starter(macro, buttons, first, second),
             Ui.Label("How it plays"),
             Ui.Combo(new[] { ("Once per press", MacroMode.Once), ("Repeats while held", MacroMode.WhileHeld), ("Press to start, press again to stop", MacroMode.Toggle) },
                 macro.Mode, m => { macro.Mode = m; Save(); }),
-            Ui.Check("The game doesn't see the start button", macro.Block, v => { macro.Block = v; Save(); }),
+            macro.Key == 0
+                ? Ui.Check("The game doesn't see the start button", macro.Block, v => { macro.Block = v; Save(); })
+                : Ui.Label("The game also sees the key or button you start it with.", 11, Ui.Dim),
             Ui.Row(
                 Ui.Button("Rename", () =>
                 {
@@ -72,7 +73,7 @@ public sealed partial class StudioPage
                     if (Profile.Macros.Count >= Macro.MaxMacros) return;
                     var copy = ProfileStore.Clone(macro);
                     copy.Name += " copy";
-                    copy.Trigger = Pad.None; // two on one button would fight
+                    (copy.Trigger, copy.Key) = (Pad.None, copy.Key == 0 ? 0 : -1); // two on one button would fight
                     Profile.Macros.Add(copy);
                     (_macro, _step) = (Profile.Macros.Count - 1, -1);
                     Save();
@@ -88,20 +89,19 @@ public sealed partial class StudioPage
         // recording: whatever is pressed on the controller becomes steps
         MacroRecorder? recorder = null;
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        var status = Ui.Label("Press Record, do the moves on your controller, then press Stop.", 12, Ui.Dim);
+        var status = Ui.Label("Press Record, do the moves on your controller, keyboard or mouse, then press Stop.", 12, Ui.Dim);
         Button? record = null;
         record = Ui.Button("● Record", () =>
         {
             if (recorder == null)
             {
-                if (Device == null) { status.Text = "Connect a controller first."; return; }
                 recorder = new MacroRecorder();
                 clock.Restart();
                 record!.Content = "■ Stop";
-                status.Text = "Recording. Play it on your controller.";
+                status.Text = "Recording. Play it now.";
                 return;
             }
-            var taken = recorder.Finish(clock.Elapsed.TotalSeconds);
+            var taken = recorder.Finish(clock.Elapsed.TotalSeconds, clickedStop: true);
             recorder = null;
             if (taken.Count == 0) { record!.Content = "● Record"; status.Text = "Nothing was pressed."; return; }
             if (macro.Steps.Count > 0 && Dialog.Ask("Replace the steps?", "Use the recording instead of the steps already there, or add it after them?", "Replace", "Add after"))
@@ -110,12 +110,16 @@ public sealed partial class StudioPage
             _step = -1;
             Save();
         }, macro.Steps.Count == 0);
+        record.Focusable = false; // or a recorded Space or Enter would press it
         var shown = _live;
         _live = s =>
         {
             shown(s);
             if (recorder == null) return;
-            recorder.Add(s, clock.Elapsed.TotalSeconds);
+            recorder.Add(s, clock.Elapsed.TotalSeconds,
+                // 160-165 are left/right copies of Shift, Ctrl and Alt
+                Enumerable.Range(8, 247).Where(vk => vk is < 160 or > 165 && _hub.Engine.KeyDown(vk)),
+                new[] { 1, 2, 4 }.Select((vk, button) => (vk, button)).Where(x => _hub.Engine.KeyDown(x.vk)).Select(x => x.button));
             status.Text = $"Recording: {recorder.Count} step{(recorder.Count == 1 ? "" : "s")}. Press Stop when you're done.";
         };
         card.Children.Add(Ui.Heading("Steps"));
@@ -141,12 +145,47 @@ public sealed partial class StudioPage
         return Ui.Card(card);
     }
 
+    private static string KeyName(int vk) => vk switch
+    {
+        1 => "Left click", 2 => "Right click", 4 => "Middle click", 5 => "Mouse back button", 6 => "Mouse forward button",
+        16 => "Shift", 17 => "Ctrl", 18 => "Alt",
+        _ => "Key " + KeyInterop.KeyFromVirtualKey(vk)
+    };
+
+    private UIElement Starter(Macro macro, List<(string Name, Pad Value)> buttons, Pad first, Pad second)
+    {
+        void Save() { Commit(); Render(); }
+        if (macro.Key == 0)
+            return Ui.Stack(
+                Ui.Combo(buttons.Prepend(("Choose…", Pad.None)), first, p => { macro.Trigger = p | (second == p ? Pad.None : second); Save(); }),
+                Ui.Label("Held together with (optional)", 11, Ui.Dim),
+                Ui.Combo(buttons.Prepend(("Nothing", Pad.None)), second, p => { macro.Trigger = first | p; Save(); }));
+
+        var capture = new TextBox
+        {
+            Text = macro.Key > 2 && macro.Key is not (4 or 5 or 6) ? KeyName(macro.Key) + " (click to change)" : "Click here, then press a key",
+            IsReadOnly = true, Padding = new Thickness(6), Margin = new Thickness(0, 0, 0, 6)
+        };
+        capture.PreviewKeyDown += (_, e) =>
+        {
+            e.Handled = true;
+            var vk = KeyInterop.VirtualKeyFromKey(e.Key == Key.System ? e.SystemKey : e.Key);
+            if (vk is >= 160 and <= 165) vk = 16 + (vk - 160) / 2;
+            if (vk <= 0) return;
+            macro.Key = vk;
+            Save();
+        };
+        return Ui.Stack(capture,
+            Ui.Label("or a mouse button", 11, Ui.Dim),
+            Ui.Combo(new[] { 5, 6, 4, 2, 1 }.Select(b => (KeyName(b), b)).Prepend(("Choose…", -1)),
+                macro.Key is 1 or 2 or 4 or 5 or 6 ? macro.Key : -1, b => { macro.Key = b; Save(); }));
+    }
     private string Summary(MacroStep s)
     {
         var parts = PadNames.All.Where(p => (s.Buttons & p) != 0).Select(p => PadNames.Name(p, Kind)).ToList();
         if (s.Left is { } l) parts.Add("L stick " + Arrow(l));
         if (s.Right is { } r) parts.Add("R stick " + Arrow(r));
-        parts.AddRange(s.Keys.Select(k => "Key " + KeyInterop.KeyFromVirtualKey(k)));
+        parts.AddRange(s.Keys.Select(k => KeyName(k)));
         parts.AddRange(s.Mouse.Select(b => new[] { "Left click", "Right click", "Middle click" }[b]));
         return parts.Count == 0 ? "Nothing (pause)" : string.Join(" + ", parts);
     }
@@ -175,7 +214,7 @@ public sealed partial class StudioPage
         foreach (var pad in PadNames.All.Where(p => (step.Buttons & p) != 0))
             held.Children.Add(Ui.Button(PadNames.Name(pad, Kind) + "  ✕", () => { step.Buttons &= ~pad; Save(); }, false, 26));
         foreach (var key in step.Keys.ToList())
-            held.Children.Add(Ui.Button("Key " + KeyInterop.KeyFromVirtualKey(key) + "  ✕", () => { step.Keys.Remove(key); Save(); }, false, 26));
+            held.Children.Add(Ui.Button(KeyName(key) + "  ✕", () => { step.Keys.Remove(key); Save(); }, false, 26));
         foreach (var mouse in step.Mouse.ToList())
             held.Children.Add(Ui.Button(new[] { "Left click", "Right click", "Middle click" }[mouse] + "  ✕", () => { step.Mouse.Remove(mouse); Save(); }, false, 26));
 

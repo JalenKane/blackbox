@@ -142,6 +142,36 @@ static class ControllerTests
         Check("recording keeps holds, gaps and stick direction", taken.Count == 2 && taken[0] is { Buttons: Pad.South, HoldMs: 100, WaitMs: 200 }
             && taken[1] is { HoldMs: 200, WaitMs: 30 } && taken[1].Left is { } aim && Near(aim.X, 0) && Near(aim.Y, 1));
 
+        var desk = new Profile { Macros = [new() { Key = 5, Trigger = Pad.LB, Steps = [new() { Keys = [65], Mouse = [0], HoldMs = 50 }] }] };
+        var deskRunner = new MacroRunner();
+        Output Desk(double at, bool? down)
+        {
+            var result = new Output();
+            deskRunner.Begin(default, desk, at, _ => down);
+            deskRunner.Finish(result);
+            return result;
+        }
+        Check("a mouse button starts a macro", Desk(1, true) is { Keys.Count: 1, Mouse.Count: 1 } && Desk(1.2, null).Keys.Count == 0 && Desk(1.3, true).Keys.Count == 0);
+        var padOnly = new Output();
+        new MacroRunner().Begin(new PadState { Buttons = Pad.LB }, desk, 1);
+        Check("a key macro ignores the controller and needs no virtual pad", padOnly.Keys.Count == 0 && !ControllerEngine.NeedsVirtualPad(new Profile
+        {
+            Tuning = new() { LeftStick = new() { Inner = 0, Outer = 0 }, RightStick = new() { Inner = 0, Outer = 0 }, LeftTrigger = new() { Deadzone = 0 }, RightTrigger = new() { Deadzone = 0 } },
+            Macros = desk.Macros
+        }));
+        var typing = new MacroRecorder();
+        typing.Add(default, 0, [65], []);
+        typing.Add(default, 0.1, [], []);
+        typing.Add(default, 0.4, [], [0]);
+        var typedSteps = typing.Finish(0.5, clickedStop: true);
+        Check("recording takes keys and drops the click on Stop", typedSteps is [{ Keys: [65], HoldMs: 100 }]);
+
+        var squircle = new StickSettings { Inner = 0.2, Outer = 0.1, Shape = DeadzoneShape.Squircle };
+        Check("squircle: wider than tall", Transform.Stick(0.19f, 0, squircle) == (0, 0) && Transform.Stick(0, 0.17f, squircle).Y > 0
+            && Transform.Stick(0, 0.15f, squircle) == (0, 0));
+        Check("squircle: up is full sooner than sideways", Near(Transform.Stick(0, 0.72f, squircle).Y, 1) && Transform.Stick(0.72f, 0, squircle).X < 0.8
+            && Near(Transform.Stick(0.9f, 0, squircle).X, 1));
+
         var sink = new FakeSink();
         var keys = new KeyState(sink);
         var held = new HashSet<int> { 65 };

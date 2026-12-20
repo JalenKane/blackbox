@@ -27,12 +27,14 @@ public sealed class Macro
     public bool Enabled { get; set; } = true;
     /// <summary>All of these held together start it. None means it isn't set yet.</summary>
     public Pad Trigger { get; set; }
+    /// <summary>A keyboard key or mouse button (virtual key code) starts it instead. 0: the controller does; -1: not chosen yet.</summary>
+    public int Key { get; set; }
     public MacroMode Mode { get; set; } = MacroMode.Once;
     /// <summary>Keep the start buttons from the game, so they only run the macro.</summary>
     public bool Block { get; set; } = true;
     public List<MacroStep> Steps { get; set; } = [];
 
-    [System.Text.Json.Serialization.JsonIgnore] public bool Ready => Enabled && Trigger != Pad.None && Steps.Count > 0;
+    [System.Text.Json.Serialization.JsonIgnore] public bool Ready => Enabled && (Key > 0 || (Key == 0 && Trigger != Pad.None)) && Steps.Count > 0;
     [System.Text.Json.Serialization.JsonIgnore] public bool TypesKeys => Steps.Any(s => s.Keys.Count > 0);
 
     public static void Sanitize(Profile p)
@@ -44,6 +46,7 @@ public sealed class Macro
             var name = string.IsNullOrWhiteSpace(m.Name) ? "Macro" : m.Name.Trim();
             m.Name = name[..Math.Min(name.Length, 40)];
             m.Trigger &= all;
+            m.Key = Math.Clamp(m.Key, -1, 254);
             if (!Enum.IsDefined(m.Mode)) m.Mode = MacroMode.Once;
             m.Steps = (m.Steps ?? []).Where(s => s != null).Take(MaxSteps).ToList();
             foreach (var s in m.Steps)
@@ -75,15 +78,17 @@ public sealed class MacroRunner
     private readonly HashSet<Macro> _down = [];
     private readonly List<MacroStep> _now = [];
 
-    public PadState Begin(in PadState input, Profile profile, double seconds)
+    /// <summary>Without <paramref name="key"/> this plays the controller's macros; with it, the keyboard and mouse ones.
+    /// A key it answers null for keeps whatever it was, so a macro's own presses don't count as yours.</summary>
+    public PadState Begin(in PadState input, Profile profile, double seconds, Func<int, bool?>? key = null)
     {
         var held = Macro.Held(input);
         var state = input;
         _now.Clear();
         foreach (var m in profile.Macros)
         {
-            if (!m.Ready) continue;
-            var down = (held & m.Trigger) == m.Trigger;
+            if (!m.Ready || (m.Key > 0) != (key != null)) continue;
+            var down = key != null ? key(m.Key) ?? _down.Contains(m) : (held & m.Trigger) == m.Trigger;
             var pressed = down && _down.Add(m);
             if (!down) _down.Remove(m);
             if (pressed)
@@ -92,7 +97,7 @@ public sealed class MacroRunner
                 else _running.TryAdd(m, seconds);
             }
             if (m.Mode == MacroMode.WhileHeld && !down) _running.Remove(m);
-            if (down && m.Block)
+            if (down && m.Block && key == null)
             {
                 state.Buttons &= ~m.Trigger;
                 if ((m.Trigger & Pad.LT) != 0) state.LT = 0;
@@ -132,12 +137,12 @@ public sealed class MacroRunner
 public sealed class MacroRecorder
 {
     private readonly List<MacroStep> _steps = [];
-    private (Pad Buttons, StickAim? Left, StickAim? Right) _current;
+    private (Pad Buttons, StickAim? Left, StickAim? Right, string? Keys, int Mouse) _current;
     private double _since;
 
     public int Count => _steps.Count + (Empty(_current) ? 0 : 1);
 
-    private static bool Empty((Pad Buttons, StickAim? Left, StickAim? Right) s) => s is (Pad.None, null, null);
+    private static bool Empty((Pad Buttons, StickAim? Left, StickAim? Right, string? Keys, int Mouse) s) => s is (Pad.None, null, null, null, 0);
 
     /// <summary>Sticks are rounded to sixteen directions and half or full push, so a thumb's wobble isn't a new step.</summary>
     private static StickAim? Aim(float x, float y)
@@ -149,9 +154,10 @@ public sealed class MacroRecorder
         return new((float)Math.Round(Math.Cos(angle) * push, 3), (float)Math.Round(Math.Sin(angle) * push, 3));
     }
 
-    public void Add(in PadState s, double seconds)
+    public void Add(in PadState s, double seconds, IEnumerable<int>? keys = null, IEnumerable<int>? mouse = null)
     {
-        var next = (Macro.Held(s), Aim(s.LX, s.LY), Aim(s.RX, s.RY));
+        var typed = string.Join(',', (keys ?? []).Order().Take(6));
+        var next = (Macro.Held(s), Aim(s.LX, s.LY), Aim(s.RX, s.RY), typed.Length == 0 ? null : typed, (mouse ?? []).Aggregate(0, (mask, b) => mask | 1 << b));
         if (next.Equals(_current)) return;
         Close(seconds);
         _current = next;
@@ -169,14 +175,19 @@ public sealed class MacroRecorder
             _steps.Add(new MacroStep
             {
                 Buttons = _current.Buttons, Left = _current.Left, Right = _current.Right,
+                Keys = _current.Keys?.Split(',').Select(int.Parse).ToList() ?? [],
+                Mouse = Enumerable.Range(0, 3).Where(b => (_current.Mouse & 1 << b) != 0).ToList(),
                 HoldMs = Math.Clamp(ms, Macro.MinHoldMs, Macro.MaxMs), WaitMs = 0
             });
     }
 
-    public List<MacroStep> Finish(double seconds)
+    /// <param name="clickedStop">Stopped with the mouse: that last click isn't part of the macro.</param>
+    public List<MacroStep> Finish(double seconds, bool clickedStop = false)
     {
         Close(seconds);
         _current = default;
+        if (clickedStop && _steps.Count > 0 && _steps[^1] is { Buttons: Pad.None, Left: null, Right: null, Keys.Count: 0, Mouse: [0] })
+            _steps.RemoveAt(_steps.Count - 1);
         if (_steps.Count > 0 && _steps[^1].WaitMs > 200) _steps[^1].WaitMs = 30; // the reach for Stop isn't part of it
         return _steps;
     }

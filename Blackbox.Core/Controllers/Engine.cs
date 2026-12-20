@@ -26,6 +26,10 @@ public sealed class ControllerEngine : IDisposable
     }
     private readonly Dictionary<string, TurboGate> _turbo = [];
     private readonly Dictionary<string, MacroRunner> _macros = [];
+    private MacroRunner _desk = new();
+    private readonly Output _deskOut = new();
+    /// <summary>Is this keyboard key or mouse button down? Replaced by tests.</summary>
+    public Func<int, bool> KeyDown { get; set; } = vk => (Native.GetAsyncKeyState(vk) & 0x8000) != 0;
     private readonly Stopwatch _time = Stopwatch.StartNew();
     private readonly Thread _thread;
     private volatile bool _stop;
@@ -79,7 +83,7 @@ public sealed class ControllerEngine : IDisposable
 
     /// <summary>Does this profile need a virtual controller, or only keyboard/mouse output?</summary>
     public static bool NeedsVirtualPad(Profile p) => !(
-        !p.Macros.Any(m => m.Ready && (m.Block || m.Steps.Any(s => s.Buttons != Pad.None || s.Left != null || s.Right != null)))
+        !p.Macros.Any(m => m.Ready && ((m.Key == 0 && m.Block) || m.Steps.Any(s => s.Buttons != Pad.None || s.Left != null || s.Right != null)))
         && p.Map.Values.All(v => v.All(b => b.Kind != BindKind.Pad)) && !p.SwapSticks && IsNeutral(p.Tuning));
 
     private static bool IsNeutral(Tuning t) =>
@@ -159,6 +163,7 @@ public sealed class ControllerEngine : IDisposable
         {
             _active = profile;
             _macros.Clear();
+            _desk = new();
             _keys.ReleaseAll();
             Publish(Status with { ProfileName = profile.Name });
             return;
@@ -252,6 +257,15 @@ public sealed class ControllerEngine : IDisposable
         var keys = new HashSet<int>();
         var mouse = new HashSet<int>();
         double dx = 0, dy = 0;
+        // keyboard and mouse macros play with or without a controller plugged in
+        _desk.Begin(default, profile, _time.Elapsed.TotalSeconds, vk => _keys.Holds(vk) ? null : KeyDown(vk));
+        _deskOut.Pad = default;
+        _deskOut.Keys.Clear();
+        _deskOut.Mouse.Clear();
+        _desk.Finish(_deskOut);
+        keys.UnionWith(_deskOut.Keys);
+        mouse.UnionWith(_deskOut.Mouse);
+        var shared = false;
         foreach (var d in _devices.Devices)
         {
             if (!_routes.TryGetValue(d.Id, out var route)) continue;
@@ -264,6 +278,7 @@ public sealed class ControllerEngine : IDisposable
             var played = macros.Begin(input, profile, seconds);
             Transform.Apply(turbo.Step(played, profile, seconds), profile, route.Output);
             macros.Finish(route.Output);
+            if (!shared && route.Handle != null) { _desk.Finish(route.Output); shared = true; }
             route.Handle?.Pad.Send(route.Output.Pad);
             keys.UnionWith(route.Output.Keys);
             mouse.UnionWith(route.Output.Mouse);
@@ -321,6 +336,7 @@ public sealed class ControllerEngine : IDisposable
         if (pads.Count > 0) Thread.Sleep(250); // let Windows remove the virtual pads
         _routes.Clear();
         _macros.Clear();
+        _desk = new();
         _parked.Clear();
         _virtualSlots.Clear();
         if (_hidden) HidHide.Restore();

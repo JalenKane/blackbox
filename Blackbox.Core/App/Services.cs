@@ -129,6 +129,12 @@ public sealed class AppSettings
     public bool FriendAlerts { get; set; } = true;
     public bool TourSeen { get; set; }
     public bool ClipMic { get; set; }
+    /// <summary>Calls: the devices by name ("" is the Windows default) and levels in percent.</summary>
+    public string CallMic { get; set; } = "";
+    public string CallSpeaker { get; set; } = "";
+    public int CallIsolation { get; set; } = 70;
+    public int CallSensitivity { get; set; } = 65;
+    public int CallVolume { get; set; } = 100;
     public bool PadShortcutsOn { get; set; }
     public Controllers.Pad PadShortcutHold { get; set; } = Controllers.Pad.Guide;
     /// <summary>Only the shortcuts changed from their usual buttons.</summary>

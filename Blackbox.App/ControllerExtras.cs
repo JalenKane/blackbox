@@ -33,7 +33,7 @@ public partial class MainWindow
         _friends.ProfileReceived = Receive;
         _friends.Join = Join;
         _friends.Changed += ShowSupport;
-        _calls = new Calls(_friends);
+        _calls = new Calls(_friends, _settings);
         _friends.Call = name => _ = _calls.Call(name);
         _upload.Tick += async (_, _) => { _upload.Stop(); await Upload(); };
         _controllers.Store.Changed += () => { if (_settings.ProfileBackup && _settings.ProfilesSynced) { _upload.Stop(); _upload.Start(); } };

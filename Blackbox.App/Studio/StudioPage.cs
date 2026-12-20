@@ -626,6 +626,14 @@ public sealed partial class StudioPage : DockPanel
         return all;
     }
 
+    /// <summary>The same cards as the Settings tab here, for the app's Settings page.</summary>
+    public UIElement ControllerSettings()
+    {
+        var view = Scroll(OwnSettings());
+        view.Margin = new Thickness(26, 18, 8, 12);
+        return view;
+    }
+
     private UIElement OwnSettings()
     {
         var c = Store.Config;

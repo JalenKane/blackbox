@@ -97,10 +97,16 @@ const html = `<!doctype html>
   <p id="state" role="status">Getting your microphone...</p>
   <div id="buttons">
     <button id="mute" disabled>Mute</button>
-    <button id="clean" class="on" hidden>Noise cancel: on</button>
+    <button id="deafen" disabled>Deafen</button>
     <button id="hangup">Hang up</button>
   </div>
-  <label id="tune" hidden>Mic sensitivity <input id="level" type="range" min="0" max="100" value="65"></label>
+  <div id="tune">
+    <label>Microphone <select id="input"></select></label>
+    <label>Speakers <select id="output"></select></label>
+    <label>Their volume <output id="volumeText"></output><input id="volume" type="range" min="0" max="200"></label>
+    <label>Voice isolation <output id="isolationText"></output><input id="isolation" type="range" min="0" max="100"></label>
+    <label>Mic sensitivity <output id="levelText"></output><input id="level" type="range" min="0" max="100"></label>
+  </div>
   <audio id="sound" autoplay></audio>
 </main>
 <script src="/call-app.js"></script>
@@ -110,7 +116,7 @@ const html = `<!doctype html>
 const css = `* { box-sizing:border-box; margin:0; padding:0; }
 body { background:#08090c; color:#f2f4f8; font:15px/1.5 "Segoe UI",system-ui,sans-serif; text-align:center; }
 main { min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; padding:20px; }
-#face { width:110px; height:110px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:44px; font-weight:700; background:#6d4ae8; border:3px solid #2c3247; }
+#face { flex:none; width:90px; height:90px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:44px; font-weight:700; background:#6d4ae8; border:3px solid #2c3247; }
 #face.live { border-color:#3ddc97; }
 h1 { font-size:22px; }
 p { color:#9aa3ba; min-height:44px; max-width:300px; }
@@ -118,36 +124,103 @@ p { color:#9aa3ba; min-height:44px; max-width:300px; }
 button { font:inherit; font-weight:600; color:#fff; border:0; border-radius:12px; padding:12px 22px; background:#1b1f2a; cursor:pointer; }
 button:disabled { opacity:.5; cursor:default; }
 button.on { background:#6d4ae8; }
-#tune { display:flex; align-items:center; gap:10px; color:#9aa3ba; font-size:13px; }
-#tune[hidden] { display:none; }
-#level { width:160px; accent-color:#6d4ae8; }
+#tune { width:min(320px,100%); display:flex; flex-direction:column; gap:8px; text-align:left; color:#9aa3ba; font-size:13px; }
+#tune label { display:grid; grid-template-columns:1fr auto; gap:2px 8px; }
+#tune select, #tune input { grid-column:1 / -1; width:100%; accent-color:#6d4ae8; }
+#tune select { font:inherit; color:#f2f4f8; background:#1b1f2a; border:0; border-radius:8px; padding:6px; }
 #hangup { background:#c2414b; }`;
 
 const script = `"use strict";
 const $ = (id) => document.getElementById(id);
-const ticket = location.hash.slice(1);
+// after the ticket come the choices made in STXCORE's settings
+const [ticket, ...given] = location.hash.slice(1).split("&");
+const chosen = new URLSearchParams(given.join("&"));
 history.replaceState(null, "", location.pathname); // the ticket is not left in the address
 let peer, mic, over = false, started = Date.now(), answered = false, connectedAt = 0;
+let audio, sender, gateNode, rumble, micSource, micOut, theirs, boost, boosted, ringer, muted = false, deaf = false;
 
-let audio, sender, cleanTrack, cleaning = true, ringer, gateNode;
-// higher lets quieter sounds through
-const sensitivity = () => { if (gateNode) gateNode.port.postMessage($("level").value / 100); };
+const number = (name, usual, most) => {
+  const v = Number(chosen.get(name) ?? usual);
+  return Number.isFinite(v) ? Math.min(most, Math.max(0, v)) : usual;
+};
+$("volume").value = number("vol", 100, 200);
+$("isolation").value = number("iso", 70, 100);
+$("level").value = number("sens", 65, 100);
+
 const say = (text) => ($("state").textContent = text);
+const real = (d) => d.deviceId && d.deviceId !== "default" && d.deviceId !== "communications";
 
-// the mic with low rumble cut off and quiet background noise shut out between words; null if this browser can't
-async function cleaned(stream) {
+// fills the two lists and returns the id of the device asked for by name, if it is there
+async function devices() {
+  const all = await navigator.mediaDevices.enumerateDevices();
+  for (const [id, kind, wanted] of [["input", "audioinput", chosen.get("mic")], ["output", "audiooutput", chosen.get("out")]]) {
+    const list = $(id), mine = all.filter((d) => d.kind === kind && real(d));
+    const before = list.value || (wanted && mine.find((d) => d.label.includes(wanted))?.deviceId) || "";
+    list.replaceChildren(new Option("Windows default", ""), ...mine.map((d) => new Option(d.label, d.deviceId)));
+    list.value = mine.some((d) => d.deviceId === before) ? before : "";
+  }
+}
+
+const listen = (id) => navigator.mediaDevices.getUserMedia({ audio: {
+  ...(id ? { deviceId: { exact: id } } : {}), echoCancellation: true, autoGainControl: true,
+  noiseSuppression: $("isolation").value > 0, voiceIsolation: $("isolation").value > 0 } });
+
+function tune() {
+  for (const [id, text] of [["volume", "volumeText"], ["isolation", "isolationText"], ["level", "levelText"]]) $(text).value = $(id).value + "%";
+  const strength = $("isolation").value / 100;
+  if (rumble) rumble.frequency.value = strength ? 60 + 100 * strength : 10;
+  if (gateNode) gateNode.port.postMessage({ level: $("level").value / 100, strength });
+}
+
+// the mic goes through the filter; if this browser can't, it is sent as it is
+async function filter() {
   try {
     audio = audio || new AudioContext();
     await Promise.race([audio.resume(), new Promise((r) => setTimeout(r, 1000))]);
-    if (audio.state !== "running") return null; // a stopped filter would send silence
+    if (audio.state !== "running") return; // a stopped filter would send silence
     await audio.audioWorklet.addModule("/call-gate.js");
-    const rumble = new BiquadFilterNode(audio, { type: "highpass", frequency: 100 });
-    const out = audio.createMediaStreamDestination();
+    rumble = new BiquadFilterNode(audio, { type: "highpass" });
     gateNode = new AudioWorkletNode(audio, "gate");
-    audio.createMediaStreamSource(stream).connect(rumble).connect(gateNode).connect(out);
-    sensitivity();
-    return out.stream.getAudioTracks()[0];
-  } catch { return null; }
+    micOut = audio.createMediaStreamDestination();
+    rumble.connect(gateNode).connect(micOut);
+  } catch { micOut = undefined; }
+}
+
+async function useMic() {
+  const fresh = await listen($("input").value);
+  if (over) return fresh.getTracks().forEach((t) => t.stop());
+  if (mic) for (const t of mic.getTracks()) t.stop();
+  mic = fresh;
+  mic.getAudioTracks()[0].enabled = !muted && !deaf;
+  if (micOut) {
+    if (micSource) micSource.disconnect();
+    micSource = audio.createMediaStreamSource(mic);
+    micSource.connect(rumble);
+  }
+  if (sender) await sender.replaceTrack(micOut ? micOut.stream.getAudioTracks()[0] : mic.getAudioTracks()[0]);
+}
+
+// up to 100% the sound plays the normal way, which echo cancelling knows best; louder goes through an amplifier
+function loudness() {
+  const volume = $("volume").value / 100, sound = $("sound");
+  const louder = volume > 1 && theirs && audio && audio.state === "running";
+  if (louder && !boosted) {
+    const limiter = new DynamicsCompressorNode(audio, { threshold: -3, knee: 0, ratio: 20 });
+    boost = new GainNode(audio);
+    boosted = audio.createMediaStreamSource(theirs);
+    boosted.connect(boost).connect(limiter).connect(audio.destination);
+  }
+  if (boost) boost.gain.value = louder && !deaf ? volume : 0;
+  sound.volume = Math.min(1, volume);
+  sound.muted = deaf || !!louder; // still attached, which the amplifier needs
+}
+
+async function speakers() {
+  const id = $("output").value;
+  try {
+    if ($("sound").setSinkId) await $("sound").setSinkId(id);
+    if (audio && audio.setSinkId) await audio.setSinkId(id);
+  } catch { say("Could not use those speakers."); }
 }
 
 // what the caller hears while the other side rings: two seconds of tone, four of quiet
@@ -188,7 +261,7 @@ function finish(text, tell) {
   over = true;
   ringing(false);
   if (audio) audio.close();
-  $("clean").disabled = true;
+  $("deafen").disabled = true;
   if (tell) call("/call/end", {}).catch(() => {});
   if (mic) for (const t of mic.getTracks()) t.stop();
   if (peer) peer.close();
@@ -210,21 +283,24 @@ async function start() {
   $("who").textContent = first.other;
   $("face").textContent = first.other.slice(0, 1).toUpperCase();
   try {
-    mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, voiceIsolation: true } });
+    mic = await listen(""); // names of devices are only given out once the mic is allowed
+    await devices();
+    await filter();
+    tune();
+    await useMic();
+    await speakers();
   } catch {
     return finish("No microphone. Allow it in the box at the top, then call again.", true);
   }
   peer = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.cloudflare.com:3478" }, { urls: "stun:stun.l.google.com:19302" }] });
-  cleanTrack = await cleaned(mic);
-  sender = peer.addTrack(cleanTrack || mic.getAudioTracks()[0], mic);
-  $("clean").hidden = $("tune").hidden = !cleanTrack;
-  peer.ontrack = (e) => ($("sound").srcObject = e.streams[0]);
+  sender = peer.addTrack(micOut ? micOut.stream.getAudioTracks()[0] : mic.getAudioTracks()[0], mic);
+  peer.ontrack = (e) => { theirs = e.streams[0]; $("sound").srcObject = theirs; loudness(); };
   peer.onconnectionstatechange = () => {
     if (peer.connectionState === "connected") { connectedAt = connectedAt || Date.now(); $("face").className = "live"; say("Connected"); }
     else if (peer.connectionState === "failed") finish("Your two networks would not connect directly. Try Discord for this one.", true);
     else if (peer.connectionState === "disconnected") say("Reconnecting...");
   };
-  $("mute").disabled = false;
+  $("mute").disabled = $("deafen").disabled = false;
   if (first.role === "caller") {
     await peer.setLocalDescription(await peer.createOffer());
     await gathered();
@@ -266,29 +342,39 @@ async function watch() {
   }
 }
 
-$("mute").onclick = () => {
-  const track = mic.getAudioTracks()[0];
-  track.enabled = !track.enabled;
-  $("mute").textContent = track.enabled ? "Mute" : "Unmute";
-  $("mute").className = track.enabled ? "" : "on";
+function quiet() {
+  if (mic) mic.getAudioTracks()[0].enabled = !muted && !deaf;
+  $("mute").textContent = muted || deaf ? "Unmute" : "Mute";
+  $("mute").className = muted || deaf ? "on" : "";
+  $("deafen").textContent = deaf ? "Undeafen" : "Deafen";
+  $("deafen").className = deaf ? "on" : "";
+  loudness();
+}
+// unmuting while deafened brings the sound back too
+$("mute").onclick = () => { if (deaf) deaf = muted = false; else muted = !muted; quiet(); };
+$("deafen").onclick = () => { deaf = !deaf; quiet(); };
+$("volume").oninput = () => { tune(); loudness(); };
+$("level").oninput = tune;
+$("isolation").oninput = tune;
+// the browser's own noise suppression is set when the mic is opened
+let filtering = $("isolation").value > 0;
+$("isolation").onchange = () => {
+  if (filtering === $("isolation").value > 0) return;
+  filtering = !filtering;
+  if (mic && !over) useMic().catch(() => say("Could not change the microphone."));
 };
-$("level").value = localStorage.getItem("sensitivity") || "65";
-$("level").oninput = () => { localStorage.setItem("sensitivity", $("level").value); sensitivity(); };
-$("clean").onclick = () => {
-  $("tune").hidden = cleaning; // the slider only does something with the filter on
-  cleaning = !cleaning;
-  sender.replaceTrack(cleaning ? cleanTrack : mic.getAudioTracks()[0]);
-  $("clean").textContent = "Noise cancel: " + (cleaning ? "on" : "off");
-  $("clean").className = cleaning ? "on" : "";
-};
+$("input").onchange = () => useMic().catch(() => say("Could not use that microphone."));
+$("output").onchange = speakers;
+navigator.mediaDevices.addEventListener("devicechange", () => devices().catch(() => {}));
+tune();
 $("hangup").onclick = () => { if (over) window.close(); else finish("Call ended.", true); };
 addEventListener("pagehide", () => { if (!over) navigator.sendBeacon("/call/end", JSON.stringify({ ticket })); });
 start().catch((e) => finish(e.message, false));`;
 
 // runs on the audio thread: learns how loud the room is and only lets through what stands out from it
 const gate = `class Gate extends AudioWorkletProcessor {
-  floor = 0.003; gain = 1; hold = 0; level = 0.65;
-  constructor() { super(); this.port.onmessage = (e) => (this.level = Math.min(1, Math.max(0, e.data))); }
+  floor = 0.003; gain = 1; hold = 0; level = 0.65; strength = 0.7;
+  constructor() { super(); this.port.onmessage = (e) => Object.assign(this, e.data); }
   process([input], [output]) {
     const heard = input[0];
     if (!heard) return true;
@@ -299,7 +385,7 @@ const gate = `class Gate extends AudioWorkletProcessor {
     this.floor = loud < this.floor ? loud : Math.min(this.floor * 1.002 + 0.000001, 0.05);
     if (loud > Math.max(this.floor * (6 - 4.5 * this.level), 0.02 - 0.019 * this.level)) this.hold = sampleRate * 0.3;
     else this.hold -= heard.length;
-    const want = this.hold > 0 ? 1 : 0.04;
+    const want = this.hold > 0 ? 1 : Math.max(0.005, (1 - this.strength) ** 2);
     for (let i = 0; i < heard.length; i++) {
       this.gain += (want - this.gain) * (want > this.gain ? 0.02 : 0.0008);
       output[0][i] = heard[i] * this.gain;

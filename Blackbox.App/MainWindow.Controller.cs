@@ -67,7 +67,9 @@ public partial class MainWindow
         var system = new SystemPage(_settings, () => _controllers.Engine.Devices, Restart, Exit);
         system.OfferTour(() => ShowTour(again: true));
         _studio.ExtraSettings = ControllerExtraSettings;
-        SystemHost.Content = system;
+        _settingsPage = new SettingsPage(_settings, system, () => _studio.ControllerSettings(), () => _studio.Render(),
+            ("Overlays", OverlaysHost), ("Captures", CapturesHost), ("Display", DisplayHost), ("Friends", FriendsHost));
+        SystemHost.Content = _settingsPage;
 
         // Quick profile switcher in the sidebar.
         ((StackPanel)LibraryNav.Parent).Children.Add(_quick);
@@ -377,8 +379,13 @@ public partial class MainWindow
     }
     private void OverlaysNav_Click(object sender, RoutedEventArgs e) => ShowPage("Overlays");
 
+    private SettingsPage? _settingsPage;
+
     private void ShowPage(string page)
     {
+        // borrowed pages go home first; Settings always opens on General
+        if (page == "System") _settingsPage?.Show("General");
+        else _settingsPage?.Release();
         foreach (var (name, view, nav) in new (string, FrameworkElement, Button)[]
                  { ("Library", LibraryView, LibraryNav), ("Store", StoreHost, StoreNav), ("Studio", StudioHost, StudioNav), ("Macros", MacrosHost, MacrosNav), ("Performance", PerformanceHost, PerformanceNav), ("Overlays", OverlaysHost, OverlaysNav), ("Captures", CapturesHost, CapturesNav), ("Storage", StorageHost, StorageNav), ("Friends", FriendsHost, FriendsNav), ("Admin", AdminHost, AdminNav), ("Display", DisplayHost, DisplayNav), ("Soundboard", SoundHost, SoundNav), ("System", SystemHost, SystemNav) })
         {

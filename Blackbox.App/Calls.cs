@@ -17,9 +17,11 @@ public sealed class Calls : IDisposable
     private long _rung;
     private bool _busy;
 
-    public Calls(FriendsService friends)
+    private readonly AppSettings _settings;
+
+    public Calls(FriendsService friends, AppSettings settings)
     {
-        _friends = friends;
+        (_friends, _settings) = (friends, settings);
         _ring.Tick += async (_, _) => await Check();
         void Watch()
         {
@@ -131,11 +133,13 @@ public sealed class Calls : IDisposable
         };
     }
 
-    private static void Open(string ticket)
+    private void Open(string ticket)
     {
         // after the # nothing is sent to the server with the request for the page
-        var address = Account.Server + "/call#" + ticket;
-        try { Process.Start(new ProcessStartInfo("msedge.exe", $"--app={address} --window-size=400,520") { UseShellExecute = true })?.Dispose(); }
+        var s = _settings;
+        var address = Account.Server + "/call#" + ticket + "&mic=" + Uri.EscapeDataString(s.CallMic) + "&out=" + Uri.EscapeDataString(s.CallSpeaker)
+            + $"&iso={s.CallIsolation}&sens={s.CallSensitivity}&vol={s.CallVolume}";
+        try { Process.Start(new ProcessStartInfo("msedge.exe", $"--app={address} --window-size=420,740") { UseShellExecute = true })?.Dispose(); }
         catch (System.ComponentModel.Win32Exception)
         {
             try { Process.Start(new ProcessStartInfo(address) { UseShellExecute = true })?.Dispose(); }

@@ -63,13 +63,15 @@ public partial class MainWindow
         new("Performance", "Performance", "frame time gpu cpu history", "Performance"),
         new("Storage", "Storage", "drives game sizes space", "Storage"),
 
-        new("Start with Windows", "System", "startup background tray boot", "System", null, "Startup and background"),
-        new("Game summary", "System", "time played after a game", "System", null, "Settings backup"),
-        new("Settings backup", "System", "restore export settings", "System", null, "Settings backup"),
-        new("Updates", "System", "check for updates version", "System", null, "Updates"),
-        new("Change password", "System", "account password", "System", null, "Account"),
-        new("Report a problem", "System", "bug help broken send", "System", null, "Report a problem"),
-        new("Tutorial", "System", "tour guide how to", "System", null, "Tutorial"),
+        new("Microphone and speakers", "Settings", "audio input output headset device call", "System", "Audio", "Devices for calls"),
+        new("Voice isolation and volume", "Settings", "noise cancellation sensitivity call voice loud", "System", "Audio", "Your voice"),
+        new("Start with Windows", "Settings", "startup background tray boot", "System", null, "Startup and background"),
+        new("Game summary", "Settings", "time played after a game", "System", null, "Settings backup"),
+        new("Settings backup", "Settings", "restore export settings", "System", null, "Settings backup"),
+        new("Updates", "Settings", "check for updates version", "System", null, "Updates"),
+        new("Change password", "Settings", "account password", "System", null, "Account"),
+        new("Report a problem", "Settings", "bug help broken send", "System", null, "Report a problem"),
+        new("Tutorial", "Settings", "tour guide how to", "System", null, "Tutorial"),
         new("Admin", "Admin", "accounts installs reset password users", "Admin"),
         new("Supporter badge and Support button", "Admin", "ko-fi money tip donate", "Admin", null, "Support button"),
     ];
@@ -157,6 +159,7 @@ public partial class MainWindow
         _find.Clear();
         if (f.Page == "BigScreen") { BigScreen_Click(this, new RoutedEventArgs()); return; }
         ShowPage(f.Page);
+        if (f.Page == "System" && f.Tab != null) _settingsPage?.Show(f.Tab);
         if (f.Page == "Studio" && f.Tab != null) { var parts = f.Tab.Split('/'); _studio.Open(parts[0], parts.Length > 1 ? parts[1] : null); }
         if (f.Page == "Overlays" && f.Tab != null) (OverlaysHost.Content as OverlaysPage)?.Open(f.Tab);
         if (f.Spot != null) Dispatcher.BeginInvoke(() => Reveal(Root, f.Spot), DispatcherPriority.ContextIdle);

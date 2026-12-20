@@ -440,7 +440,7 @@ public sealed class SystemPage : ScrollViewer
                 catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException) { Dialog.Info(e.Message, "Restore failed"); }
             }));
 
-        Content = Ui.Stack(Ui.Label("System", 22, bold: true),
+        Content = Ui.Stack(Ui.Label("Settings", 22, bold: true),
             Ui.Card(Ui.Stack(Ui.Heading("Startup and background"), startup, background)),
             Ui.Card(Ui.Stack(Ui.Heading("Settings backup"), summary, backup)),
             Ui.Card(Ui.Stack(Ui.Heading("Updates"), Ui.Row(updateButton))),

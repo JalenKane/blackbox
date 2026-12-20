@@ -91,7 +91,7 @@ public sealed class ChatPane : DockPanel
 
         _scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = _lines };
         _box = new TextBox { Height = 46, MaxLength = 500, Padding = new Thickness(14, 0, 14, 0), VerticalContentAlignment = VerticalAlignment.Center };
-        var hint = Ui.Label("Type a message...", 13, Ui.Dim, margin: new Thickness(20, 0, 0, 0));
+        var hint = Ui.Label("Type a message...", 13, Ui.Dim, margin: new Thickness(28, 0, 0, 0));
         hint.VerticalAlignment = VerticalAlignment.Center;
         hint.IsHitTestVisible = false;
         _typingOff.Tick += (_, _) => { _typingOff.Stop(); _typing.Text = ""; };

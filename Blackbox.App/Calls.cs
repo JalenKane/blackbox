@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -71,7 +71,7 @@ public sealed class Calls : IDisposable
         };
         window.Content = Card(_friends, call.From, async answer =>
         {
-            window.Close();
+            window.Close(); // stops the ringtone
             try
             {
                 if (answer) Open(await Account.AnswerCall(call.Id));
@@ -85,12 +85,28 @@ public sealed class Calls : IDisposable
         });
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(40) };
         timer.Tick += (_, _) => window.Close(); // missed
-        window.Closed += (_, _) => timer.Stop();
+        var tone = new System.Media.SoundPlayer(new System.IO.MemoryStream(Chime.Ringtone()));
+        // the caller may give up first: then the ringing stops too
+        var watch = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+        watch.Tick += async (_, _) =>
+        {
+            try { if ((await Account.Ringing())?.Id != call.Id && watch.IsEnabled) window.Close(); }
+            catch (Exception e) { Log.Warn("Calls: " + e.Message); }
+        };
+        window.Closed += (_, _) =>
+        {
+            timer.Stop();
+            watch.Stop();
+            tone.Stop();
+            tone.Dispose();
+        };
         window.Loaded += (_, _) =>
         {
             window.Left = SystemParameters.WorkArea.Right - window.ActualWidth - 16;
             window.Top = SystemParameters.WorkArea.Bottom - window.ActualHeight - 100;
-            System.Media.SystemSounds.Exclamation.Play();
+            try { tone.PlayLooping(); }
+            catch (Exception e) when (e is InvalidOperationException or System.IO.IOException) { Log.Warn("Ringtone: " + e.Message); }
+            watch.Start();
             timer.Start();
         };
         window.Show();

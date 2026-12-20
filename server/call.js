@@ -97,6 +97,7 @@ const html = `<!doctype html>
   <p id="state" role="status">Getting your microphone...</p>
   <div id="buttons">
     <button id="mute" disabled>Mute</button>
+    <button id="clean" class="on" hidden>Noise cancel: on</button>
     <button id="hangup">Hang up</button>
   </div>
   <audio id="sound" autoplay></audio>
@@ -112,7 +113,7 @@ main { min-height:100vh; display:flex; flex-direction:column; align-items:center
 #face.live { border-color:#3ddc97; }
 h1 { font-size:22px; }
 p { color:#9aa3ba; min-height:44px; max-width:300px; }
-#buttons { display:flex; gap:10px; }
+#buttons { display:flex; flex-wrap:wrap; justify-content:center; gap:10px; }
 button { font:inherit; font-weight:600; color:#fff; border:0; border-radius:12px; padding:12px 22px; background:#1b1f2a; cursor:pointer; }
 button:disabled { opacity:.5; cursor:default; }
 button.on { background:#6d4ae8; }
@@ -124,7 +125,48 @@ const ticket = location.hash.slice(1);
 history.replaceState(null, "", location.pathname); // the ticket is not left in the address
 let peer, mic, over = false, started = Date.now(), answered = false, connectedAt = 0;
 
+let audio, sender, cleanTrack, cleaning = true, ringer;
 const say = (text) => ($("state").textContent = text);
+
+// the mic with low rumble cut off and quiet background noise shut out between words; null if this browser can't
+async function cleaned(stream) {
+  try {
+    audio = audio || new AudioContext();
+    await Promise.race([audio.resume(), new Promise((r) => setTimeout(r, 1000))]);
+    if (audio.state !== "running") return null; // a stopped filter would send silence
+    await audio.audioWorklet.addModule("/call-gate.js");
+    const rumble = new BiquadFilterNode(audio, { type: "highpass", frequency: 100 });
+    const out = audio.createMediaStreamDestination();
+    audio.createMediaStreamSource(stream).connect(rumble).connect(new AudioWorkletNode(audio, "gate")).connect(out);
+    return out.stream.getAudioTracks()[0];
+  } catch { return null; }
+}
+
+// what the caller hears while the other side rings: two seconds of tone, four of quiet
+function ringing(on) {
+  clearInterval(ringer);
+  ringer = undefined;
+  if (tones) { tones.close(); tones = undefined; }
+  if (!on) return;
+  tones = new AudioContext();
+  const beep = () => {
+    const level = tones.createGain(), from = tones.currentTime;
+    level.connect(tones.destination);
+    level.gain.setValueAtTime(0, from);
+    level.gain.linearRampToValueAtTime(0.08, from + 0.05);
+    level.gain.setValueAtTime(0.08, from + 1.9);
+    level.gain.linearRampToValueAtTime(0, from + 2);
+    for (const frequency of [440, 480]) {
+      const tone = new OscillatorNode(tones, { frequency });
+      tone.connect(level);
+      tone.start(from);
+      tone.stop(from + 2);
+    }
+  };
+  beep();
+  ringer = setInterval(beep, 6000);
+}
+let tones;
 async function call(path, body) {
   const response = await fetch(body ? path : path + "?ticket=" + ticket,
     body ? { method: "POST", body: JSON.stringify({ ...body, ticket }) } : undefined);
@@ -136,6 +178,9 @@ async function call(path, body) {
 function finish(text, tell) {
   if (over) return;
   over = true;
+  ringing(false);
+  if (audio) audio.close();
+  $("clean").disabled = true;
   if (tell) call("/call/end", {}).catch(() => {});
   if (mic) for (const t of mic.getTracks()) t.stop();
   if (peer) peer.close();
@@ -157,12 +202,14 @@ async function start() {
   $("who").textContent = first.other;
   $("face").textContent = first.other.slice(0, 1).toUpperCase();
   try {
-    mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, voiceIsolation: true } });
   } catch {
     return finish("No microphone. Allow it in the box at the top, then call again.", true);
   }
   peer = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.cloudflare.com:3478" }, { urls: "stun:stun.l.google.com:19302" }] });
-  for (const t of mic.getTracks()) peer.addTrack(t, mic);
+  cleanTrack = await cleaned(mic);
+  sender = peer.addTrack(cleanTrack || mic.getAudioTracks()[0], mic);
+  $("clean").hidden = !cleanTrack;
   peer.ontrack = (e) => ($("sound").srcObject = e.streams[0]);
   peer.onconnectionstatechange = () => {
     if (peer.connectionState === "connected") { connectedAt = connectedAt || Date.now(); $("face").className = "live"; say("Connected"); }
@@ -175,6 +222,7 @@ async function start() {
     await gathered();
     await call("/call/signal", { sdp: peer.localDescription.sdp });
     say("Ringing...");
+    ringing(true);
   } else say("Connecting...");
   watch();
 }
@@ -189,6 +237,7 @@ async function watch() {
       if (now.missed) return finish("No answer.", true);
       if (now.role === "caller" && now.answer && !answered) {
         answered = true;
+        ringing(false);
         say("Connecting...");
         await peer.setRemoteDescription({ type: "answer", sdp: now.answer });
       }
@@ -215,11 +264,41 @@ $("mute").onclick = () => {
   $("mute").textContent = track.enabled ? "Mute" : "Unmute";
   $("mute").className = track.enabled ? "" : "on";
 };
+$("clean").onclick = () => {
+  cleaning = !cleaning;
+  sender.replaceTrack(cleaning ? cleanTrack : mic.getAudioTracks()[0]);
+  $("clean").textContent = "Noise cancel: " + (cleaning ? "on" : "off");
+  $("clean").className = cleaning ? "on" : "";
+};
 $("hangup").onclick = () => { if (over) window.close(); else finish("Call ended.", true); };
 addEventListener("pagehide", () => { if (!over) navigator.sendBeacon("/call/end", JSON.stringify({ ticket })); });
 start().catch((e) => finish(e.message, false));`;
 
+// runs on the audio thread: learns how loud the room is and only lets through what stands out from it
+const gate = `class Gate extends AudioWorkletProcessor {
+  floor = 0.003; gain = 1; hold = 0;
+  process([input], [output]) {
+    const heard = input[0];
+    if (!heard) return true;
+    let sum = 0;
+    for (const v of heard) sum += v * v;
+    const loud = Math.sqrt(sum / heard.length);
+    // the floor drops to quiet at once and creeps up slowly, so talking doesn't raise it much
+    this.floor = loud < this.floor ? loud : Math.min(this.floor * 1.002 + 0.000001, 0.05);
+    if (loud > Math.max(this.floor * 3, 0.006)) this.hold = sampleRate * 0.3;
+    else this.hold -= heard.length;
+    const want = this.hold > 0 ? 1 : 0.04;
+    for (let i = 0; i < heard.length; i++) {
+      this.gain += (want - this.gain) * (want > this.gain ? 0.02 : 0.0008);
+      output[0][i] = heard[i] * this.gain;
+    }
+    return true;
+  }
+}
+registerProcessor("gate", Gate);`;
+
 const files = {
+  "/call-gate.js": [gate, "text/javascript; charset=utf-8"],
   "/call": [html, "text/html; charset=utf-8"],
   "/call.css": [css, "text/css; charset=utf-8"],
   "/call-app.js": [script, "text/javascript; charset=utf-8"],

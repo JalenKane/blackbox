@@ -7,6 +7,21 @@ public static class Chime
 {
     private const int Rate = 44100;
 
+    /// <summary>An incoming call: two rising three-note phrases, then a breath. Played on a loop.</summary>
+    public static byte[] Ringtone()
+    {
+        var samples = new short[Rate * 3];
+        foreach (var phrase in new[] { 0.0, 0.75 })
+            foreach (var (frequency, after) in new[] { (659.3, 0.0), (830.6, 0.14), (987.8, 0.28) })
+                for (var i = (int)((phrase + after) * Rate); i < (int)((phrase + after + 0.4) * Rate); i++)
+                {
+                    var t = (double)i / Rate - phrase - after;
+                    var envelope = Math.Min(1, t / 0.012) * Math.Exp(-t * 7) * Math.Min(1, (0.4 - t) / 0.03);
+                    samples[i] += (short)Math.Clamp(Math.Sin(2 * Math.PI * frequency * t) * envelope * 6000, -6000, 6000);
+                }
+        return File(samples);
+    }
+
     public static byte[] Wave()
     {
         var samples = new short[Rate * 6 / 10];
@@ -19,6 +34,11 @@ public static class Chime
                 samples[i] += (short)(Math.Sin(2 * Math.PI * frequency * t) * envelope * 4200);
             }
 
+        return File(samples);
+    }
+
+    private static byte[] File(short[] samples)
+    {
         using var memory = new MemoryStream();
         using var w = new BinaryWriter(memory, Encoding.ASCII);
         var bytes = samples.Length * 2;

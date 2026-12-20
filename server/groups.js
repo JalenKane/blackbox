@@ -248,7 +248,7 @@ const number = (name, usual, most) => {
 };
 const strength = number("iso", 70, 100) / 100, sensitivity = number("sens", 65, 100) / 100, usualVolume = number("vol", 100, 200);
 const people = new Map(); // by their seat number
-let camTrack, screenTrack;
+let camTrack, screenTrack, soundTrack;
 let audio, mic, send, micLevel, me = 0, over = false, muted = false, deaf = false, menuFor, told = "";
 
 // the mic goes through the AI noise filter and the gate; if this browser can't, it is sent as it is
@@ -339,10 +339,11 @@ function loudness(p) {
 function connectTo(p, offering) {
   p.peer = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.cloudflare.com:3478" }, { urls: "stun:stun.l.google.com:19302" }] });
   p.peer.addTrack(send, mic);
-  // the same three lines are made on both sides, in the same order: voice, camera, screen
+  // the same four lines are made on both sides, in the same order: voice, camera, screen, the screen's sound
   if (offering) {
     p.peer.addTransceiver("video", { direction: "sendrecv" });
     p.peer.addTransceiver("video", { direction: "sendrecv" });
+    p.peer.addTransceiver("audio", { direction: "sendrecv" });
     wire(p);
   }
   // what is switched on right now travels on a small side channel, so a stopped camera disappears at once
@@ -352,6 +353,14 @@ function connectTo(p, offering) {
     try { const s = JSON.parse(e.data); p.camOn = !!s.cam; p.scrOn = !!s.scr; show(p); } catch {}
   };
   p.peer.ontrack = (e) => {
+    if (e.track.kind === "audio" && p.peer.getTransceivers().indexOf(e.transceiver) === 3) {
+      p.shareSound = new Audio();
+      p.shareSound.autoplay = true;
+      p.shareSound.srcObject = new MediaStream([e.track]);
+      p.shareSound.muted = deaf;
+      speakers(p.shareSound);
+      return;
+    }
     if (e.track.kind === "video") {
       const mine = p.peer.getTransceivers().indexOf(e.transceiver) === 1 ? "cam" : "scr";
       if (mine === "cam") p.camVideo.srcObject = new MediaStream([e.track]);
@@ -407,10 +416,11 @@ async function describe(p, kind) {
 // finds the camera and screen lines (the 2nd and 3rd), turns them both ways and puts on what is already being sent
 function wire(p) {
   const lines = p.peer.getTransceivers();
-  [p.cam, p.scr] = [lines[1], lines[2]];
-  for (const line of [p.cam, p.scr]) if (line) line.direction = "sendrecv";
+  [p.cam, p.scr, p.snd] = [lines[1], lines[2], lines[3]];
+  for (const line of [p.cam, p.scr, p.snd]) if (line) line.direction = "sendrecv";
   if (camTrack && p.cam) p.cam.sender.replaceTrack(camTrack).catch(() => {});
   if (screenTrack && p.scr) { p.scr.sender.replaceTrack(screenTrack).catch(() => {}); tune(p); }
+  if (soundTrack && p.snd) p.snd.sender.replaceTrack(soundTrack).catch(() => {});
 }
 
 const tellState = (p) => { if (p.chan && p.chan.readyState === "open") p.chan.send(JSON.stringify({ cam: !!camTrack, scr: !!screenTrack })); };
@@ -455,7 +465,12 @@ async function stopScreen() {
   if (!screenTrack) return;
   screenTrack.stop();
   screenTrack = undefined;
-  for (const p of people.values()) if (p.scr) p.scr.sender.replaceTrack(null).catch(() => {});
+  for (const p of people.values()) {
+    if (p.scr) p.scr.sender.replaceTrack(null).catch(() => {});
+    if (p.snd) p.snd.sender.replaceTrack(null).catch(() => {});
+  }
+  if (soundTrack) soundTrack.stop();
+  soundTrack = undefined;
   $("screen").classList.remove("on");
   $("screen").textContent = "Share screen";
   tellAll();
@@ -464,12 +479,22 @@ async function stopScreen() {
 async function screen() {
   if (screenTrack) return stopScreen();
   try {
-    const stream = await navigator.mediaDevices.getDisplayMedia({ video: { cursor: "always", frameRate: { ideal: 30, max: 30 }, width: { max: 1920 }, height: { max: 1080 } }, audio: false });
+    // the PC's sound goes along only where the call's own sound can be left out, or everyone would hear themselves
+    const canSkipCall = !!navigator.mediaDevices.getSupportedConstraints().restrictOwnAudio;
+    const stream = await navigator.mediaDevices.getDisplayMedia({
+      video: { cursor: "always", frameRate: { ideal: 30, max: 30 }, width: { max: 1920 }, height: { max: 1080 } },
+      audio: canSkipCall ? { restrictOwnAudio: true, echoCancellation: false, noiseSuppression: false, autoGainControl: false } : false,
+    });
     if (over) return stream.getTracks().forEach((t) => t.stop());
     screenTrack = stream.getVideoTracks()[0];
+    soundTrack = stream.getAudioTracks()[0];
     screenTrack.contentHint = "motion";
     screenTrack.onended = () => stopScreen();
-    for (const p of people.values()) if (p.scr) { await p.scr.sender.replaceTrack(screenTrack).catch(() => {}); tune(p); }
+    for (const p of people.values()) if (p.scr) {
+      await p.scr.sender.replaceTrack(screenTrack).catch(() => {});
+      if (soundTrack && p.snd) p.snd.sender.replaceTrack(soundTrack).catch(() => {});
+      tune(p);
+    }
     $("screen").classList.add("on");
     $("screen").textContent = "Stop sharing";
     tellAll();
@@ -482,6 +507,7 @@ function drop(p) {
   if (p.scrWrap) p.scrWrap.remove();
   if (p.peer) p.peer.close();
   if (p.sound) p.sound.srcObject = null;
+  if (p.shareSound) p.shareSound.srcObject = null;
   if (p.boost) p.boost.disconnect();
   p.box.remove();
   people.delete(p.id);
@@ -547,7 +573,7 @@ function quiet() {
   if (send) send.enabled = !muted && !deaf;
   $("mute").classList.toggle("on", muted || deaf);
   $("deafen").classList.toggle("on", deaf);
-  for (const p of people.values()) loudness(p);
+  for (const p of people.values()) { loudness(p); if (p.shareSound) p.shareSound.muted = deaf; }
 }
 $("mute").onclick = () => { if (deaf) deaf = muted = false; else muted = !muted; quiet(); };
 $("deafen").onclick = () => { deaf = !deaf; quiet(); };
@@ -557,7 +583,7 @@ function finish(text) {
   over = true;
   for (const p of [...people.values()]) drop(p);
   if (mic) for (const t of mic.getTracks()) t.stop();
-  for (const t of [camTrack, screenTrack]) t && t.stop();
+  for (const t of [camTrack, screenTrack, soundTrack]) t && t.stop();
   $("camera").disabled = $("screen").disabled = true;
   $("mute").disabled = $("deafen").disabled = true;
   $("state").textContent = text;

@@ -7,7 +7,12 @@ namespace Blackbox.Core;
 public sealed record Friend(string Name, bool Online, string Game);
 /// <param name="Pictures">Which version of their picture each person has; no entry means no picture.</param>
 /// <param name="Mine">The version of your own picture, 0 for none.</param>
-public sealed record FriendList(List<Friend> Friends, List<string> Incoming, List<string> Outgoing, Dictionary<string, long>? Pictures = null, long Mine = 0, List<Gift>? Gifts = null);
+public sealed record FriendList(List<Friend> Friends, List<string> Incoming, List<string> Outgoing, Dictionary<string, long>? Pictures = null, long Mine = 0, List<Gift>? Gifts = null, List<Unread>? Unread = null);
+
+/// <summary>Messages from one friend that have not been opened.</summary>
+public sealed record Unread(string From, int Count, long Id, string Text);
+
+public sealed record Message(long Id, bool Mine, string Text, long At);
 
 /// <summary>A controller profile a friend has sent.</summary>
 public sealed record Gift(long Id, string From, string Label);
@@ -53,6 +58,20 @@ public static partial class Account
     }
 
     public static Task CloseGift(long id) => Call(HttpMethod.Post, "/gift/done", new { id }, Load()?.Token);
+
+    private sealed record Conversation(List<Message> Messages);
+
+    public static async Task SendMessage(string to, string text)
+    {
+        var (status, body) = await Call(HttpMethod.Post, "/message", new { to, text }, Load()?.Token);
+        if (status != HttpStatusCode.OK) throw new AccountProblem(Problem(body));
+    }
+
+    public static async Task<List<Message>> Messages(string with, long after)
+    {
+        var (status, body) = await Call(HttpMethod.Get, $"/messages?with={Uri.EscapeDataString(with)}&after={after}", null, Load()?.Token);
+        return status == HttpStatusCode.OK ? JsonSerializer.Deserialize<Conversation>(body, Json)!.Messages : throw new AccountProblem(Problem(body));
+    }
 
     private static async Task<FriendList> FriendCall(string path, object body)
     {

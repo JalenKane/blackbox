@@ -125,4 +125,15 @@ check("it waits for them by name", inbox.length === 1 && inbox[0].from === "eve"
 check("only they can open it", (await call("GET", "/gift?id=" + inbox[0].id, null, eve.token)).status === 404 && (await call("GET", "/gift?id=" + inbox[0].id, null, fay.token)).data.includes("Freestyle"));
 await call("POST", "/gift/done", { id: inbox[0].id }, fay.token);
 check("once answered it is gone", (await call("POST", "/presence", { game: "" }, fay.token)).gifts.length === 0);
+check("strangers cannot message", (await call("POST", "/message", { to: "ann", text: "hi" }, eve.token)).status === 403);
+check("a friend can", (await call("POST", "/message", { to: "fay", text: "  want to play? <b> " }, eve.token)).status === 200);
+const told = (await call("POST", "/presence", { game: "" }, fay.token)).unread;
+check("it shows as unread", told.length === 1 && told[0].from === "eve" && told[0].count === 1 && told[0].text === "want to play? <b>");
+const read = (await call("GET", "/messages?with=eve", null, fay.token)).messages;
+check("reading it gives it and marks it read", read.length === 1 && read[0].mine === false && (await call("POST", "/presence", { game: "" }, fay.token)).unread.length === 0);
+check("the sender sees it as theirs, and only newer ones are fetched", (await call("GET", "/messages?with=fay", null, eve.token)).messages[0].mine === true
+  && (await call("GET", "/messages?with=eve&after=" + read[0].id, null, fay.token)).messages.length === 0);
+check("no one else can read it", (await call("GET", "/messages?with=eve", null, ann.token)).messages.length === 0 && (await call("GET", "/messages?with=eve")).status === 401);
+await call("POST", "/friends/remove", { name: "eve" }, fay.token);
+check("unfriending removes the messages", (await call("GET", "/messages?with=fay", null, eve.token)).messages.length === 0);
 process.exit(failed ? 1 : 0);

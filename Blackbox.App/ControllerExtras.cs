@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
@@ -30,6 +30,7 @@ public partial class MainWindow
         if (!Account.SignedIn) return;
         _friends!.ProfileToSend = () => (_controllers.Session.Active ?? _controllers.Store.Default) is var p ? (p.Name, System.Text.Json.JsonSerializer.Serialize(p, ProfileStore.Json)) : default;
         _friends.ProfileReceived = Receive;
+        _friends.Join = Join;
         _upload.Tick += async (_, _) => { _upload.Stop(); await Upload(); };
         _controllers.Store.Changed += () => { if (_settings.ProfileBackup && _settings.ProfilesSynced) { _upload.Stop(); _upload.Start(); } };
         _ = FirstSync();
@@ -113,6 +114,35 @@ public partial class MainWindow
         if (File.Exists(ProfilesFile)) File.Copy(ProfilesFile, ProfilesFile + ".before-restore", true);
         File.WriteAllText(ProfilesFile, saved);
         Restart();
+    }
+
+    // ------------------------------------------------------------ joining a friend
+
+    /// <summary>Starts the game they are in, or shows where to get it. The invite itself is made inside the game.</summary>
+    private void Join(string title)
+    {
+        var wanted = Game.Normalize(title);
+        var mine = _games.FirstOrDefault(g => Game.Normalize(g.Title) == wanted);
+        if (mine is { Install: not InstallState.NotInstalled })
+        {
+            if (_runningKeys.Contains(mine.Key)) Toast.Show("Friends", mine.Title + " is already open. Invite each other in the game.");
+            else
+            {
+                Act(mine, GameAction.Play);
+                Toast.Show("Friends", "Opening " + mine.Title + ". Invite each other in the game.");
+            }
+            return;
+        }
+        ShowFromTray();
+        if (mine != null) { OpenFromStore(mine); return; }
+        if (ExtraGames.All().Any(e => e.Platform == Platform.Epic && Game.Normalize(e.Title) == wanted))
+        {
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://store.epicgames.com/browse?q=" + Uri.EscapeDataString(title)) { UseShellExecute = true }); }
+            catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { Log.Warn("Opening the store: " + e.Message); }
+            return;
+        }
+        ShowPage("Store");
+        _store.Search(title);
     }
 
     // ------------------------------------------------------------ a profile from a friend

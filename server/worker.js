@@ -21,6 +21,12 @@ async function friends(db, me) {
   const list = { friends: [], incoming: [], outgoing: [], pictures: {}, mine: own ? own.ver : 0, gifts: [] };
   const gifts = await db.prepare("SELECT id, sender, label FROM gifts WHERE recipient = ? ORDER BY id").bind(me).all();
   list.gifts = gifts.results.map((g) => ({ id: g.id, from: g.sender, label: g.label }));
+  const unread = await db.prepare("SELECT sender, COUNT(*) AS n, MAX(id) AS id FROM messages WHERE recipient = ? AND seen = 0 GROUP BY sender").bind(me).all();
+  list.unread = [];
+  for (const u of unread.results) {
+    const last = await db.prepare("SELECT text FROM messages WHERE id = ?").bind(u.id).first();
+    list.unread.push({ from: u.sender, count: u.n, id: u.id, text: last.text });
+  }
   for (const r of rows.results) {
     if (r.ver) list.pictures[r.name] = r.ver;
     if (!r.accepted) (r.asker.toLowerCase() === me.toLowerCase() ? list.outgoing : list.incoming).push(r.name);
@@ -204,6 +210,31 @@ export default {
       return reply(200, {});
     }
 
+    // Messages between friends. They are kept so they can be read later, the newest hundred for each pair.
+    if (path === "/message" && request.method === "POST") {
+      const { to } = body;
+      const text = typeof body.text === "string" ? body.text.replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, "").trim().slice(0, 500) : "";
+      if (!validName(to) || !text) return fail(400, "There is nothing to send.");
+      const [low, high] = pair(me.name, to);
+      const friend = await db.prepare("SELECT accepted FROM friends WHERE low = ? AND high = ?").bind(low, high).first();
+      if (!friend || !friend.accepted) return fail(403, "You can only message friends.");
+      const recent = await db.prepare("SELECT COUNT(*) AS n FROM messages WHERE sender = ? AND at >= ?").bind(me.name, now() - 60).first();
+      if (recent.n >= 30) return fail(429, "Slow down a little.");
+      await db.prepare("INSERT INTO messages (sender, recipient, text, at, seen) VALUES (?, ?, ?, ?, 0)").bind(me.name, to, text, now()).run();
+      await db.prepare("DELETE FROM messages WHERE ((sender = ? AND recipient = ?) OR (sender = ? AND recipient = ?)) AND id NOT IN (SELECT id FROM messages WHERE (sender = ? AND recipient = ?) OR (sender = ? AND recipient = ?) ORDER BY id DESC LIMIT 100)")
+        .bind(me.name, to, to, me.name, me.name, to, to, me.name).run();
+      return reply(200, {});
+    }
+    if (path === "/messages" && request.method === "GET") {
+      const query = new URL(request.url).searchParams;
+      const other = query.get("with");
+      if (!validName(other)) return fail(400, "Bad request.");
+      const rows = await db.prepare("SELECT id, sender, text, at FROM messages WHERE ((sender = ? AND recipient = ?) OR (sender = ? AND recipient = ?)) AND id > ? ORDER BY id")
+        .bind(me.name, other, other, me.name, Number(query.get("after")) || 0).all();
+      await db.prepare("UPDATE messages SET seen = 1 WHERE sender = ? AND recipient = ? AND seen = 0").bind(other, me.name).run();
+      return reply(200, { messages: rows.results.map((m) => ({ id: m.id, mine: m.sender.toLowerCase() === me.name.toLowerCase(), text: m.text, at: m.at })) });
+    }
+
     if (request.method === "POST" && path === "/avatar") {
       const data = body.data;
       if (data === "") await db.prepare("DELETE FROM avatars WHERE name = ?").bind(me.name).run();
@@ -256,6 +287,7 @@ export default {
       if (path === "/friends/remove") {
         await db.prepare("DELETE FROM friends WHERE low = ? AND high = ?").bind(low, high).run();
         await db.prepare("DELETE FROM gifts WHERE (sender = ? AND recipient = ?) OR (sender = ? AND recipient = ?)").bind(me.name, other, other, me.name).run();
+        await db.prepare("DELETE FROM messages WHERE (sender = ? AND recipient = ?) OR (sender = ? AND recipient = ?)").bind(me.name, other, other, me.name).run();
         return friends(db, me.name);
       }
       if (path === "/friends/accept") {
@@ -312,6 +344,7 @@ export default {
         await db.prepare("DELETE FROM reports WHERE name = ?").bind(body.name).run();
         await db.prepare("DELETE FROM sync WHERE name = ?").bind(body.name).run();
         await db.prepare("DELETE FROM gifts WHERE sender = ? OR recipient = ?").bind(body.name, body.name).run();
+        await db.prepare("DELETE FROM messages WHERE sender = ? OR recipient = ?").bind(body.name, body.name).run();
       }
       else await db.prepare("UPDATE users SET device = '' WHERE name = ?").bind(body.name).run();
       await db.prepare("DELETE FROM sessions WHERE name = ? AND admin = 0").bind(body.name).run();

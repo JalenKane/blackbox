@@ -60,3 +60,13 @@ CREATE TABLE IF NOT EXISTS gifts (
   at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS gifts_to ON gifts (recipient);
+CREATE TABLE IF NOT EXISTS messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  sender TEXT NOT NULL COLLATE NOCASE,
+  recipient TEXT NOT NULL COLLATE NOCASE,
+  text TEXT NOT NULL,
+  at INTEGER NOT NULL,
+  seen INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS messages_to ON messages (recipient, seen);
+CREATE INDEX IF NOT EXISTS messages_from ON messages (sender, at);

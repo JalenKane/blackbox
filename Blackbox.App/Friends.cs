@@ -54,6 +54,12 @@ public sealed class FriendsService : IDisposable
     }
 
     public Func<(string Name, string Json)>? ProfileToSend { get; set; }
+    public Action<string>? Join { get; set; }
+    private readonly Dictionary<string, long> _announced = new(StringComparer.OrdinalIgnoreCase);
+
+    public int UnreadFrom(string friend) => List.Unread?.FirstOrDefault(u => u.From.Equals(friend, StringComparison.OrdinalIgnoreCase))?.Count ?? 0;
+
+    public void Chat(string friend) => ChatWindow.Show(friend, () => _ = Refresh());
     public Action<string>? ProfileReceived { get; set; }
     private readonly HashSet<long> _offered = [];
 
@@ -130,11 +136,17 @@ public sealed class FriendsService : IDisposable
     private void Take(FriendList list)
     {
         (List, Problem) = (list, "");
-        var wait = TimeSpan.FromMinutes(list.Friends.Count + list.Incoming.Count + list.Outgoing.Count > 0 ? 2 : 5);
+        // sooner while a friend is on, so their messages don't sit
+        var wait = TimeSpan.FromMinutes(list.Friends.Any(f => f.Online) ? 1 : list.Friends.Count + list.Incoming.Count + list.Outgoing.Count > 0 ? 2 : 5);
         if (_timer.Interval != wait) _timer.Interval = wait;
         var news = _news.Update(list);
         if (news.Count > 0 && _settings.FriendAlerts) Toast.Show("Friends", string.Join("\n", news.Take(4)));
         foreach (var who in _news.NewRequests) RequestPopup.Add(this, who);
+        foreach (var u in (list.Unread ?? []).Where(u => !ChatWindow.IsOpen(u.From) && u.Id > _announced.GetValueOrDefault(u.From)))
+        {
+            _announced[u.From] = u.Id;
+            Toast.Show(u.From, u.Text.Length > 90 ? u.Text[..90] + "\u2026" : u.Text);
+        }
         foreach (var gift in (list.Gifts ?? []).Where(g => _offered.Add(g.Id))) RequestPopup.Offer(this, gift);
         Changed?.Invoke();
         _ = FetchPictures(list);
@@ -504,7 +516,16 @@ public sealed class FriendsPage : ScrollViewer
         remove.Margin = new Thickness(0, 4, 0, 0);
         var send = Ui.Button("Send profile", () => _ = _service.Send(friend.Name));
         send.HorizontalAlignment = HorizontalAlignment.Center;
-        send.Margin = new Thickness(0, 10, 0, 0);
+        send.Margin = new Thickness(0, 4, 0, 0);
+        var waiting = _service.UnreadFrom(friend.Name);
+        var message = Ui.Button(waiting > 0 ? $"Message ({waiting})" : "Message", () => _service.Chat(friend.Name), waiting > 0);
+        message.HorizontalAlignment = HorizontalAlignment.Center;
+        message.Margin = new Thickness(0, 10, 0, 0);
+        var join = Ui.Button("Join", () => _service.Join?.Invoke(friend.Game), true);
+        join.HorizontalAlignment = HorizontalAlignment.Center;
+        join.Margin = new Thickness(0, 8, 0, 0);
+        join.ToolTip = "Opens " + friend.Game + " so you can invite each other";
+        join.Visibility = playing ? Visibility.Visible : Visibility.Collapsed;
         remove.Opacity = 0; // shown while the pointer or keyboard is on the tile
 
         var tile = new Border
@@ -516,7 +537,7 @@ public sealed class FriendsPage : ScrollViewer
             Background = Ui.Brush(playing ? "#122019" : "#14161D"),
             BorderBrush = Ui.Brush(playing ? "#1F5C3F" : "#252835"),
             BorderThickness = new Thickness(1),
-            Child = Ui.Stack(face, title, status, send, remove),
+            Child = Ui.Stack(face, title, status, join, message, send, remove),
         };
         tile.MouseEnter += (_, _) => remove.Opacity = 1;
         tile.MouseLeave += (_, _) => remove.Opacity = remove.IsKeyboardFocused ? 1 : 0;

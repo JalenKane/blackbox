@@ -63,7 +63,7 @@ public sealed class Calls : IDisposable
 
     private async Task Check()
     {
-        if (_busy) return;
+        if (_busy || _friends.Quiet) return;
         _busy = true;
         try
         {

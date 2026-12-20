@@ -127,6 +127,8 @@ public sealed class AppSettings
     public string SpotifyClientId { get; set; } = "";
     public bool ShareGame { get; set; } = true;
     public bool FriendAlerts { get; set; } = true;
+    /// <summary>"" (online), "dnd", "sleep" or "invisible".</summary>
+    public string StatusMode { get; set; } = "";
     public bool TourSeen { get; set; }
     public bool ClipMic { get; set; }
     /// <summary>Calls: the devices by name ("" is the Windows default) and levels in percent.</summary>

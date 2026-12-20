@@ -18,7 +18,7 @@ const pair = (a, b) => (a.toLowerCase() < b.toLowerCase() ? [a, b] : [b, a]);
 // Friends, their requests, and what accepted friends are playing.
 async function friends(db, me, env) {
   const rows = await db
-    .prepare("SELECT f.asker, f.accepted, u.name, u.game, u.via, u.since, u.online, u.seen, a.ver FROM friends f JOIN users u ON u.name = CASE WHEN f.low = ? THEN f.high ELSE f.low END LEFT JOIN avatars a ON a.name = u.name WHERE f.low = ? OR f.high = ?")
+    .prepare("SELECT f.asker, f.accepted, u.name, u.game, u.via, u.since, u.online, u.seen, u.status, a.ver FROM friends f JOIN users u ON u.name = CASE WHEN f.low = ? THEN f.high ELSE f.low END LEFT JOIN avatars a ON a.name = u.name WHERE f.low = ? OR f.high = ?")
     .bind(me, me, me)
     .all();
   const own = await db.prepare("SELECT ver FROM avatars WHERE name = ?").bind(me).first();
@@ -42,8 +42,10 @@ async function friends(db, me, env) {
     if (r.ver) list.pictures[r.name] = r.ver;
     if (!r.accepted) (r.asker.toLowerCase() === me.toLowerCase() ? list.outgoing : list.incoming).push(r.name);
     else {
-      const online = open.has(r.name.toLowerCase()) || now() - r.online <= ONLINE;
-      list.friends.push({ name: r.name, online, game: online ? r.game : "", via: online && r.game ? r.via : "", since: online && r.game ? r.since : 0, last: online ? 0 : r.online || r.seen });
+      // someone who chose to appear offline is shown as offline, with no game and no last seen time
+      const hidden = r.status === "invisible";
+      const online = !hidden && (open.has(r.name.toLowerCase()) || now() - r.online <= ONLINE);
+      list.friends.push({ name: r.name, online, status: online && (r.status === "dnd" || r.status === "sleep") ? r.status : "", game: online ? r.game : "", via: online && r.game ? r.via : "", since: online && r.game ? r.since : 0, last: online || hidden ? 0 : r.online || r.seen });
     }
   }
   list.groups = await groupsFor(db, me);
@@ -334,9 +336,10 @@ export default {
     if (request.method === "POST" && path === "/presence") {
       const game = typeof body.game === "string" ? body.game.replace(/[\u0000-\u001f\u007f<>]/g, "").trim().slice(0, 60) : "";
       const via = game && typeof body.via === "string" ? body.via.replace(/[\u0000-\u001f\u007f<>]/g, "").trim().slice(0, 30) : "";
-      const before = await db.prepare("SELECT game FROM users WHERE name = ?").bind(me.name).first();
-      await db.prepare("UPDATE users SET since = CASE WHEN game = ? THEN since ELSE ? END, game = ?, via = ?, online = ? WHERE name = ?").bind(game, game && body.fresh === true ? now() : 0, game, via, now(), me.name).run();
-      if (before && before.game !== game) {
+      const status = ["dnd", "sleep", "invisible"].includes(body.status) ? body.status : "";
+      const before = await db.prepare("SELECT game, status FROM users WHERE name = ?").bind(me.name).first();
+      await db.prepare("UPDATE users SET since = CASE WHEN game = ? THEN since ELSE ? END, game = ?, via = ?, online = ?, status = ? WHERE name = ?").bind(game, game && body.fresh === true ? now() : 0, game, via, now(), status, me.name).run();
+      if (before && (before.game !== game || before.status !== status)) {
         const mine = await db.prepare("SELECT CASE WHEN low = ? THEN high ELSE low END AS name FROM friends WHERE accepted = 1 AND (low = ? OR high = ?)").bind(me.name, me.name, me.name).all();
         await tell(env, mine.results.map((r) => r.name));
       }

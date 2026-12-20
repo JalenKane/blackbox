@@ -80,7 +80,7 @@ public sealed class FriendsService : IDisposable
     {
         if (_busy) { _again = true; return; }
         _busy = true;
-        try { Take(await Account.Presence(_settings.ShareGame ? _game : "", _settings.ShareGame ? _via : "", _fresh)); }
+        try { Take(await Account.Presence(_settings.ShareGame ? _game : "", _settings.ShareGame ? _via : "", _fresh, _settings.StatusMode)); }
         catch (Exception e) { Fail(e); }
         _busy = false;
         if (_again) { _again = false; await Refresh(); }
@@ -115,6 +115,16 @@ public sealed class FriendsService : IDisposable
         if (_answered == 0) return;
         _answered = 0;
         Changed?.Invoke();
+    }
+
+    /// <summary>Do not disturb and sleep both silence popups, sounds and ringing.</summary>
+    public bool Quiet => _settings.StatusMode is "dnd" or "sleep";
+
+    public async Task SetStatus(string mode)
+    {
+        _settings.StatusMode = mode;
+        _settings.Save();
+        await Refresh();
     }
 
     private static byte[]? _ding;
@@ -242,19 +252,19 @@ public sealed class FriendsService : IDisposable
         _seenOnce = true;
         if (FriendsVisible) _answered = 0;
         var news = _news.Update(list);
-        if (news.Count > 0 && _settings.FriendAlerts) Toast.Show("Friends", string.Join("\n", news.Take(4)));
-        foreach (var who in _news.NewRequests) RequestPopup.Add(this, who);
-        foreach (var u in (list.Unread ?? []).Where(u => !ChatWindow.IsOpen(u.From) && ChatPane.Viewing != u.From && u.Id > _announced.GetValueOrDefault(u.From)))
+        if (news.Count > 0 && _settings.FriendAlerts && !Quiet) Toast.Show("Friends", string.Join("\n", news.Take(4)));
+        if (!Quiet) foreach (var who in _news.NewRequests) RequestPopup.Add(this, who);
+        foreach (var u in (list.Unread ?? []).Where(u => !Quiet && !ChatWindow.IsOpen(u.From) && ChatPane.Viewing != u.From && u.Id > _announced.GetValueOrDefault(u.From)))
         {
             _announced[u.From] = u.Id;
             MessagePopup.Show(this, u.From, u.From, u.Text);
         }
-        foreach (var g in (list.Groups ?? []).Where(g => g.Unread > 0 && !ChatWindow.IsOpen(ChatWindow.KeyOf(g.Id)) && ChatPane.Viewing != ChatWindow.KeyOf(g.Id) && g.LastId > _announced.GetValueOrDefault(ChatWindow.KeyOf(g.Id))))
+        foreach (var g in (list.Groups ?? []).Where(g => !Quiet && g.Unread > 0 && !ChatWindow.IsOpen(ChatWindow.KeyOf(g.Id)) && ChatPane.Viewing != ChatWindow.KeyOf(g.Id) && g.LastId > _announced.GetValueOrDefault(ChatWindow.KeyOf(g.Id))))
         {
             _announced[ChatWindow.KeyOf(g.Id)] = g.LastId;
             MessagePopup.Show(this, ChatWindow.KeyOf(g.Id), g.From, g.Text, g.Name);
         }
-        foreach (var gift in (list.Gifts ?? []).Where(g => _offered.Add(g.Id))) RequestPopup.Offer(this, gift);
+        foreach (var gift in (list.Gifts ?? []).Where(g => !Quiet && _offered.Add(g.Id))) RequestPopup.Offer(this, gift);
         Changed?.Invoke();
         _ = FetchPictures(list);
     }

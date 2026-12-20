@@ -179,7 +179,15 @@ public sealed class FriendsPage : Grid
     {
         var face = new Grid { Width = size, Height = size, VerticalAlignment = VerticalAlignment.Center };
         face.Children.Add(Avatar.Circle(name, _service.Picture(name), size, ring ?? Brushes.Transparent));
-        if (online is { } on)
+        var mode = ModeOf(name);
+        if (mode.Length > 0)
+        {
+            var badge = Badge(mode, size * 0.34);
+            badge.HorizontalAlignment = HorizontalAlignment.Right;
+            badge.VerticalAlignment = VerticalAlignment.Bottom;
+            face.Children.Add(badge);
+        }
+        else if (online is { } on)
             face.Children.Add(new Ellipse
             {
                 Width = size * 0.22, Height = size * 0.22, Fill = on ? Ui.Good : Ui.Brush("#5B5F73"), Stroke = Ui.Brush("#15141D"), StrokeThickness = 2,
@@ -188,11 +196,38 @@ public sealed class FriendsPage : Grid
         return face;
     }
 
+    // what someone has switched on: "dnd", "sleep" or (only for yourself) "invisible"
+    private string ModeOf(string name) => name.Equals(Account.Name, StringComparison.OrdinalIgnoreCase) ? _settings.StatusMode
+        : _service.List.Friends.FirstOrDefault(f => Is(f.Name, name))?.Status ?? "";
+
+    private static string ModeName(string mode) => mode switch { "dnd" => "Do not disturb", "sleep" => "Sleeping", "invisible" => "Appearing offline", _ => "Online" };
+
+    /// <summary>A small round icon: a red bar for do not disturb, a moon for sleep, a crossed eye for appearing offline.</summary>
+    private static FrameworkElement Badge(string mode, double size)
+    {
+        var fill = mode switch { "dnd" => "#E5484D", "sleep" => "#6D4CFF", _ => "#5B5F73" };
+        var inner = new Grid();
+        if (mode == "dnd") inner.Children.Add(new Border { Width = size * 0.5, Height = Math.Max(2, size * 0.14), Background = Brushes.White, CornerRadius = new CornerRadius(2), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+        else inner.Children.Add(new TextBlock { Text = mode == "sleep" ? "\uE708" : "\uED1A", FontFamily = new FontFamily(Icons), FontSize = size * 0.62, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+        return new Border
+        {
+            Width = size, Height = size, CornerRadius = new CornerRadius(size / 2), Background = Ui.Brush(fill), BorderBrush = Ui.Brush("#15141D"), BorderThickness = new Thickness(2),
+            ToolTip = ModeName(mode), Child = inner,
+        };
+    }
+
     /// <summary>A name, with an Owner tag after it for the person who made STXCORE.</summary>
     private StackPanel Named(string name, double size, Brush? colour = null)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal };
         row.Children.Add(Ui.Label(name, size, colour ?? Brushes.White, bold: true));
+        if (ModeOf(name) is { Length: > 0 } on)
+        {
+            var icon = Badge(on, Math.Max(16, size * 0.9));
+            icon.Margin = new Thickness(8, 0, 0, 0);
+            icon.VerticalAlignment = VerticalAlignment.Center;
+            row.Children.Add(icon);
+        }
         void Tag(string text, string fill, string line, string ink) => row.Children.Add(new Border
         {
             Background = Ui.Brush(fill), BorderBrush = Ui.Brush(line), BorderThickness = new Thickness(1),
@@ -207,7 +242,7 @@ public sealed class FriendsPage : Grid
     private static string Status(Friend f)
     {
         if (f.Game.Length > 0) return "Online  \u2022  Playing " + f.Game + (f.Via.Length > 0 ? " on " + f.Via : "");
-        if (f.Online) return "Online";
+        if (f.Online) return f.Status == "dnd" ? "Do not disturb" : f.Status == "sleep" ? "Sleeping" : "Online";
         if (f.Last <= 0) return "Offline";
         var away = DateTimeOffset.UtcNow - DateTimeOffset.FromUnixTimeSeconds(f.Last);
         return "Offline  \u2022  " + (away.TotalMinutes < 60 ? $"{Math.Max(1, (int)away.TotalMinutes)}m ago"
@@ -245,7 +280,7 @@ public sealed class FriendsPage : Grid
         return away.TotalMinutes < 60 ? $"{Math.Max(1, (int)away.TotalMinutes)}m ago" : away.TotalHours < 24 ? $"{(int)away.TotalHours}h ago" : $"{(int)away.TotalDays}d ago";
     }
 
-    private static string Line(Friend f) => f.Game.Length > 0 ? "In a game  \u2022  " + f.Game : f.Online ? "Online" : f.Last <= 0 ? "Offline" : "Last seen " + Ago(f.Last);
+    private static string Line(Friend f) => f.Game.Length > 0 ? "In a game  \u2022  " + f.Game : f.Online ? (f.Status == "dnd" ? "Do not disturb" : f.Status == "sleep" ? "Sleeping" : "Online") : f.Last <= 0 ? "Offline" : "Last seen " + Ago(f.Last);
 
     private static Button Mini(string code, string tip, Action click, bool primary = false)
     {
@@ -296,7 +331,7 @@ public sealed class FriendsPage : Grid
         var words = Ui.Stack(Named(f.Name, 14), Ui.Label(Line(f), 12, Ui.Dim));
         words.VerticalAlignment = VerticalAlignment.Center;
         var buttons = new List<UIElement>();
-        if (f.Online) buttons.Add(Mini("\uE717", "Call", () => CallThem(f)));
+        buttons.Add(Mini("\uE717", "Call", () => CallThem(f)));
         buttons.Add(More(f, true));
         return Entry(f.Name, Face(f.Name, 46, null, f.Online), words, _service.UnreadFrom(f.Name), [.. buttons]);
     }
@@ -386,7 +421,7 @@ public sealed class FriendsPage : Grid
             state.TextTrimming = TextTrimming.CharacterEllipsis;
             words = Ui.Stack(Named(friend.Name, 22), state);
             if (friend.Game.Length > 0) buttons.Children.Add(Action("\uE768", "Join Game", () => _service.Join?.Invoke(friend.Game), true));
-            if (friend.Online) buttons.Children.Add(Action("\uE717", "Call", () => CallThem(friend), friend.Game.Length == 0));
+            buttons.Children.Add(Action("\uE717", "Call", () => CallThem(friend), friend.Game.Length == 0));
             buttons.Children.Add(More(friend, false));
         }
         else
@@ -507,6 +542,8 @@ public sealed class FriendsPage : Grid
         mine = Round("\uE77B", "Your picture", () =>
         {
             var items = new List<(string, Action)> { (_service.List.Mine > 0 ? "Change picture" : "Upload picture", Upload) };
+            foreach (var (mode, label) in new[] { ("", "Online"), ("dnd", "Do not disturb"), ("sleep", "Sleep"), ("invisible", "Appear offline") })
+                items.Add(((_settings.StatusMode == mode ? "\u2713 " : "") + "Status: " + label, () => _ = _service.SetStatus(mode)));
             items.Add(((_settings.ShareGame ? "\u2713 " : "") + "Show friends what I'm playing", () => { _settings.ShareGame = !_settings.ShareGame; _settings.Save(); }));
             items.Add(((_settings.FriendAlerts ? "\u2713 " : "") + "Pop up when a friend starts a game", () => { _settings.FriendAlerts = !_settings.FriendAlerts; _settings.Save(); }));
             if (_service.List.Mine > 0)
@@ -518,7 +555,15 @@ public sealed class FriendsPage : Grid
             face.Margin = new Thickness(-16, -2, -16, -2);
             mine.Content = face;
         }
-        _me.Content = mine;
+        if (_settings.StatusMode.Length > 0)
+        {
+            var badge = Badge(_settings.StatusMode, 18);
+            badge.HorizontalAlignment = HorizontalAlignment.Right;
+            badge.VerticalAlignment = VerticalAlignment.Bottom;
+            badge.IsHitTestVisible = false;
+            _me.Content = new Grid { Children = { mine, badge } };
+        }
+        else _me.Content = mine;
     }
 
     private UIElement Request(string who, string status, params UIElement[] buttons)

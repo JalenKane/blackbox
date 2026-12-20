@@ -151,7 +151,7 @@ public sealed class FriendsPage : ScrollViewer
         var menu = new ContextMenu { PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
         foreach (var (name, act) in items)
         {
-            var item = new MenuItem { Header = name };
+            var item = new MenuItem { Header = name, Foreground = Brushes.White };
             item.Click += (_, _) => act();
             menu.Items.Add(item);
         }

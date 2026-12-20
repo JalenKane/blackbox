@@ -114,9 +114,46 @@ public sealed class Recorder : IDisposable
         return args;
     }
 
+    /// <summary>Windows reports whole numbers, one short of the usual rate for screens such as 74.99 Hz.</summary>
+    public static int Rounded(int hz) => hz is 29 or 59 or 74 or 99 or 119 or 143 or 164 or 179 or 239 ? hz + 1 : hz;
+
+    /// <summary>How often the main screen refreshes, or 0 when Windows does not say.</summary>
+    public static int ScreenHz()
+    {
+        var screen = GetDC(IntPtr.Zero);
+        try { var hz = GetDeviceCaps(screen, 116); return hz > 1 ? Rounded(hz) : 0; }
+        finally { ReleaseDC(IntPtr.Zero, screen); }
+    }
+
+    /// <summary>Recording faster than the screen refreshes adds only repeats, unevenly spaced, which looks like stutter.</summary>
+    public static int Rate(int chosen, int screenHz) => screenHz >= 50 ? Math.Min(chosen, screenHz) : chosen;
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern IntPtr GetDC(IntPtr window);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern int ReleaseDC(IntPtr window, IntPtr dc);
+    [System.Runtime.InteropServices.DllImport("gdi32.dll")] private static extern int GetDeviceCaps(IntPtr dc, int index);
+    [System.Runtime.InteropServices.DllImport("gdi32.dll")] private static extern int D3DKMTSetProcessSchedulingPriorityClass(IntPtr process, int priority);
+
+    /// <summary>A game can take all of the processor and graphics card, leaving the recorder waiting and the clip
+    /// stuttering, so it is put ahead in both queues (as recording programs do).</summary>
+    private static void PutFirstOnGraphics(Process process)
+    {
+        try
+        {
+            var status = D3DKMTSetProcessSchedulingPriorityClass(process.Handle, 4); // 4: high
+            if (status != 0) Log.Warn($"Recorder: Windows did not raise its graphics priority (0x{status:X8}).");
+        }
+        catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or EntryPointNotFoundException)
+        {
+            Log.Warn("Recorder priority: " + e.Message);
+        }
+    }
+
     public async Task<bool> Start(ClipOptions options, string folder)
     {
         Stop();
+        var hz = ScreenHz();
+        options = options with { Fps = Rate(options.Fps, hz) };
+        Log.Info($"Recorder: {options.Fps} frames a second, screen {hz} Hz");
         if (!File.Exists(_ffmpeg)) { Problem = "The recorder is not installed yet."; return false; }
         _options = options;
         _buffer = Path.Combine(folder, ".buffer");
@@ -147,6 +184,8 @@ public sealed class Recorder : IDisposable
         var psi = new ProcessStartInfo(_ffmpeg) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardError = true };
         foreach (var a in Arguments(options, encoder, _buffer, pipe, format, micPipe, micFormat)) psi.ArgumentList.Add(a);
         var process = Process.Start(psi)!;
+        try { process.PriorityClass = ProcessPriorityClass.High; }
+        catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { Log.Warn("Recorder priority: " + e.Message); }
         process.ErrorDataReceived += (_, e) => { if (e.Data != null) lock (_errors) _errors.Enqueue(e.Data); };
         process.BeginErrorReadLine();
         _process = process;
@@ -156,7 +195,9 @@ public sealed class Recorder : IDisposable
         for (var i = 0; i < 30 && !process.HasExited; i++)
         {
             await Task.Delay(200);
-            if (Directory.EnumerateFiles(_buffer, "piece*.ts").Any(f => new FileInfo(f).Length > 0)) return true;
+            if (!Directory.EnumerateFiles(_buffer, "piece*.ts").Any(f => new FileInfo(f).Length > 0)) continue;
+            PutFirstOnGraphics(process); // only works once it is using the graphics card
+            return true;
         }
         if (!process.HasExited) return true;
         Stop();

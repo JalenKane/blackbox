@@ -247,6 +247,7 @@ static class AppTests
         var stillDown = padWatch.Update(psButton | triangle, psButton, usual);
         Check("a controller shortcut fires once, only with the hold button", tapped.Count == 0 && combo is ["clip"] && stillDown.Count == 0);
         Check("low disk space is said plainly", DiskSpace.Describe(0, 5L << 30).Contains("Only 5.0 GB") && !DiskSpace.Describe(0, 50L << 30).Contains("Only"));
+        Check("clips are never recorded faster than the screen", Recorder.Rounded(74) == 75 && Recorder.Rate(120, 75) == 75 && Recorder.Rate(60, 144) == 60 && Recorder.Rate(120, 0) == 120);
         var news = new FriendNews();
         var first = news.Update(new([new("sam", true, "Fortnite"), new("kim", true, "")], ["lee"], []));
         var asked = news.NewRequests;

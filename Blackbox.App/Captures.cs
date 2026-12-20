@@ -263,7 +263,8 @@ public sealed class CapturesPage : ScrollViewer
             Ui.Setting("Quality", Pick([("Standard", ClipQuality.Standard), ("High", ClipQuality.High), ("Maximum", ClipQuality.Maximum)], settings.ClipQuality, v => settings.ClipQuality = v)),
             size,
             Ui.Label($"Your screen is {System.Windows.Forms.Screen.PrimaryScreen?.Bounds.Width}×{System.Windows.Forms.Screen.PrimaryScreen?.Bounds.Height}. "
-                     + "Choosing more than the screen shows enlarges the picture, and a higher frame rate than the screen refreshes repeats frames.", 11, Ui.Dim),
+                     + "Choosing more than the screen shows enlarges the picture. "
+                     + (Recorder.ScreenHz() is >= 50 and var hz ? $"Your screen refreshes {hz} times a second, so clips are recorded at {hz} FPS at most." : ""), 11, Ui.Dim),
             Ui.Check("Record game and PC sound", settings.ClipAudio, v => { settings.ClipAudio = v; Apply(); }),
             Ui.Check("Record my microphone too", settings.ClipMic, v => { settings.ClipMic = v; Apply(); }),
             Ui.Check("Record automatically while a game is running", settings.ClipAutoRecord, v => { settings.ClipAutoRecord = v; settings.Save(); }));

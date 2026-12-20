@@ -123,7 +123,7 @@ static class AppTests
         Check("installed programs found, each once", programs.Count > 0 && programs.Select(p => p.Exe.ToLowerInvariant()).Distinct().Count() == programs.Count);
         var opts = new ClipOptions(30, 120, ClipResolution.P2160, ClipQuality.High, true);
         var argline = string.Join(" ", Recorder.Arguments(opts, "hevc_nvenc", "b", "pipe", (48000, 2)));
-        Check("4K 120 arguments", argline.Contains("max_framerate=120") && argline.Contains("width=3840:height=2160") && argline.Contains("-segment_wrap 18"));
+        Check("4K 120 arguments", argline.Contains("max_framerate=120") && argline.Contains("width=3840:height=2160") && argline.Contains("-segment_wrap 19"));
         Check("native resolution stays on the graphics card", !string.Join(" ", Recorder.Arguments(opts with { Resolution = ClipResolution.Screen }, "h264_nvenc", "b", null, (0, 0))).Contains("hwdownload"));
         Check("folder size", FolderSize.Of(dir) > 0 && FolderSize.Of(Path.Combine(dir, "none")) == 0);
         var ff = Environment.GetEnvironmentVariable("BLACKBOX_TEST_FFMPEG");

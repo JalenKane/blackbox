@@ -59,6 +59,7 @@ public static class Ffmpeg
 public sealed class Recorder : IDisposable
 {
     private const int PieceSeconds = 2;
+    private static readonly TimeSpan SaveDelay = TimeSpan.FromSeconds(2.5);
     private readonly string _ffmpeg;
     private Process? _process;
     private LoopbackAudio? _audio, _mic;
@@ -131,14 +132,14 @@ public sealed class Recorder : IDisposable
         // two sounds are mixed into one track, each at its own level
         if (sounds.Count == 2) args.AddRange(["-filter_complex", "[1:a]aresample=48000[game];[2:a]aresample=48000[voice];[game][voice]amix=inputs=2:duration=longest:normalize=0[sound]", "-map", "0:v", "-map", "[sound]"]);
         args.AddRange(["-c:v", encoder]);
-        if (encoder.EndsWith("nvenc")) args.AddRange(["-preset", "p5", "-rc", "vbr", "-spatial-aq", "1", "-temporal-aq", "1"]);
+        if (encoder.EndsWith("nvenc")) args.AddRange(["-preset", "p5", "-rc", "vbr", "-spatial-aq", "1", "-delay", "0", "-rc-lookahead", "0"]);
         else if (encoder.EndsWith("amf")) args.AddRange(["-quality", "quality"]);
         if (encoder.StartsWith("h264") && (encoder.EndsWith("nvenc") || encoder.EndsWith("amf"))) args.AddRange(["-profile:v", "high"]);
         var bits = $"{Megabits(o)}M";
         args.AddRange(["-b:v", bits, "-maxrate", $"{Megabits(o) * 3 / 2}M", "-bufsize", $"{Megabits(o) * 2}M", "-force_key_frames", $"expr:gte(t,n_forced*{PieceSeconds})"]);
         if (sounds.Count > 0) args.AddRange(["-c:a", "aac", "-b:a", "192k", "-ac", "2"]);
-        args.AddRange(["-f", "segment", "-segment_time", PieceSeconds.ToString(), "-segment_format", "mpegts", "-reset_timestamps", "1",
-            "-segment_wrap", (o.Seconds / PieceSeconds + 3).ToString(), Path.Combine(buffer, "piece%04d.ts")]);
+        args.AddRange(["-flush_packets", "1", "-muxdelay", "0", "-muxpreload", "0", "-max_interleave_delta", "300000", "-f", "segment", "-segment_format_options", "flush_packets=1", "-segment_time", PieceSeconds.ToString(), "-segment_format", "mpegts", "-reset_timestamps", "1",
+            "-segment_wrap", (o.Seconds / PieceSeconds + 4).ToString(), Path.Combine(buffer, "piece%04d.ts")]);
         return args;
     }
 
@@ -248,7 +249,10 @@ public sealed class Recorder : IDisposable
     public async Task<string> Save(string folder, string name)
     {
         if (!Recording || _options == null) throw new InvalidOperationException("Recording is not running.");
-        var keep = _options.Seconds / PieceSeconds + 1;
+        // what is on disk runs a little behind what is on screen, so give the moment that was asked for time to arrive
+        await Task.Delay(SaveDelay);
+        if (!Recording) throw new InvalidOperationException("Recording stopped before the clip was saved.");
+        var keep = _options.Seconds / PieceSeconds + 2;
         var pieces = new DirectoryInfo(_buffer).GetFiles("piece*.ts").Where(f => f.Length > 0).OrderBy(f => f.LastWriteTimeUtc).ToList();
         pieces = pieces.Skip(Math.Max(0, pieces.Count - keep)).ToList();
         if (pieces.Count == 0) throw new InvalidOperationException("Nothing has been recorded yet.");

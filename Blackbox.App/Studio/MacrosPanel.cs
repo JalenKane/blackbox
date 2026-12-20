@@ -32,7 +32,7 @@ public sealed partial class StudioPage
 
         var panel = Ui.Stack(Ui.Label("A macro plays a set of presses when you press its start button, key or mouse button. " +
             "Some online games ban accounts for macros (Rocket League and Fortnite among them), so use them there at your own risk.",
-            11, Ui.Dim, margin: new Thickness(0, 0, 0, 8)));
+            12, Ui.Brush("#FF5A5F"), bold: true, margin: new Thickness(0, 0, 0, 8)));
         var names = Ui.Row();
         for (var i = 0; i < list.Count; i++)
         {

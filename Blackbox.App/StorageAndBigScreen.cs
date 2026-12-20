@@ -98,6 +98,8 @@ public sealed class BigScreenWindow : Window
     private DateTime _repeatAt;
     private int _tab;
     private bool _armed;
+    /// <summary>Options / Menu: leave the games for the rest of the app.</summary>
+    public Action? Everything { get; set; }
 
     public BigScreenWindow(Func<string, List<Card>> cards, Func<IReadOnlyList<Device>> devices, Action<Game> play)
     {
@@ -135,7 +137,7 @@ public sealed class BigScreenWindow : Window
         head.Children.Add(_tabs);
         var help = new TextBlock
         {
-            Text = "Move: stick or D-pad     A / Cross: play     LB · RB: change list     B / Circle: exit",
+            Text = "Move: stick or D-pad     A / Cross: play     LB · RB: change list     Options / Menu: the whole app     B / Circle: exit",
             Foreground = Ui.Dim, FontSize = 14, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 10, 0, 18)
         };
         var root = new DockPanel();
@@ -151,7 +153,7 @@ public sealed class BigScreenWindow : Window
             var button = e.Key switch
             {
                 Key.Left => Pad.Left, Key.Right => Pad.Right, Key.Up => Pad.Up, Key.Down => Pad.Down,
-                Key.Enter => Pad.South, Key.Escape => Pad.East, Key.PageUp => Pad.LB, Key.PageDown => Pad.RB, _ => Pad.None
+                Key.Enter => Pad.South, Key.Escape => Pad.East, Key.PageUp => Pad.LB, Key.PageDown => Pad.RB, Key.Tab => Pad.Start, _ => Pad.None
             };
             if (button == Pad.None) return;
             Press(button);
@@ -188,6 +190,7 @@ public sealed class BigScreenWindow : Window
     private void Press(Pad button)
     {
         if (button == Pad.East) { Close(); return; }
+        if (button == Pad.Start) { Close(); Everything?.Invoke(); return; }
         if (button == Pad.LB) { Show(_tab - 1); return; }
         if (button == Pad.RB) { Show(_tab + 1); return; }
         if (_list.Items.Count == 0) return;
@@ -205,7 +208,7 @@ public sealed class BigScreenWindow : Window
         foreach (var d in _devices())
         {
             var s = d.Read();
-            now |= s.Buttons & (Pad.South | Pad.East | Pad.LB | Pad.RB | Pad.Up | Pad.Down | Pad.Left | Pad.Right);
+            now |= s.Buttons & (Pad.South | Pad.East | Pad.Start | Pad.LB | Pad.RB | Pad.Up | Pad.Down | Pad.Left | Pad.Right);
             if (s.LX < -0.6f) now |= Pad.Left;
             if (s.LX > 0.6f) now |= Pad.Right;
             if (s.LY > 0.6f) now |= Pad.Up;

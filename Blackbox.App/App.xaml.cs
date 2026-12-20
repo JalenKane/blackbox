@@ -17,6 +17,16 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        // A mouse click must not leave the button looking selected: the focus highlight is for the keyboard.
+        EventManager.RegisterClassHandler(typeof(System.Windows.Controls.Primitives.ButtonBase), System.Windows.Controls.Primitives.ButtonBase.ClickEvent,
+            new RoutedEventHandler((sender, _) =>
+            {
+                var button = (System.Windows.Controls.Primitives.ButtonBase)sender;
+                // drop-downs need their focus to stay open
+                if (button is System.Windows.Controls.Primitives.ToggleButton and not (System.Windows.Controls.CheckBox or System.Windows.Controls.RadioButton)) return;
+                if (System.Windows.Input.InputManager.Current.MostRecentInputDevice is not System.Windows.Input.MouseDevice) return;
+                button.Dispatcher.BeginInvoke(() => { if (button.IsKeyboardFocused) Window.GetWindow(button)?.Focus(); });
+            }));
 
         // Diagnostics: "STXCORE.exe --scan out.json" writes what was detected, without opening a window.
         if (e.Args is ["--scan", var output])

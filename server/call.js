@@ -100,6 +100,7 @@ const html = `<!doctype html>
     <button id="clean" class="on" hidden>Noise cancel: on</button>
     <button id="hangup">Hang up</button>
   </div>
+  <label id="tune" hidden>Mic sensitivity <input id="level" type="range" min="0" max="100" value="65"></label>
   <audio id="sound" autoplay></audio>
 </main>
 <script src="/call-app.js"></script>
@@ -117,6 +118,9 @@ p { color:#9aa3ba; min-height:44px; max-width:300px; }
 button { font:inherit; font-weight:600; color:#fff; border:0; border-radius:12px; padding:12px 22px; background:#1b1f2a; cursor:pointer; }
 button:disabled { opacity:.5; cursor:default; }
 button.on { background:#6d4ae8; }
+#tune { display:flex; align-items:center; gap:10px; color:#9aa3ba; font-size:13px; }
+#tune[hidden] { display:none; }
+#level { width:160px; accent-color:#6d4ae8; }
 #hangup { background:#c2414b; }`;
 
 const script = `"use strict";
@@ -125,7 +129,9 @@ const ticket = location.hash.slice(1);
 history.replaceState(null, "", location.pathname); // the ticket is not left in the address
 let peer, mic, over = false, started = Date.now(), answered = false, connectedAt = 0;
 
-let audio, sender, cleanTrack, cleaning = true, ringer;
+let audio, sender, cleanTrack, cleaning = true, ringer, gateNode;
+// higher lets quieter sounds through
+const sensitivity = () => { if (gateNode) gateNode.port.postMessage($("level").value / 100); };
 const say = (text) => ($("state").textContent = text);
 
 // the mic with low rumble cut off and quiet background noise shut out between words; null if this browser can't
@@ -137,7 +143,9 @@ async function cleaned(stream) {
     await audio.audioWorklet.addModule("/call-gate.js");
     const rumble = new BiquadFilterNode(audio, { type: "highpass", frequency: 100 });
     const out = audio.createMediaStreamDestination();
-    audio.createMediaStreamSource(stream).connect(rumble).connect(new AudioWorkletNode(audio, "gate")).connect(out);
+    gateNode = new AudioWorkletNode(audio, "gate");
+    audio.createMediaStreamSource(stream).connect(rumble).connect(gateNode).connect(out);
+    sensitivity();
     return out.stream.getAudioTracks()[0];
   } catch { return null; }
 }
@@ -209,7 +217,7 @@ async function start() {
   peer = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.cloudflare.com:3478" }, { urls: "stun:stun.l.google.com:19302" }] });
   cleanTrack = await cleaned(mic);
   sender = peer.addTrack(cleanTrack || mic.getAudioTracks()[0], mic);
-  $("clean").hidden = !cleanTrack;
+  $("clean").hidden = $("tune").hidden = !cleanTrack;
   peer.ontrack = (e) => ($("sound").srcObject = e.streams[0]);
   peer.onconnectionstatechange = () => {
     if (peer.connectionState === "connected") { connectedAt = connectedAt || Date.now(); $("face").className = "live"; say("Connected"); }
@@ -264,7 +272,10 @@ $("mute").onclick = () => {
   $("mute").textContent = track.enabled ? "Mute" : "Unmute";
   $("mute").className = track.enabled ? "" : "on";
 };
+$("level").value = localStorage.getItem("sensitivity") || "65";
+$("level").oninput = () => { localStorage.setItem("sensitivity", $("level").value); sensitivity(); };
 $("clean").onclick = () => {
+  $("tune").hidden = cleaning; // the slider only does something with the filter on
   cleaning = !cleaning;
   sender.replaceTrack(cleaning ? cleanTrack : mic.getAudioTracks()[0]);
   $("clean").textContent = "Noise cancel: " + (cleaning ? "on" : "off");
@@ -276,7 +287,8 @@ start().catch((e) => finish(e.message, false));`;
 
 // runs on the audio thread: learns how loud the room is and only lets through what stands out from it
 const gate = `class Gate extends AudioWorkletProcessor {
-  floor = 0.003; gain = 1; hold = 0;
+  floor = 0.003; gain = 1; hold = 0; level = 0.65;
+  constructor() { super(); this.port.onmessage = (e) => (this.level = Math.min(1, Math.max(0, e.data))); }
   process([input], [output]) {
     const heard = input[0];
     if (!heard) return true;
@@ -285,7 +297,7 @@ const gate = `class Gate extends AudioWorkletProcessor {
     const loud = Math.sqrt(sum / heard.length);
     // the floor drops to quiet at once and creeps up slowly, so talking doesn't raise it much
     this.floor = loud < this.floor ? loud : Math.min(this.floor * 1.002 + 0.000001, 0.05);
-    if (loud > Math.max(this.floor * 3, 0.006)) this.hold = sampleRate * 0.3;
+    if (loud > Math.max(this.floor * (6 - 4.5 * this.level), 0.02 - 0.019 * this.level)) this.hold = sampleRate * 0.3;
     else this.hold -= heard.length;
     const want = this.hold > 0 ? 1 : 0.04;
     for (let i = 0; i < heard.length; i++) {

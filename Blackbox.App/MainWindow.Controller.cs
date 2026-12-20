@@ -330,7 +330,41 @@ public partial class MainWindow
     private void StorageNav_Click(object sender, RoutedEventArgs e) => ShowPage("Storage");
     private void StoreNav_Click(object sender, RoutedEventArgs e) => ShowPage("Store");
     private void BigScreen_Click(object sender, RoutedEventArgs e) =>
-        new BigScreenWindow(BigScreenCards, () => _controllers.Engine.Devices, game => Act(game, GameAction.Play)) { Owner = this }.Show();
+        new BigScreenWindow(BigScreenCards, () => _controllers.Engine.Devices, game => Act(game, GameAction.Play)) { Owner = this, Everything = BigMode }.Show();
+
+    private ControllerNav? _nav;
+    private (WindowStyle Style, WindowState State) _before;
+
+    /// <summary>The whole app, full screen, run from the controller.</summary>
+    private void BigMode()
+    {
+        _nav ??= new ControllerNav(this, () => _controllers.Engine.Devices, StepPage,
+            () => BigScreen_Click(this, new RoutedEventArgs()), LeaveBigMode);
+        if (!_nav.Running)
+        {
+            _before = (WindowStyle, WindowState);
+            WindowState = WindowState.Normal; // or going borderless keeps the taskbar showing
+            WindowStyle = WindowStyle.None;
+            WindowState = WindowState.Maximized;
+            _nav.Start();
+        }
+        Activate();
+        Toast.Show("Big Screen", "D-pad to move, A to press, LB/RB to change page, Options for games, B to leave.");
+    }
+
+    private void LeaveBigMode()
+    {
+        _nav?.Stop();
+        (WindowStyle, WindowState) = _before;
+    }
+
+    private void StepPage(int by)
+    {
+        var pages = new[] { LibraryNav, StoreNav, FriendsNav, StudioNav, MacrosNav, OverlaysNav, DisplayNav, PerformanceNav, CapturesNav, SoundNav, StorageNav, SystemNav, AdminNav }
+            .Where(b => b.Visibility == Visibility.Visible).ToList();
+        var at = pages.FindIndex(b => b.Style == (Style)Application.Current.Resources["NavActive"]);
+        pages[(at + by + pages.Count) % pages.Count].RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+    }
 
     private List<Card> BigScreenCards(string tab)
     {

@@ -207,6 +207,9 @@ public sealed class OverlaysPage : ScrollViewer
 {
 
 
+    private Action<string> _open = _ => { };
+    public void Open(string tab) => _open(tab);
+
     public OverlaysPage(PerformanceService service, MusicOverlay music, CrosshairOverlay crosshair, Func<uint, uint, bool> setHideKey, Func<bool, uint, uint, bool> setVolumeKey, MusicKeys musicKeys, DeadzoneOverlay deadzone)
     {
         VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
@@ -318,6 +321,7 @@ public sealed class OverlaysPage : ScrollViewer
             page.Content = tabs[name];
         }
         Show("Crosshair");
+        _open = Show;
         Content = Ui.Stack(Ui.Label("Overlays", 22, bold: true),
             Ui.Label("Overlays appear over windowed and borderless games, not exclusive fullscreen.", 12, Ui.Dim, margin: new Thickness(0, 0, 0, 12)),
             picker, page);

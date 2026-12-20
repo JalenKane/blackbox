@@ -43,6 +43,7 @@ public partial class MainWindow : Window
         BuildFilters();
         InitControllers(screenshot != null);
         AddSocialButtons();
+        BuildSearch();
 
         _monitor = new LibraryMonitor(_library);
         _monitor.Refreshed += (games, running) => Dispatcher.BeginInvoke(() => Apply(games, running));

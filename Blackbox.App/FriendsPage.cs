@@ -22,6 +22,8 @@ public sealed class FriendsPage : Grid
     private readonly TextBlock _note = Ui.Label("", 12, Ui.Accent), _pictureNote = Ui.Label("", 12, Ui.Accent);
     private readonly TextBox _search, _name;
     private bool _byName;
+    private readonly ContentControl _tabs = new() { Focusable = false };
+    private string _tab = "Friends";
     private string? _selected;
     private ChatPane? _shown;
 
@@ -71,7 +73,7 @@ public sealed class FriendsPage : Grid
         searchBox.Margin = new Thickness(0, 0, 0, 12);
         var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = _list };
         var left = new DockPanel();
-        foreach (var part in new UIElement[] { top, _addPanel, searchBox }) { DockPanel.SetDock(part, Dock.Top); left.Children.Add(part); }
+        foreach (var part in new UIElement[] { top, _addPanel, _tabs, searchBox }) { DockPanel.SetDock(part, Dock.Top); left.Children.Add(part); }
         left.Children.Add(scroll);
         var leftCard = Card(left);
         SetColumn(leftCard, 0);
@@ -291,13 +293,24 @@ public sealed class FriendsPage : Grid
         return Entry(f.Name, Face(f.Name, 46, null, f.Online), words, _service.UnreadFrom(f.Name), [.. buttons]);
     }
 
+    private static FrameworkElement GroupFace(double size)
+    {
+        var glyph = Glyph("\uE716", size * 0.45, Brushes.White);
+        glyph.HorizontalAlignment = HorizontalAlignment.Center;
+        return new Border
+        {
+            Width = size, Height = size, CornerRadius = new CornerRadius(size / 2), Background = Ui.Brush("#3A2B8F"),
+            BorderBrush = Ui.Brush("#6D4CFF"), BorderThickness = new Thickness(size > 50 ? 3 : 0), VerticalAlignment = VerticalAlignment.Center, Child = glyph,
+        };
+    }
+
     private UIElement GroupEntry(Group g)
     {
         var key = ChatWindow.KeyOf(g.Id);
         var words = Ui.Stack(Ui.Label(g.Name, 14, Brushes.White, bold: true),
             Ui.Label(g.Calling.Count > 0 ? "In a call: " + string.Join(", ", g.Calling) : g.Members.Count + " people", 12, g.Calling.Count > 0 ? Ui.Good : Ui.Dim));
         words.VerticalAlignment = VerticalAlignment.Center;
-        return Entry(key, Avatar.Circle(g.Name, null, 46, Brushes.Transparent), words, g.Unread,
+        return Entry(key, GroupFace(46), words, g.Unread,
             Mini("\uE717", g.Calling.Count > 0 ? "Join the call" : "Call", () => _service.CallGroup?.Invoke(g.Id), g.Calling.Count > 0),
             Mini("\uE8F2", "Message", () => { Choose(key); _shown?.FocusBox(); }), GroupMore(g));
     }
@@ -365,7 +378,7 @@ public sealed class FriendsPage : Grid
         else
         {
             key = ChatWindow.KeyOf(group!.Id);
-            face = Avatar.Circle(group.Name, null, 64, Ui.Brush("#6D4CFF"));
+            face = GroupFace(64);
             words = Ui.Stack(Ui.Label(group.Name, 22, Brushes.White, bold: true),
                 Ui.Label(group.Calling.Count > 0 ? "In a call: " + string.Join(", ", group.Calling) : string.Join(", ", group.Members), 13, group.Calling.Count > 0 ? Ui.Good : Ui.Brush("#B9B6D0")));
             buttons.Children.Add(Action("\uE717", group.Calling.Count > 0 ? "Join" : "Call", () => _service.CallGroup?.Invoke(group.Id), group.Calling.Count > 0));
@@ -559,21 +572,65 @@ public sealed class FriendsPage : Grid
         }
         RenderOpen(list.Friends, list.Groups ?? []);
 
+        var waiting = list.Incoming.Count;
+        var tabs = new[] { "Friends", "Groups", waiting > 0 ? $"Requests ({waiting})" : "Requests" };
+        var shown = _tab == "Requests" ? tabs[2] : _tab;
+        _tabs.Content = Ui.Segments(tabs, shown, name => { _tab = name.StartsWith("Requests", StringComparison.Ordinal) ? "Requests" : name; Render(); });
+
         _list.Children.Clear();
-        if (list.Incoming.Count + list.Outgoing.Count > 0)
+        if (_tab == "Requests") RenderRequests(list);
+        else if (_tab == "Groups") RenderGroups(groups, term);
+        else RenderFriends(list, friends, term);
+    }
+
+    private void RenderRequests(FriendList list)
+    {
+        _list.Children.Add(Count("Requests for you", list.Incoming.Count));
+        if (list.Incoming.Count == 0) _list.Children.Add(Ui.Label("No one has asked to be your friend.", 12, Ui.Dim, margin: new Thickness(2, 0, 0, 8)));
+        else
         {
-            _list.Children.Add(Count("Requests", list.Incoming.Count + list.Outgoing.Count));
-            var requests = new StackPanel();
+            var incoming = new StackPanel();
             foreach (var who in list.Incoming)
-                requests.Children.Add(Request(who, "wants to be your friend",
+                incoming.Children.Add(Request(who, "wants to be your friend",
                     Ui.Button("Accept", () => _ = _service.Act("accept", who), true),
                     Ui.Button("Decline", () => _ = _service.Act("remove", who)),
                     Ui.Button("Block or report", () => BlockOrReport(who))));
-            foreach (var who in list.Outgoing)
-                requests.Children.Add(Request(who, "hasn't answered yet", Ui.Button("Cancel", () => _ = _service.Act("remove", who))));
-            _list.Children.Add(Panel(requests));
+            _list.Children.Add(Panel(incoming));
         }
+        _list.Children.Add(Count("Waiting for an answer", list.Outgoing.Count));
+        if (list.Outgoing.Count == 0) _list.Children.Add(Ui.Label("Everyone you asked has answered.", 12, Ui.Dim, margin: new Thickness(2, 0, 0, 8)));
+        else
+        {
+            var pending = new StackPanel();
+            foreach (var who in list.Outgoing)
+                pending.Children.Add(Request(who, "hasn't answered yet", Ui.Button("Cancel", () => _ = _service.Act("remove", who))));
+            _list.Children.Add(Panel(pending));
+        }
+    }
 
+    private void RenderGroups(List<Group> groups, string term)
+    {
+        var make = Mini("\uE710", "New group", NewGroup);
+        make.Margin = new Thickness(0);
+        make.Width = make.Height = 34;
+        var icon = GroupFace(30);
+        icon.Margin = new Thickness(0, 0, 10, 0);
+        var head = new DockPanel { Margin = new Thickness(0, 4, 0, 8) };
+        DockPanel.SetDock(make, Dock.Right);
+        DockPanel.SetDock(icon, Dock.Left);
+        head.Children.Add(make);
+        head.Children.Add(icon);
+        var title = Count("Groups", groups.Count);
+        title.VerticalAlignment = VerticalAlignment.Center;
+        title.Margin = new Thickness(0);
+        head.Children.Add(title);
+        _list.Children.Add(head);
+        if (groups.Count == 0) _list.Children.Add(Ui.Label(term.Length > 0 ? "No group by that name." : "Make a group to chat and call with several friends at once. Press + to start one.", 12, Ui.Dim, margin: new Thickness(2, 0, 0, 8)));
+        foreach (var g in groups) _list.Children.Add(GroupEntry(g));
+    }
+
+    private void RenderFriends(FriendList list, List<Friend> friends, string term)
+    {
         var on = friends.Where(f => f.Online).OrderByDescending(f => f.Game.Length > 0).ThenBy(f => f.Name).ToList();
         if (on.Count > 0)
         {
@@ -581,20 +638,9 @@ public sealed class FriendsPage : Grid
             foreach (var f in on) _list.Children.Add(FriendEntry(f));
         }
 
-        var make = Mini("\uE710", "New group", NewGroup);
-        make.Margin = new Thickness(0);
-        make.Width = make.Height = 32;
-        var groupHead = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };
-        DockPanel.SetDock(make, Dock.Right);
-        groupHead.Children.Add(make);
-        groupHead.Children.Add(Count("Groups", groups.Count));
-        _list.Children.Add(groupHead);
-        if (groups.Count == 0) _list.Children.Add(Ui.Label("Make a group to chat and call with several friends at once.", 12, Ui.Dim, margin: new Thickness(2, 0, 0, 8)));
-        foreach (var g in groups) _list.Children.Add(GroupEntry(g));
-
         var rest = friends.Where(f => !f.Online);
         var others = (_byName ? rest.OrderBy(f => f.Name) : rest.OrderByDescending(f => f.Last).ThenBy(f => f.Name)).ToList();
-        if (friends.Count == 0 && groups.Count == 0)
+        if (friends.Count == 0)
         {
             var why = _service.Problem.Length > 0 ? _service.Problem : term.Length > 0 ? "No friend by that name." : "No friends added yet. Press Add Friend.";
             _list.Children.Add(Ui.Label(why, 13, Ui.Dim, margin: new Thickness(2, 8, 0, 8)));
@@ -621,11 +667,5 @@ public sealed class FriendsPage : Grid
                 blocked.Children.Add(Request(who, "can't send you anything", Ui.Button("Unblock", () => _ = _service.Act("unblock", who))));
             _list.Children.Add(Panel(blocked));
         }
-
-        var settings = Panel(Ui.Stack(
-            Ui.Check("Let my friends see what I'm playing", _settings.ShareGame, v => { _settings.ShareGame = v; _settings.Save(); _ = _service.Refresh(); }),
-            Ui.Check("Pop up when a friend starts a game", _settings.FriendAlerts, v => { _settings.FriendAlerts = v; _settings.Save(); })));
-        settings.Margin = new Thickness(0, 14, 0, 0);
-        _list.Children.Add(settings);
     }
 }

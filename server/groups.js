@@ -191,9 +191,12 @@ export const roomHtml = `<!doctype html>
 <main>
   <h1 id="group">Group call</h1>
   <p id="state">Joining...</p>
+  <div id="screens" hidden></div>
   <div id="people"></div>
 </main>
 <footer>
+  <button id="camera">Camera</button>
+  <button id="screen">Share screen</button>
   <button id="mute">Mute</button>
   <button id="deafen">Deafen</button>
   <button id="hangup">Leave</button>
@@ -212,6 +215,14 @@ main { flex:1; overflow:auto; text-align:center; padding:12px; }
 h1 { margin:8px 0 2px; font-size:20px; }
 #state { color:#8d8aa5; margin:0 0 16px; }
 #people { display:flex; flex-wrap:wrap; justify-content:center; gap:20px; }
+#screens { display:flex; flex-wrap:wrap; justify-content:center; gap:12px; margin-bottom:18px; }
+.share { position:relative; width:min(560px,100%); }
+.share video { width:100%; max-height:46vh; background:#000; border-radius:12px; display:block; cursor:zoom-in; }
+.share b { position:absolute; left:8px; top:8px; padding:3px 9px; border-radius:8px; background:#000b; font-size:12px; font-weight:600; }
+.share.big { width:100%; }
+.share.big video { max-height:78vh; cursor:zoom-out; }
+.cam { width:96px; height:96px; margin:0 auto 8px; border-radius:50%; object-fit:cover; border:3px solid #6d4cff; display:block; transition:box-shadow .12s; }
+.talking .cam { border-color:#3ddc97; box-shadow:0 0 0 5px #3ddc97, 0 0 28px #3ddc97aa; }
 .person { width:120px; }
 .face { width:96px; height:96px; margin:0 auto 8px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:40px; font-weight:700; background:#241d3f; border:3px solid #6d4cff; overflow:hidden; transition:box-shadow .12s; }
 .face img { width:100%; height:100%; object-fit:cover; }
@@ -237,6 +248,7 @@ const number = (name, usual, most) => {
 };
 const strength = number("iso", 70, 100) / 100, sensitivity = number("sens", 65, 100) / 100, usualVolume = number("vol", 100, 200);
 const people = new Map(); // by their seat number
+let camTrack, screenTrack;
 let audio, mic, send, micLevel, me = 0, over = false, muted = false, deaf = false, menuFor, told = "";
 
 // the mic goes through the AI noise filter and the gate; if this browser can't, it is sent as it is
@@ -301,9 +313,13 @@ function tile(id, name, picture) {
     face.replaceChildren(image);
   }
   label.textContent = id === me ? name + " (you)" : name;
-  box.append(face, label, note);
+  const video = document.createElement("video");
+  video.className = "cam";
+  video.autoplay = video.muted = video.hidden = true;
+  video.playsInline = true;
+  box.append(face, video, label, note);
   $("people").append(box);
-  return { id, name, picture, box, note, volume: usualVolume, spoke: 0 };
+  return { id, name, picture, box, face, camVideo: video, note, volume: usualVolume, spoke: 0 };
 }
 
 // up to 100% plays the normal way, which echo cancelling knows best; louder goes through an amplifier
@@ -320,10 +336,42 @@ function loudness(p) {
   p.sound.muted = deaf || !!louder;
 }
 
-function connectTo(p) {
+function connectTo(p, offering) {
   p.peer = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.cloudflare.com:3478" }, { urls: "stun:stun.l.google.com:19302" }] });
   p.peer.addTrack(send, mic);
+  // the same three lines are made on both sides, in the same order: voice, camera, screen
+  if (offering) {
+    p.peer.addTransceiver("video", { direction: "sendrecv" });
+    p.peer.addTransceiver("video", { direction: "sendrecv" });
+    wire(p);
+  }
+  // what is switched on right now travels on a small side channel, so a stopped camera disappears at once
+  p.chan = p.peer.createDataChannel("c", { negotiated: true, id: 0 });
+  p.chan.onopen = () => tellState(p);
+  p.chan.onmessage = (e) => {
+    try { const s = JSON.parse(e.data); p.camOn = !!s.cam; p.scrOn = !!s.scr; show(p); } catch {}
+  };
   p.peer.ontrack = (e) => {
+    if (e.track.kind === "video") {
+      const mine = p.peer.getTransceivers().indexOf(e.transceiver) === 1 ? "cam" : "scr";
+      if (mine === "cam") p.camVideo.srcObject = new MediaStream([e.track]);
+      else {
+        if (!p.scrWrap) {
+          const wrap = document.createElement("div"), screen = document.createElement("video"), tag = document.createElement("b");
+          wrap.className = "share";
+          screen.autoplay = screen.muted = screen.playsInline = true;
+          tag.textContent = p.name + "'s screen";
+          wrap.onclick = () => wrap.classList.toggle("big");
+          wrap.append(screen, tag);
+          $("screens").append(wrap);
+          p.scrWrap = wrap;
+          p.scrVideo = screen;
+          wrap.hidden = !p.scrOn;
+        }
+        p.scrVideo.srcObject = new MediaStream([e.track]);
+      }
+      return;
+    }
     const stream = e.streams[0] || new MediaStream([e.track]);
     p.sound = new Audio();
     p.sound.autoplay = true;
@@ -356,7 +404,82 @@ async function describe(p, kind) {
   await post("/room/signal", { to: p.id, kind, sdp: p.peer.localDescription.sdp });
 }
 
+// finds the camera and screen lines (the 2nd and 3rd), turns them both ways and puts on what is already being sent
+function wire(p) {
+  const lines = p.peer.getTransceivers();
+  [p.cam, p.scr] = [lines[1], lines[2]];
+  for (const line of [p.cam, p.scr]) if (line) line.direction = "sendrecv";
+  if (camTrack && p.cam) p.cam.sender.replaceTrack(camTrack).catch(() => {});
+  if (screenTrack && p.scr) { p.scr.sender.replaceTrack(screenTrack).catch(() => {}); tune(p); }
+}
+
+const tellState = (p) => { if (p.chan && p.chan.readyState === "open") p.chan.send(JSON.stringify({ cam: !!camTrack, scr: !!screenTrack })); };
+const tellAll = () => { for (const p of people.values()) tellState(p); };
+
+// someone's camera replaces their picture in their circle, and a shared screen goes above the circles
+function show(p) {
+  p.camVideo.hidden = !p.camOn;
+  p.face.hidden = !!p.camOn;
+  if (p.scrWrap) p.scrWrap.hidden = !p.scrOn;
+  $("screens").hidden = ![...people.values()].some((x) => x.scrWrap && x.scrOn);
+  if (p.camOn) p.camVideo.play().catch(() => {});
+}
+
+// the screen is sent to everyone, so the size and speed are kept modest
+async function tune(p) {
+  try {
+    const q = p.scr.sender.getParameters();
+    q.degradationPreference = "maintain-resolution";
+    if (q.encodings && q.encodings[0]) Object.assign(q.encodings[0], { maxBitrate: 3500000, maxFramerate: 30 });
+    await p.scr.sender.setParameters(q);
+  } catch {}
+}
+
+async function camera() {
+  if (camTrack) { camTrack.stop(); camTrack = undefined; }
+  else {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 } } });
+      if (over) return stream.getTracks().forEach((t) => t.stop());
+      camTrack = stream.getVideoTracks()[0];
+    } catch { $("state").textContent = "No camera found, or it is not allowed."; return; }
+  }
+  for (const p of people.values()) if (p.cam) p.cam.sender.replaceTrack(camTrack || null).catch(() => {});
+  const mine = people.get(me);
+  if (mine) { mine.camOn = !!camTrack; mine.camVideo.srcObject = camTrack ? new MediaStream([camTrack]) : null; show(mine); }
+  $("camera").classList.toggle("on", !!camTrack);
+  tellAll();
+}
+
+async function stopScreen() {
+  if (!screenTrack) return;
+  screenTrack.stop();
+  screenTrack = undefined;
+  for (const p of people.values()) if (p.scr) p.scr.sender.replaceTrack(null).catch(() => {});
+  $("screen").classList.remove("on");
+  $("screen").textContent = "Share screen";
+  tellAll();
+}
+
+async function screen() {
+  if (screenTrack) return stopScreen();
+  try {
+    const stream = await navigator.mediaDevices.getDisplayMedia({ video: { cursor: "always", frameRate: { ideal: 30, max: 30 }, width: { max: 1920 }, height: { max: 1080 } }, audio: false });
+    if (over) return stream.getTracks().forEach((t) => t.stop());
+    screenTrack = stream.getVideoTracks()[0];
+    screenTrack.contentHint = "motion";
+    screenTrack.onended = () => stopScreen();
+    for (const p of people.values()) if (p.scr) { await p.scr.sender.replaceTrack(screenTrack).catch(() => {}); tune(p); }
+    $("screen").classList.add("on");
+    $("screen").textContent = "Stop sharing";
+    tellAll();
+  } catch { $("state").textContent = "Could not share the screen."; }
+}
+$("camera").onclick = camera;
+$("screen").onclick = screen;
+
 function drop(p) {
+  if (p.scrWrap) p.scrWrap.remove();
   if (p.peer) p.peer.close();
   if (p.sound) p.sound.srcObject = null;
   if (p.boost) p.boost.disconnect();
@@ -377,7 +500,7 @@ async function poll() {
       const p = tile(other.id, other.name, other.picture);
       people.set(p.id, p);
       // whoever joined later rings the ones already there
-      if (p.id < me) { connectTo(p); describe(p, "offer").catch(() => {}); }
+      if (p.id < me) { connectTo(p, true); describe(p, "offer").catch(() => {}); }
     }
     for (const p of [...people.values()]) if (!now.peers.some((o) => o.id === p.id)) drop(p);
     for (const s of now.signals) {
@@ -385,8 +508,9 @@ async function poll() {
       if (!p) continue;
       if (s.kind === "offer") {
         if (p.peer) p.peer.close();
-        connectTo(p);
+        connectTo(p, false);
         await p.peer.setRemoteDescription({ type: "offer", sdp: s.sdp });
+        wire(p);
         describe(p, "answer").catch(() => {});
       } else if (p.peer && p.peer.signalingState === "have-local-offer") await p.peer.setRemoteDescription({ type: "answer", sdp: s.sdp });
     }
@@ -433,6 +557,8 @@ function finish(text) {
   over = true;
   for (const p of [...people.values()]) drop(p);
   if (mic) for (const t of mic.getTracks()) t.stop();
+  for (const t of [camTrack, screenTrack]) t && t.stop();
+  $("camera").disabled = $("screen").disabled = true;
   $("mute").disabled = $("deafen").disabled = true;
   $("state").textContent = text;
   if (app) app.postMessage("overlay:[]");

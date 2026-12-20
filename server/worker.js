@@ -17,7 +17,7 @@ const pair = (a, b) => (a.toLowerCase() < b.toLowerCase() ? [a, b] : [b, a]);
 // Friends, their requests, and what accepted friends are playing.
 async function friends(db, me, env) {
   const rows = await db
-    .prepare("SELECT f.asker, f.accepted, u.name, u.game, u.online, a.ver FROM friends f JOIN users u ON u.name = CASE WHEN f.low = ? THEN f.high ELSE f.low END LEFT JOIN avatars a ON a.name = u.name WHERE f.low = ? OR f.high = ?")
+    .prepare("SELECT f.asker, f.accepted, u.name, u.game, u.online, u.seen, a.ver FROM friends f JOIN users u ON u.name = CASE WHEN f.low = ? THEN f.high ELSE f.low END LEFT JOIN avatars a ON a.name = u.name WHERE f.low = ? OR f.high = ?")
     .bind(me, me, me)
     .all();
   const own = await db.prepare("SELECT ver FROM avatars WHERE name = ?").bind(me).first();
@@ -42,7 +42,7 @@ async function friends(db, me, env) {
     if (!r.accepted) (r.asker.toLowerCase() === me.toLowerCase() ? list.outgoing : list.incoming).push(r.name);
     else {
       const online = open.has(r.name.toLowerCase()) || now() - r.online <= ONLINE;
-      list.friends.push({ name: r.name, online, game: online ? r.game : "" });
+      list.friends.push({ name: r.name, online, game: online ? r.game : "", last: online ? 0 : r.online || r.seen });
     }
   }
   return reply(200, list);

@@ -4,7 +4,8 @@ using System.Text.Json;
 
 namespace Blackbox.Core;
 
-public sealed record Friend(string Name, bool Online, string Game);
+/// <param name="Last">When an offline friend was last on, in Unix seconds; 0 if not known.</param>
+public sealed record Friend(string Name, bool Online, string Game, long Last = 0);
 /// <param name="Pictures">Which version of their picture each person has; no entry means no picture.</param>
 /// <param name="Mine">The version of your own picture, 0 for none.</param>
 public sealed record FriendList(List<Friend> Friends, List<string> Incoming, List<string> Outgoing, Dictionary<string, long>? Pictures = null, long Mine = 0, List<Gift>? Gifts = null, List<Unread>? Unread = null, List<string>? Blocked = null, string? Support = null, List<string>? Supporters = null);

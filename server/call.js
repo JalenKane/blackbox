@@ -27,12 +27,17 @@ export async function callWindow(request, path, body, db) {
   if (!call) return fail(404, "This call is over.");
   const calling = call.caller_ticket === hash;
 
-  if (path === "/call/state" && request.method === "GET")
+  if (path === "/call/state" && request.method === "GET") {
+    // the picture is big, so it is only sent when asked for
+    const other = calling ? call.callee : call.caller;
+    const face = new URL(request.url).searchParams.has("picture") ? await db.prepare("SELECT data FROM avatars WHERE name = ?").bind(other).first() : null;
     return reply(200, {
+      picture: face ? face.data : "",
       role: calling ? "caller" : "callee", other: calling ? call.callee : call.caller, ended: !!call.ended,
       offer: calling ? "" : call.offer, answer: calling ? call.answer : "",
       missed: !call.answered && call.at < now() - RING,
     });
+  }
   if (path === "/call/signal" && request.method === "POST") {
     if (!validSdp(body.sdp)) return fail(400, "Bad request.");
     await db.prepare(calling ? "UPDATE calls SET offer = ? WHERE id = ?" : "UPDATE calls SET answer = ? WHERE id = ?").bind(body.sdp, call.id).run();
@@ -92,6 +97,9 @@ const html = `<!doctype html>
 </head>
 <body>
 <main>
+  <button id="gear" aria-label="Call settings" aria-expanded="false" title="Call settings">
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M10.3 3h3.4l.5 2.6 1.7 1 2.5-.9 1.7 3-2 1.7v2l2 1.7-1.7 3-2.5-.9-1.7 1-.5 2.6h-3.4l-.5-2.6-1.7-1-2.5.9-1.7-3 2-1.7v-2l-2-1.7 1.7-3 2.5.9 1.7-1z"/></svg>
+  </button>
   <div id="face" aria-hidden="true">?</div>
   <h1 id="who">STXCORE</h1>
   <p id="state" role="status">Getting your microphone...</p>
@@ -100,7 +108,7 @@ const html = `<!doctype html>
     <button id="deafen" disabled>Deafen</button>
     <button id="hangup">Hang up</button>
   </div>
-  <div id="tune">
+  <div id="tune" hidden>
     <label>Microphone <select id="input"></select></label>
     <label>Speakers <select id="output"></select></label>
     <label>Their volume <output id="volumeText"></output><input id="volume" type="range" min="0" max="200"></label>
@@ -124,6 +132,9 @@ p { color:#9aa3ba; min-height:44px; max-width:300px; }
 button { font:inherit; font-weight:600; color:#fff; border:0; border-radius:12px; padding:12px 22px; background:#1b1f2a; cursor:pointer; }
 button:disabled { opacity:.5; cursor:default; }
 button.on { background:#6d4ae8; }
+#gear { position:absolute; top:12px; right:12px; padding:8px; line-height:0; }
+#tune[hidden] { display:none; }
+#face img { width:100%; height:100%; border-radius:50%; object-fit:cover; }
 #tune { width:min(320px,100%); display:flex; flex-direction:column; gap:8px; text-align:left; color:#9aa3ba; font-size:13px; }
 #tune label { display:grid; grid-template-columns:1fr auto; gap:2px 8px; }
 #tune select, #tune input { grid-column:1 / -1; width:100%; accent-color:#6d4ae8; }
@@ -279,9 +290,17 @@ const gathered = () => new Promise((done) => {
 });
 
 async function start() {
-  const first = await call("/call/state");
+  const response = await fetch("/call/state?picture=1&ticket=" + ticket);
+  const first = await response.json();
+  if (!response.ok) throw new Error(first.error || "Something went wrong.");
   $("who").textContent = first.other;
   $("face").textContent = first.other.slice(0, 1).toUpperCase();
+  if (first.picture) {
+    const image = new Image();
+    image.alt = "";
+    image.src = "data:image/jpeg;base64," + first.picture;
+    $("face").replaceChildren(image);
+  }
   try {
     mic = await listen(""); // names of devices are only given out once the mic is allowed
     await devices();
@@ -367,6 +386,11 @@ $("input").onchange = () => useMic().catch(() => say("Could not use that microph
 $("output").onchange = speakers;
 navigator.mediaDevices.addEventListener("devicechange", () => devices().catch(() => {}));
 tune();
+$("gear").onclick = () => {
+  $("tune").hidden = !$("tune").hidden;
+  $("gear").setAttribute("aria-expanded", String(!$("tune").hidden));
+  $("gear").className = $("tune").hidden ? "" : "on";
+};
 $("hangup").onclick = () => { if (over) window.close(); else finish("Call ended.", true); };
 addEventListener("pagehide", () => { if (!over) navigator.sendBeacon("/call/end", JSON.stringify({ ticket })); });
 start().catch((e) => finish(e.message, false));`;
@@ -409,7 +433,7 @@ export function callFile(path) {
     headers: {
       "content-type": type,
       "cache-control": "no-store",
-      "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; media-src 'self' blob: mediastream:; frame-ancestors 'none'; base-uri 'none'",
+      "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; media-src 'self' blob: mediastream:; img-src data:; frame-ancestors 'none'; base-uri 'none'",
       "permissions-policy": "microphone=(self)",
       "referrer-policy": "no-referrer",
       "x-content-type-options": "nosniff",

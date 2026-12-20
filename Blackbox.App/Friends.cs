@@ -348,14 +348,12 @@ public static class Avatar
         return image;
     }
 
-    /// <summary>Turns any picture the person picks into the middle square of it, upright and small.</summary>
-    public static byte[] Prepare(string file)
+    /// <summary>Opens any picture the person picks, upright.</summary>
+    public static BitmapSource Open(string file)
     {
         if (new FileInfo(file).Length > 30_000_000) throw new NotSupportedException("That picture is too big.");
         using var stream = File.OpenRead(file);
         var frame = BitmapDecoder.Create(stream, BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnLoad).Frames[0];
-        var side = Math.Min(frame.PixelWidth, frame.PixelHeight);
-        BitmapSource picture = new CroppedBitmap(frame, new Int32Rect((frame.PixelWidth - side) / 2, (frame.PixelHeight - side) / 2, side, side));
 
         // phone photos are often stored sideways with a note saying which way is up
         var turn = 0;
@@ -366,24 +364,26 @@ public static class Avatar
         }
         catch (NotSupportedException) { } // this kind of file has no such note
 
-        var shrink = (double)Size / side;
-        var moves = new TransformGroup();
-        moves.Children.Add(new ScaleTransform(shrink, shrink));
-        moves.Children.Add(new RotateTransform(turn));
-        picture = new TransformedBitmap(picture, moves);
+        BitmapSource picture = turn == 0 ? frame : new TransformedBitmap(frame, new RotateTransform(turn));
+        picture.Freeze();
+        return picture;
+    }
 
+    /// <summary>The square the person chose, made small enough to send.</summary>
+    public static byte[] Cut(BitmapSource picture, Int32Rect square)
+    {
         // see-through parts would turn black in a JPEG, so draw on the card colour
         var drawing = new DrawingVisual();
         using (var dc = drawing.RenderOpen())
         {
             dc.DrawRectangle(Ui.Brush("#15171E"), null, new Rect(0, 0, Size, Size));
-            dc.DrawImage(picture, new Rect(0, 0, Size, Size));
+            dc.DrawImage(new CroppedBitmap(picture, square), new Rect(0, 0, Size, Size));
         }
-        var square = new RenderTargetBitmap(Size, Size, 96, 96, PixelFormats.Pbgra32);
-        square.Render(drawing);
+        var small = new RenderTargetBitmap(Size, Size, 96, 96, PixelFormats.Pbgra32);
+        small.Render(drawing);
 
         var jpeg = new JpegBitmapEncoder { QualityLevel = 85 };
-        jpeg.Frames.Add(BitmapFrame.Create(square));
+        jpeg.Frames.Add(BitmapFrame.Create(small));
         using var bytes = new MemoryStream();
         jpeg.Save(bytes);
         return bytes.ToArray();
@@ -411,260 +411,3 @@ public static class Avatar
     }
 }
 
-public sealed class FriendsPage : ScrollViewer
-{
-    private readonly FriendsService _service;
-    private readonly ContentControl _me = new();
-    private readonly StackPanel _requests = new(), _friends = new();
-    private readonly Border _requestsCard, _blockedCard;
-    private readonly StackPanel _blocked = new();
-    private readonly TextBlock _note = Ui.Label("", 12, Ui.Accent), _pictureNote = Ui.Label("", 12, Ui.Accent);
-
-    public FriendsPage(FriendsService service, AppSettings settings)
-    {
-        _service = service;
-        VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
-        Margin = new Thickness(26, 18, 8, 12);
-        var name = new TextBox { Width = 260, Height = 36, MaxLength = 24, Padding = new Thickness(10, 0, 10, 0), VerticalContentAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 6) };
-        async void Add()
-        {
-            var who = name.Text.Trim();
-            if (who.Length < 3) { _note.Text = "Type their STXCORE username."; return; }
-            if (await service.Act("request", who)) { name.Clear(); _note.Text = $"Sent. You're friends once {who} accepts."; }
-            else _note.Text = service.Problem;
-        }
-        name.KeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Enter) Add(); };
-
-        // the top banner: your picture and name
-        var banner = Ui.Card(_me);
-        banner.Background = new LinearGradientBrush(((SolidColorBrush)Ui.Brush("#2A1B5C")).Color, ((SolidColorBrush)Ui.Brush("#12131A")).Color, 0);
-        banner.BorderBrush = Ui.Brush("#3A2B78");
-        _requestsCard = Ui.Card(Ui.Stack(Ui.Heading("Requests"), _requests));
-        _blockedCard = Ui.Card(Ui.Stack(Ui.Heading("Blocked"), _blocked));
-
-        Content = Ui.Stack(Ui.Label("Friends", 22, bold: true),
-            Ui.Label("See who's on and what they're playing.", 12, Ui.Dim, margin: new Thickness(0, 0, 0, 12)),
-            banner,
-            _requestsCard,
-            _friends,
-            Ui.Card(Ui.Stack(Ui.Heading("Add a friend"), Ui.Row(name, Ui.Button("Send request", Add, true, 36)), _note)),
-            Ui.Card(Ui.Stack(
-                Ui.Check("Let my friends see what I'm playing", settings.ShareGame, v => { settings.ShareGame = v; settings.Save(); _ = service.Refresh(); }),
-                Ui.Check("Pop up when a friend starts a game", settings.FriendAlerts, v => { settings.FriendAlerts = v; settings.Save(); }))),
-            _blockedCard);
-        service.Changed += Render;
-        IsVisibleChanged += (_, _) => { if (IsVisible) { Render(); _ = service.Refresh(); } };
-        Render();
-    }
-
-    private async void Upload()
-    {
-        var pick = new Microsoft.Win32.OpenFileDialog { Title = "Choose your picture", Filter = "Pictures|*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.webp;*.jfif" };
-        if (pick.ShowDialog() != true) return;
-        byte[] jpeg;
-        try { jpeg = Avatar.Prepare(pick.FileName); }
-        catch (Exception e)
-        {
-            Log.Warn("Profile picture: " + e.Message);
-            _pictureNote.Text = "Could not open that picture. Try a JPG or PNG under 30 MB.";
-            return;
-        }
-        _pictureNote.Text = "Uploading...";
-        _pictureNote.Text = await _service.SetPicture(jpeg) ? "Saved. Your friends see it within a few minutes." : _service.Problem;
-    }
-
-    private void RenderMe()
-    {
-        var mine = _service.Picture(Account.Name);
-        var buttons = Ui.Row(Ui.Button(_service.List.Mine > 0 ? "Change picture" : "Upload picture", Upload, true));
-        if (_service.List.Mine > 0)
-            buttons.Children.Add(Ui.Button("Remove picture", async () => _pictureNote.Text = await _service.SetPicture(null) ? "Picture removed." : _service.Problem));
-        var online = _service.List.Friends.Count(f => f.Online);
-        (_pictureNote.Parent as Panel)?.Children.Remove(_pictureNote);
-        var words = Ui.Stack(Named(Account.Name, 24, Brushes.White),
-            Ui.Label($"Friends add you by this name  ·  {online} of {_service.List.Friends.Count} online", 12, Ui.Dim, margin: new Thickness(0, 0, 0, 10)),
-            buttons, _pictureNote);
-        words.VerticalAlignment = VerticalAlignment.Center;
-        words.Margin = new Thickness(18, 0, 0, 0);
-        var row = new DockPanel();
-        var face = Avatar.Circle(Account.Name, mine, 96, Ui.Accent);
-        DockPanel.SetDock(face, Dock.Left);
-        row.Children.Add(face);
-        row.Children.Add(words);
-        _me.Content = row;
-    }
-
-    // usernames are one of a kind, so only the owner of STXCORE can have this one
-    private const string Owner = "stxtic";
-
-    /// <summary>A name, with an Owner tag after it for the person who made STXCORE.</summary>
-    private StackPanel Named(string name, double size, Brush? colour = null)
-    {
-        var row = new StackPanel { Orientation = Orientation.Horizontal };
-        row.Children.Add(Ui.Label(name, size, colour, bold: true));
-        if (name.Equals(Owner, StringComparison.OrdinalIgnoreCase))
-            row.Children.Add(new Border
-            {
-                Background = Ui.Brush("#3A2B12"), BorderBrush = Ui.Brush("#C9962E"), BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(6), Padding = new Thickness(6, 1, 6, 2), Margin = new Thickness(8, 0, 0, 0),
-                VerticalAlignment = VerticalAlignment.Center,
-                Child = Ui.Label("OWNER", 10, Ui.Brush("#F2C55C"), bold: true),
-            });
-        if (_service.List.Supporters?.Contains(name, StringComparer.OrdinalIgnoreCase) == true)
-            row.Children.Add(new Border
-            {
-                Background = Ui.Brush("#3A1226"), BorderBrush = Ui.Brush("#D65C93"), BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(6), Padding = new Thickness(6, 1, 6, 2), Margin = new Thickness(8, 0, 0, 0),
-                VerticalAlignment = VerticalAlignment.Center,
-                Child = Ui.Label("\u2665 SUPPORTER", 10, Ui.Brush("#FF9CC6"), bold: true),
-            });
-        return row;
-    }
-
-    private UIElement Request(string who, string status, Brush colour, params UIElement[] buttons)
-    {
-        var right = Ui.Row(buttons);
-        right.VerticalAlignment = VerticalAlignment.Center;
-        var row = new DockPanel { Margin = new Thickness(0, 5, 0, 5) };
-        DockPanel.SetDock(right, Dock.Right);
-        row.Children.Add(right);
-        var face = Avatar.Circle(who, _service.Picture(who), 48, colour);
-        face.Margin = new Thickness(0, 0, 12, 0);
-        DockPanel.SetDock(face, Dock.Left);
-        row.Children.Add(face);
-        var words = Ui.Stack(Named(who, 14), Ui.Label(status, 12, colour));
-        words.VerticalAlignment = VerticalAlignment.Center;
-        row.Children.Add(words);
-        return row;
-    }
-
-    private void BlockOrReport(string who)
-    {
-        var window = new Window
-        {
-            Title = "Block or report " + who, Width = 420, SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize,
-            WindowStartupLocation = WindowStartupLocation.CenterScreen, Background = Ui.Brush("#08090C"), Foreground = Brushes.White,
-            FontFamily = new FontFamily("Segoe UI Variable Display, Segoe UI"),
-        };
-        Ui.DarkTitle(window);
-        var reason = new TextBox { Height = 70, MaxLength = 500, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Padding = new Thickness(8), Margin = new Thickness(0, 0, 0, 10) };
-        var note = Ui.Label("", 12, Ui.Warn);
-        window.Content = new Border
-        {
-            Padding = new Thickness(20),
-            Child = Ui.Stack(
-                Ui.Label($"Blocking removes {who} and stops them sending you requests, messages or calls. They are not told.", 12, Ui.Dim, margin: new Thickness(0, 0, 0, 12)),
-                Ui.Label("To report them as well, say why. The owner of STXCORE gets your reason, their profile picture and their latest messages to you.", 12, Ui.Dim, margin: new Thickness(0, 0, 0, 6)),
-                reason, note,
-                Ui.Row(
-                    Ui.Button("Block", async () => { if (await _service.Act("block", who)) window.Close(); else note.Text = _service.Problem; }, true),
-                    Ui.Button("Report and block", async () =>
-                    {
-                        if (reason.Text.Trim().Length == 0) { note.Text = "Say in a few words what is wrong."; return; }
-                        if (await _service.Report(who, reason.Text.Trim())) window.Close(); else note.Text = _service.Problem;
-                    }),
-                    Ui.Button("Cancel", window.Close))),
-        };
-        window.ShowDialog();
-    }
-
-    private UIElement Tile(Friend friend)
-    {
-        var playing = friend.Game.Length > 0;
-        var colour = playing ? Ui.Good : friend.Online ? Ui.Accent : Ui.Dim;
-        var face = Avatar.Circle(friend.Name, _service.Picture(friend.Name), 84, colour);
-        face.HorizontalAlignment = HorizontalAlignment.Center;
-        if (!friend.Online) face.Opacity = 0.55;
-
-        var title = Named(friend.Name, 15);
-        title.HorizontalAlignment = HorizontalAlignment.Center;
-        title.Margin = new Thickness(0, 8, 0, 0);
-        var status = Ui.Label(playing ? $"Playing {friend.Game}" : friend.Online ? "Online" : "Offline", 12, colour);
-        status.TextAlignment = TextAlignment.Center;
-        status.TextWrapping = TextWrapping.NoWrap;
-        status.TextTrimming = TextTrimming.CharacterEllipsis;
-        status.ToolTip = playing ? friend.Game : null;
-
-        var remove = Ui.Button("Remove", () =>
-        {
-            if (Dialog.Ask($"Remove {friend.Name}?", "You'll stop seeing each other's games.", "Remove", "Cancel", careful: true)) _ = _service.Act("remove", friend.Name);
-        });
-        remove.HorizontalAlignment = HorizontalAlignment.Center;
-        remove.Margin = new Thickness(0, 4, 0, 0);
-        var send = Ui.Button("Send profile", () => _ = _service.Send(friend.Name));
-        send.HorizontalAlignment = HorizontalAlignment.Center;
-        send.Margin = new Thickness(0, 4, 0, 0);
-        var waiting = _service.UnreadFrom(friend.Name);
-        var message = Ui.Button(waiting > 0 ? $"Message ({waiting})" : "Message", () => _service.Chat(friend.Name), waiting > 0);
-        message.HorizontalAlignment = HorizontalAlignment.Center;
-        message.Margin = new Thickness(0, 10, 0, 0);
-        var join = Ui.Button("Join", () => _service.Join?.Invoke(friend.Game), true);
-        join.HorizontalAlignment = HorizontalAlignment.Center;
-        join.Margin = new Thickness(0, 8, 0, 0);
-        join.ToolTip = "Opens " + friend.Game + " so you can invite each other";
-        join.Visibility = playing ? Visibility.Visible : Visibility.Collapsed;
-        var phone = Ui.Button("Call", () => _service.Call?.Invoke(friend.Name));
-        phone.HorizontalAlignment = HorizontalAlignment.Center;
-        phone.Margin = new Thickness(0, 4, 0, 0);
-        phone.IsEnabled = friend.Online;
-        phone.ToolTip = friend.Online ? "Voice call. The two of you connect directly, so each can learn the other's internet address." : "They are offline";
-        remove.Opacity = 0; // shown while the pointer or keyboard is on the tile
-
-        var block = Ui.Button("Block or report", () => BlockOrReport(friend.Name));
-        block.HorizontalAlignment = HorizontalAlignment.Center;
-        block.Margin = new Thickness(0, 4, 0, 0);
-        var tile = new Border
-        {
-            Width = 190,
-            CornerRadius = new CornerRadius(14),
-            Padding = new Thickness(14, 16, 14, 12),
-            Margin = new Thickness(0, 0, 12, 12),
-            Background = Ui.Brush(playing ? "#122019" : "#14161D"),
-            BorderBrush = Ui.Brush(playing ? "#1F5C3F" : "#252835"),
-            BorderThickness = new Thickness(1),
-            Child = Ui.Stack(face, title, status, join, message, phone, send, remove, block),
-        };
-        tile.MouseEnter += (_, _) => remove.Opacity = 1;
-        tile.MouseLeave += (_, _) => remove.Opacity = remove.IsKeyboardFocused ? 1 : 0;
-        remove.GotKeyboardFocus += (_, _) => remove.Opacity = 1;
-        remove.LostKeyboardFocus += (_, _) => remove.Opacity = tile.IsMouseOver ? 1 : 0;
-        return tile;
-    }
-
-    private void Render()
-    {
-        var list = _service.List;
-        RenderMe();
-
-        _requests.Children.Clear();
-        foreach (var who in list.Incoming)
-            _requests.Children.Add(Request(who, "wants to be your friend", Ui.Accent,
-                Ui.Button("Accept", () => _ = _service.Act("accept", who), true),
-                Ui.Button("Decline", () => _ = _service.Act("remove", who)),
-                Ui.Button("Block or report", () => BlockOrReport(who))));
-        foreach (var who in list.Outgoing)
-            _requests.Children.Add(Request(who, "hasn't answered yet", Ui.Dim, Ui.Button("Cancel", () => _ = _service.Act("remove", who))));
-        _requestsCard.Visibility = _requests.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-
-        _blocked.Children.Clear();
-        foreach (var who in list.Blocked ?? [])
-            _blocked.Children.Add(Request(who, "can't send you anything", Ui.Dim, Ui.Button("Unblock", () => _ = _service.Act("unblock", who))));
-        _blockedCard.Visibility = _blocked.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-
-        _friends.Children.Clear();
-        void Group(string heading, IEnumerable<Friend> who)
-        {
-            var members = who.OrderBy(f => f.Name).ToList();
-            if (members.Count == 0) return;
-            _friends.Children.Add(Ui.Label($"{heading}  ·  {members.Count}", 13, Ui.Dim, bold: true, margin: new Thickness(2, 4, 0, 8)));
-            var tiles = new WrapPanel();
-            foreach (var friend in members) tiles.Children.Add(Tile(friend));
-            _friends.Children.Add(tiles);
-        }
-        Group("Playing now", list.Friends.Where(f => f.Game.Length > 0));
-        Group("Online", list.Friends.Where(f => f.Game.Length == 0 && f.Online));
-        Group("Offline", list.Friends.Where(f => f.Game.Length == 0 && !f.Online));
-        if (list.Friends.Count == 0)
-            _friends.Children.Add(Ui.Card(Ui.Label(_service.Problem.Length > 0 ? _service.Problem : "No friends added yet. Add one below.", 13, Ui.Dim)));
-    }
-}

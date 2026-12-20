@@ -80,7 +80,7 @@ public sealed class Recorder : IDisposable
 
     public static int Megabits(ClipOptions o)
     {
-        var basis = o.Resolution switch { ClipResolution.P2160 => 45, ClipResolution.P1440 => 24, _ => 15 };
+        var basis = o.Resolution switch { ClipResolution.P2160 => 60, ClipResolution.P1440 => 36, _ => 24 };
         var rate = o.Fps >= 120 ? 1.6 : o.Fps >= 60 ? 1.0 : 0.7;
         var quality = o.Quality switch { ClipQuality.Maximum => 1.8, ClipQuality.High => 1.3, _ => 1.0 };
         return (int)Math.Round(basis * rate * quality);
@@ -90,13 +90,39 @@ public sealed class Recorder : IDisposable
     public static int EstimateMegabytes(ClipOptions o) =>
         (int)Math.Round((Megabits(o) * 1_000_000.0 + (o.Audio || o.Mic ? 192_000 : 0)) * o.Seconds / 8 / 1_048_576);
 
-    public static List<string> Arguments(ClipOptions o, string encoder, string buffer, string? audioPipe, (int Rate, int Channels) audio,
-        string? micPipe = null, (int Rate, int Channels) mic = default)
+    /// <summary>Never larger than the screen: enlarging adds no detail, only work that makes the clip stutter.</summary>
+    public static ClipOptions Fit(ClipOptions o, int screenHeight) =>
+        Size(o.Resolution) is var (_, h) && screenHeight > 0 && h >= screenHeight ? o with { Resolution = ClipResolution.Screen } : o;
+
+    public static int ScreenHeight()
     {
-        var source = $"ddagrab=framerate={o.Fps}";
-        // The graphics card encodes captured frames directly; resizing or a non-NVIDIA encoder needs them in main memory.
-        if (Size(o.Resolution) is var (w, h)) source += $",hwdownload,format=bgra,scale={w}:{h}:flags=bicubic,format=nv12";
-        else if (!encoder.EndsWith("nvenc")) source += ",hwdownload,format=bgra,format=nv12";
+        var screen = GetDC(IntPtr.Zero);
+        try { return GetDeviceCaps(screen, 117); } // the real height, whatever the display scaling is
+        finally { ReleaseDC(IntPtr.Zero, screen); }
+    }
+
+    /// <param name="windows">Windows Graphics Capture, which keeps up while a game has the graphics card busy.
+    /// The other way, desktop duplication, is the fallback for PCs where that will not start.</param>
+    public static List<string> Arguments(ClipOptions o, string encoder, string buffer, string? audioPipe, (int Rate, int Channels) audio,
+        string? micPipe = null, (int Rate, int Channels) mic = default, bool windows = true)
+    {
+        // the graphics card's own encoders take captured frames where they are; Windows' encoder needs them in main memory
+        var onCard = encoder.EndsWith("nvenc") || encoder.EndsWith("amf");
+        var size = Size(o.Resolution);
+        string source;
+        if (windows)
+        {
+            source = $"gfxcapture=monitor_idx=0:max_framerate={o.Fps}";
+            if (size is var (w, h)) source += $":width={w}:height={h}:resize_mode=scale_aspect";
+            source += $",fps={o.Fps}";
+            if (!onCard) source += ",hwdownload,format=bgra,format=nv12";
+        }
+        else
+        {
+            source = $"ddagrab=framerate={o.Fps}";
+            if (size is var (w, h)) source += $",hwdownload,format=bgra,scale={w}:{h}:flags=bilinear,format=nv12";
+            else if (!onCard) source += ",hwdownload,format=bgra,format=nv12";
+        }
 
         var args = new List<string> { "-hide_banner", "-loglevel", "error", "-y", "-thread_queue_size", "512", "-f", "lavfi", "-i", source };
         var sounds = new[] { (Pipe: audioPipe, Format: audio), (Pipe: micPipe, Format: mic) }.Where(x => x.Pipe != null).ToList();
@@ -105,9 +131,11 @@ public sealed class Recorder : IDisposable
         // two sounds are mixed into one track, each at its own level
         if (sounds.Count == 2) args.AddRange(["-filter_complex", "[1:a]aresample=48000[game];[2:a]aresample=48000[voice];[game][voice]amix=inputs=2:duration=longest:normalize=0[sound]", "-map", "0:v", "-map", "[sound]"]);
         args.AddRange(["-c:v", encoder]);
-        if (encoder.EndsWith("nvenc")) args.AddRange(["-preset", "p2"]);
+        if (encoder.EndsWith("nvenc")) args.AddRange(["-preset", "p5", "-rc", "vbr", "-spatial-aq", "1", "-temporal-aq", "1"]);
+        else if (encoder.EndsWith("amf")) args.AddRange(["-quality", "quality"]);
+        if (encoder.StartsWith("h264") && (encoder.EndsWith("nvenc") || encoder.EndsWith("amf"))) args.AddRange(["-profile:v", "high"]);
         var bits = $"{Megabits(o)}M";
-        args.AddRange(["-b:v", bits, "-maxrate", bits, "-force_key_frames", $"expr:gte(t,n_forced*{PieceSeconds})"]);
+        args.AddRange(["-b:v", bits, "-maxrate", $"{Megabits(o) * 3 / 2}M", "-bufsize", $"{Megabits(o) * 2}M", "-force_key_frames", $"expr:gte(t,n_forced*{PieceSeconds})"]);
         if (sounds.Count > 0) args.AddRange(["-c:a", "aac", "-b:a", "192k", "-ac", "2"]);
         args.AddRange(["-f", "segment", "-segment_time", PieceSeconds.ToString(), "-segment_format", "mpegts", "-reset_timestamps", "1",
             "-segment_wrap", (o.Seconds / PieceSeconds + 3).ToString(), Path.Combine(buffer, "piece%04d.ts")]);
@@ -152,7 +180,7 @@ public sealed class Recorder : IDisposable
     {
         Stop();
         var hz = ScreenHz();
-        options = options with { Fps = Rate(options.Fps, hz) };
+        options = Fit(options with { Fps = Rate(options.Fps, hz) }, ScreenHeight());
         Log.Info($"Recorder: {options.Fps} frames a second, screen {hz} Hz");
         if (!File.Exists(_ffmpeg)) { Problem = "The recorder is not installed yet."; return false; }
         _options = options;
@@ -161,17 +189,21 @@ public sealed class Recorder : IDisposable
         foreach (var old in Directory.GetFiles(_buffer, "piece*.ts")) File.Delete(old);
 
         var first = options.Resolution == ClipResolution.P2160 ? "hevc_nvenc" : "h264_nvenc";
-        // h264_mf is Windows' own encoder, for PCs without an NVIDIA card.
-        foreach (var encoder in new[] { first, "h264_mf" })
-        {
-            if (await Launch(options, encoder)) { Problem = ""; return true; }
-        }
+        // NVIDIA, then AMD, then Windows' own encoder, which every PC has.
+        foreach (var windows in new[] { true, false })
+            foreach (var encoder in new[] { first, "h264_amf", "h264_mf" })
+            {
+                if (!await Launch(options, encoder, windows)) continue;
+                Problem = "";
+                Log.Info($"Recorder: {(windows ? "window capture" : "desktop duplication")}, {encoder}, {options.Resolution}");
+                return true;
+            }
         Problem = "Recording could not start: " + string.Join(" ", _errors.TakeLast(2));
         Log.Warn(Problem);
         return false;
     }
 
-    private async Task<bool> Launch(ClipOptions options, string encoder)
+    private async Task<bool> Launch(ClipOptions options, string encoder, bool windows)
     {
         _errors.Clear();
         _audio?.Dispose();
@@ -182,7 +214,7 @@ public sealed class Recorder : IDisposable
         var (micServer, micPipe, micFormat) = Pipe(_mic);
 
         var psi = new ProcessStartInfo(_ffmpeg) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardError = true };
-        foreach (var a in Arguments(options, encoder, _buffer, pipe, format, micPipe, micFormat)) psi.ArgumentList.Add(a);
+        foreach (var a in Arguments(options, encoder, _buffer, pipe, format, micPipe, micFormat, windows)) psi.ArgumentList.Add(a);
         var process = Process.Start(psi)!;
         try { process.PriorityClass = ProcessPriorityClass.High; }
         catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { Log.Warn("Recorder priority: " + e.Message); }

@@ -123,7 +123,7 @@ static class AppTests
         Check("installed programs found, each once", programs.Count > 0 && programs.Select(p => p.Exe.ToLowerInvariant()).Distinct().Count() == programs.Count);
         var opts = new ClipOptions(30, 120, ClipResolution.P2160, ClipQuality.High, true);
         var argline = string.Join(" ", Recorder.Arguments(opts, "hevc_nvenc", "b", "pipe", (48000, 2)));
-        Check("4K 120 arguments", argline.Contains("framerate=120") && argline.Contains("scale=3840:2160") && argline.Contains("-segment_wrap 18"));
+        Check("4K 120 arguments", argline.Contains("max_framerate=120") && argline.Contains("width=3840:height=2160") && argline.Contains("-segment_wrap 18"));
         Check("native resolution stays on the graphics card", !string.Join(" ", Recorder.Arguments(opts with { Resolution = ClipResolution.Screen }, "h264_nvenc", "b", null, (0, 0))).Contains("hwdownload"));
         Check("folder size", FolderSize.Of(dir) > 0 && FolderSize.Of(Path.Combine(dir, "none")) == 0);
         var ff = Environment.GetEnvironmentVariable("BLACKBOX_TEST_FFMPEG");
@@ -151,9 +151,9 @@ static class AppTests
         Check("recorder download addresses", Ffmpeg.IsOfficialUrl("https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/latest/a.zip")
             && !Ffmpeg.IsOfficialUrl("https://github.com/someone/FFmpeg-Builds/releases/download/latest/a.zip"));
         var clip = new ClipOptions(30, 60, ClipResolution.P1080, ClipQuality.High, true);
-        Check("size estimate grows with settings", Recorder.EstimateMegabytes(clip) is > 60 and < 85
-            && Recorder.EstimateMegabytes(clip with { Fps = 120, Resolution = ClipResolution.P2160 }) is > 300 and < 380
-            && Recorder.EstimateMegabytes(clip with { Seconds = 60 }) is > 130 and < 160);
+        Check("size estimate grows with settings", Recorder.EstimateMegabytes(clip) is > 100 and < 125
+            && Recorder.EstimateMegabytes(clip with { Fps = 120, Resolution = ClipResolution.P2160 }) is > 420 and < 470
+            && Recorder.EstimateMegabytes(clip with { Seconds = 60 }) is > 210 and < 240);
         Check("voice phrase rules", VoiceClip.Accepts("core clip that", 0.9f) && !VoiceClip.Accepts("core clip that", 0.4f) && !VoiceClip.Accepts("clip", 0.99f));
         foreach (var (spoken, expected) in new[] { ("core clip that", true), ("that was a great game", false) })
         {
@@ -248,6 +248,10 @@ static class AppTests
         Check("a controller shortcut fires once, only with the hold button", tapped.Count == 0 && combo is ["clip"] && stillDown.Count == 0);
         Check("low disk space is said plainly", DiskSpace.Describe(0, 5L << 30).Contains("Only 5.0 GB") && !DiskSpace.Describe(0, 50L << 30).Contains("Only"));
         Check("clips are never recorded faster than the screen", Recorder.Rounded(74) == 75 && Recorder.Rate(120, 75) == 75 && Recorder.Rate(60, 144) == 60 && Recorder.Rate(120, 0) == 120);
+        var big = new ClipOptions(30, 75, ClipResolution.P1440, ClipQuality.High, false);
+        var captured = string.Join(" ", Recorder.Arguments(Recorder.Fit(big, 1080), "h264_nvenc", "b", null, (0, 0)));
+        Check("clips are never enlarged and stay on the graphics card", Recorder.Fit(big, 1080).Resolution == ClipResolution.Screen
+            && Recorder.Fit(big, 2160).Resolution == ClipResolution.P1440 && captured.Contains("gfxcapture") && !captured.Contains("hwdownload") && !captured.Contains("width="));
         var news = new FriendNews();
         var first = news.Update(new([new("sam", true, "Fortnite"), new("kim", true, "")], ["lee"], []));
         var asked = news.NewRequests;

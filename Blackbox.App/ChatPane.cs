@@ -357,13 +357,37 @@ public sealed class ChatPane : DockPanel
         image.MouseLeftButtonUp += (_, _) =>
         {
             if (image.Source == null) return;
-            var big = new Window
+            // inside STXCORE: the picture almost fills the window over a dimmed copy of the page, and a click or Esc closes it
+            if (Window.GetWindow(this) is MainWindow main)
+            {
+                var backdrop = new Grid { Background = new SolidColorBrush(Color.FromArgb(0xD8, 0x07, 0x06, 0x0D)), Focusable = true };
+                Grid.SetColumnSpan(backdrop, 2);
+                Panel.SetZIndex(backdrop, 200);
+                var big = new Image { Source = image.Source, Stretch = Stretch.Uniform, Margin = new Thickness(48), ContextMenu = menu };
+                var x = new Border
+                {
+                    Width = 40, Height = 40, CornerRadius = new CornerRadius(20), Background = Ui.Brush("#1A1530"), BorderBrush = Ui.Brush("#2A2447"), BorderThickness = new Thickness(1),
+                    HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 14, 14, 0), Cursor = Cursors.Hand, ToolTip = "Close",
+                    Child = new TextBlock { Text = "\uE711", FontFamily = new FontFamily(Icons), FontSize = 15, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
+                };
+                void Close() => main.Root.Children.Remove(backdrop);
+                backdrop.MouseLeftButtonUp += (_, _) => Close();
+                big.MouseLeftButtonUp += (_, e) => { e.Handled = true; Close(); };
+                x.MouseLeftButtonUp += (_, e) => { e.Handled = true; Close(); };
+                backdrop.KeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
+                backdrop.Children.Add(big);
+                backdrop.Children.Add(x);
+                main.Root.Children.Add(backdrop);
+                backdrop.Focus();
+                return;
+            }
+            var bigWindow = new Window
             {
                 Title = "Picture", Width = 1000, Height = 720, WindowStartupLocation = WindowStartupLocation.CenterScreen, Background = Brushes.Black,
                 Content = new Image { Source = image.Source, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly },
             };
-            Ui.DarkTitle(big);
-            big.Show();
+            Ui.DarkTitle(bigWindow);
+            bigWindow.Show();
         };
         return frame;
     }

@@ -32,19 +32,20 @@ public static class Chime
     /// <summary>A new message: a soft, bright bell that rises and fades away, like a small choir note. Short enough not to get in the way.</summary>
     public static byte[] Ding()
     {
-        var samples = new short[(int)(Rate * 2.2)];
+        var samples = new short[(int)(Rate * 3.2)];
         var mix = new double[samples.Length];
-        // C6, then G6, then C7, each a bell with a quiet octave and a fifth above it
-        foreach (var (frequency, start, level) in new[] { (1046.5, 0.0, 1.0), (1567.98, 0.16, 0.9), (2093.0, 0.34, 0.8) })
+        // G5, then D6, then G6: slow, soft and low, each one glowing on into the next like a held choir note
+        foreach (var (frequency, start, level) in new[] { (783.99, 0.0, 1.0), (1174.66, 0.3, 0.85), (1567.98, 0.62, 0.6) })
             for (var i = (int)(start * Rate); i < mix.Length; i++)
             {
                 var t = (double)i / Rate - start;
-                var envelope = (1 - Math.Exp(-t / 0.004)) * Math.Exp(-t * 2.6) * Math.Min(1, (mix.Length - i) / (Rate * 0.3));
-                mix[i] += level * envelope * (Math.Sin(2 * Math.PI * frequency * t) + 0.8 * Math.Sin(2 * Math.PI * frequency * 1.004 * t)
-                    + 0.22 * Math.Sin(2 * Math.PI * frequency * 2 * t) + 0.08 * Math.Sin(2 * Math.PI * frequency * 3.01 * t));
+                var envelope = (1 - Math.Exp(-t / 0.06)) * Math.Exp(-t * 1.3) * Math.Min(1, (mix.Length - i) / (Rate * 0.6));
+                var shimmer = 1 + 0.08 * Math.Sin(2 * Math.PI * 3.5 * t);
+                mix[i] += level * envelope * shimmer * (Math.Sin(2 * Math.PI * frequency * t) + 0.9 * Math.Sin(2 * Math.PI * frequency * 1.003 * t)
+                    + 0.12 * Math.Sin(2 * Math.PI * frequency * 2 * t));
             }
         var loudest = mix.Max(Math.Abs);
-        for (var i = 0; i < mix.Length; i++) samples[i] = (short)(mix[i] / loudest * 7000);
+        for (var i = 0; i < mix.Length; i++) samples[i] = (short)(mix[i] / loudest * 3000);
         return File(samples);
     }
 

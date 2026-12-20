@@ -315,10 +315,19 @@ public static class MessagePopup
         DockPanel.SetDock(face, Dock.Left);
         row.Children.Add(face);
         row.Children.Add(body);
+        var close = new Border
+        {
+            Width = 24, Height = 24, CornerRadius = new CornerRadius(12), Background = Brushes.Transparent, Cursor = System.Windows.Input.Cursors.Hand,
+            HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, -6, -6, 0), ToolTip = "Close",
+            Child = new TextBlock { Text = "\uE711", FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 11, Foreground = Ui.Brush("#B9B6D0"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
+        };
+        close.MouseEnter += (_, _) => close.Background = Ui.Brush("#2A2447");
+        close.MouseLeave += (_, _) => close.Background = Brushes.Transparent;
+        row.Margin = new Thickness(0, 0, 14, 0);
         var card = new Border
         {
             Background = Ui.Brush("#15101F"), BorderBrush = Ui.Accent, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(14),
-            Padding = new Thickness(14, 12, 14, 12), Cursor = System.Windows.Input.Cursors.Hand, Child = row,
+            Padding = new Thickness(14, 12, 14, 12), Cursor = System.Windows.Input.Cursors.Hand, Child = new Grid { Children = { row, close } },
         };
         var window = new Window
         {
@@ -337,6 +346,7 @@ public static class MessagePopup
         card.MouseEnter += (_, _) => timer.Stop();
         card.MouseLeave += (_, _) => timer.Start();
         card.MouseLeftButtonUp += (_, _) => { Done(); service.OpenChat?.Invoke(key); };
+        close.MouseLeftButtonUp += (_, e) => { e.Handled = true; Done(); };
         _open = window;
         window.Show();
         timer.Start();

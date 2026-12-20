@@ -39,6 +39,8 @@ public sealed class ChatPane : DockPanel
     private readonly TextBlock _note = Ui.Label("", 12, Ui.Warn);
     private readonly TextBox _box;
     private readonly StackPanel _offers = new();
+    private readonly WrapPanel _tray = new() { Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed };
+    private readonly List<(BitmapSource Picture, string Name)> _staged = [];
     private readonly TextBlock _typing = Ui.Label("", 12, Ui.Brush("#B9B6D0"), margin: new Thickness(4, 2, 0, 2));
     private readonly DispatcherTimer _typingOff = new() { Interval = TimeSpan.FromSeconds(5) };
     private DateTime _toldAt;
@@ -96,7 +98,7 @@ public sealed class ChatPane : DockPanel
         _box.PreviewKeyDown += (_, e) =>
         {
             var paste = (e.Key == Key.V && Keyboard.Modifiers == ModifierKeys.Control) || (e.Key == Key.Insert && Keyboard.Modifiers == ModifierKeys.Shift);
-            if (paste && _sendImage != null && PictureIn(Clipboard.GetDataObject()) is { } pasted) { e.Handled = true; _ = SendPicture(pasted); }
+            if (paste && _sendImage != null && PictureIn(Clipboard.GetDataObject()) is { } pasted) { e.Handled = true; Stage(pasted.Picture, pasted.Name); }
         };
         // drag a picture from anywhere onto the chat
         AllowDrop = true;
@@ -109,7 +111,7 @@ public sealed class ChatPane : DockPanel
         {
             if (_sendImage == null || PictureIn(e.Data) is not { } dropped) return;
             e.Handled = true;
-            _ = SendPicture(dropped);
+            Stage(dropped.Picture, dropped.Name);
         };
 
         var go = Ui.Button("", Send, true, 46);
@@ -134,7 +136,7 @@ public sealed class ChatPane : DockPanel
         bottom.Children.Add(_attach);
         bottom.Children.Add(new Grid { Children = { _box, hint } });
 
-        var foot = Ui.Stack(_offers, _note, _typing, bottom);
+        var foot = Ui.Stack(_offers, _note, _typing, _tray, bottom);
         SetDock(foot, Dock.Bottom);
         Children.Add(foot);
         Children.Add(_scroll);
@@ -160,15 +162,15 @@ public sealed class ChatPane : DockPanel
     private static readonly string[] PictureTypes = [".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp"];
 
     /// <summary>A picture on the clipboard or being dragged: raw image data, or the first picture file.</summary>
-    private static BitmapSource? PictureIn(IDataObject? data)
+    private static (BitmapSource Picture, string Name)? PictureIn(IDataObject? data)
     {
         try
         {
             if (data == null) return null;
             if (data.GetDataPresent(DataFormats.FileDrop) && data.GetData(DataFormats.FileDrop) is string[] files
                 && files.FirstOrDefault(f => PictureTypes.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase)) is { } file)
-                return Open(file);
-            if (data.GetDataPresent(DataFormats.Bitmap) && data.GetData(DataFormats.Bitmap) is BitmapSource image) return image;
+                return (Open(file), Path.GetFileName(file));
+            if (data.GetDataPresent(DataFormats.Bitmap) && data.GetData(DataFormats.Bitmap) is BitmapSource image) return (image, "image.png");
         }
         catch (Exception e) { Log.Warn("Picture paste: " + e.Message); }
         return null;
@@ -185,28 +187,61 @@ public sealed class ChatPane : DockPanel
         return source;
     }
 
-    private async void Attach()
+    private void Attach()
     {
         var pick = new Microsoft.Win32.OpenFileDialog { Title = "Send a picture", Filter = "Pictures|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp" };
         if (pick.ShowDialog() != true) return;
-        await SendPicture(Open(pick.FileName));
+        Stage(Open(pick.FileName), Path.GetFileName(pick.FileName));
     }
 
-    private async Task SendPicture(BitmapSource picture)
+    /// <summary>Puts a picture next to the message box, ready to send with the message. Nothing is sent yet.</summary>
+    private void Stage(BitmapSource picture, string name)
     {
         if (_sendImage == null) return;
-        try
+        if (_staged.Count >= 4) { _note.Text = "Up to four pictures at a time."; return; }
+        _staged.Add((picture, name));
+        ShowTray();
+        _box.Focus();
+    }
+
+    private void ShowTray()
+    {
+        _tray.Children.Clear();
+        foreach (var item in _staged.ToList())
         {
-            _note.Text = "Sending...";
-            await _sendImage(Shrink(picture));
-            _note.Text = "";
-            await Refresh();
+            var thumb = new Image { Source = item.Picture, Width = 132, Height = 112, Stretch = Stretch.UniformToFill };
+            var remove = new Button
+            {
+                Content = new TextBlock { Text = "\uE74D", FontFamily = new FontFamily(Icons), FontSize = 13, Foreground = Ui.Brush("#FF6B6B"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
+                Width = 30, Height = 30, Background = Ui.Brush("#15101F"), BorderBrush = Ui.Brush("#2A2447"), BorderThickness = new Thickness(1), Cursor = Cursors.Hand,
+                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 6, 6, 0), ToolTip = "Remove",
+                Template = Round(),
+            };
+            remove.Click += (_, _) => { _staged.Remove(item); ShowTray(); };
+            var picture = new Border { CornerRadius = new CornerRadius(8), ClipToBounds = true, Child = new Grid { Children = { thumb, remove } } };
+            var name = Ui.Label(item.Name, 12, Brushes.White, margin: new Thickness(2, 6, 2, 0));
+            name.TextTrimming = TextTrimming.CharacterEllipsis;
+            _tray.Children.Add(new Border
+            {
+                Background = Ui.Brush("#1A1530"), BorderBrush = Ui.Brush("#2A2447"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(6), Margin = new Thickness(0, 0, 8, 0), Width = 146, Child = Ui.Stack(picture, name),
+            });
         }
-        catch (Exception e)
-        {
-            Log.Warn("Picture: " + e.Message);
-            _note.Text = e is AccountProblem ? e.Message : "Could not send that picture.";
-        }
+        _tray.Visibility = _staged.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private static ControlTemplate Round()
+    {
+        var border = new FrameworkElementFactory(typeof(Border));
+        border.SetValue(Border.CornerRadiusProperty, new CornerRadius(8));
+        border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
+        border.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Control.BorderBrushProperty));
+        border.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Control.BorderThicknessProperty));
+        var content = new FrameworkElementFactory(typeof(ContentPresenter));
+        content.SetValue(HorizontalAlignmentProperty, HorizontalAlignment.Center);
+        content.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
+        border.AppendChild(content);
+        return new ControlTemplate(typeof(Button)) { VisualTree = border };
     }
 
     /// <summary>The picture at no more than 1280 pixels across, as a JPEG small enough for the service.</summary>
@@ -296,11 +331,16 @@ public sealed class ChatPane : DockPanel
     private async void Send()
     {
         var text = _box.Text.Trim();
-        if (text.Length == 0) return;
+        var pictures = _staged.ToList();
+        if (text.Length == 0 && pictures.Count == 0) return;
         _box.Clear();
+        _staged.Clear();
+        ShowTray();
         try
         {
-            await _send(text);
+            if (pictures.Count > 0) _note.Text = "Sending...";
+            foreach (var picture in pictures) await _sendImage!(Shrink(picture.Picture));
+            if (text.Length > 0) await _send(text);
             _note.Text = "";
             await Refresh();
         }
@@ -308,6 +348,8 @@ public sealed class ChatPane : DockPanel
         {
             Log.Warn("Message: " + e.Message);
             _box.Text = text;
+            _staged.AddRange(pictures);
+            ShowTray();
             _note.Text = e is AccountProblem ? e.Message : "Not sent. Check your internet.";
         }
     }

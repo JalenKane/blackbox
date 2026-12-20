@@ -3,6 +3,27 @@
 // The app never sends a password: it sends a slow hash of it ("key"), which is hashed again here.
 
 const DAY = 86400;
+const ONLINE = 150; // seconds since the app last checked in
+const MOST_FRIENDS = 200;
+
+const pair = (a, b) => (a.toLowerCase() < b.toLowerCase() ? [a, b] : [b, a]);
+
+// Friends, their requests, and what accepted friends are playing.
+async function friends(db, me) {
+  const rows = await db
+    .prepare("SELECT f.asker, f.accepted, u.name, u.game, u.online FROM friends f JOIN users u ON u.name = CASE WHEN f.low = ? THEN f.high ELSE f.low END WHERE f.low = ? OR f.high = ?")
+    .bind(me, me, me)
+    .all();
+  const list = { friends: [], incoming: [], outgoing: [] };
+  for (const r of rows.results) {
+    if (!r.accepted) (r.asker.toLowerCase() === me.toLowerCase() ? list.outgoing : list.incoming).push(r.name);
+    else {
+      const online = now() - r.online <= ONLINE;
+      list.friends.push({ name: r.name, online, game: online ? r.game : "" });
+    }
+  }
+  return reply(200, list);
+}
 const TRIES = 20; // per address, per ten minutes
 
 const reply = (status, body) =>
@@ -112,6 +133,46 @@ export default {
       return reply(200, {});
     }
 
+    // "I am here, playing this", answered with the friends list.
+    if (request.method === "POST" && path === "/presence") {
+      const game = typeof body.game === "string" ? body.game.replace(/[\u0000-\u001f\u007f<>]/g, "").trim().slice(0, 60) : "";
+      await db.prepare("UPDATE users SET game = ?, online = ? WHERE name = ?").bind(game, now(), me.name).run();
+      return friends(db, me.name);
+    }
+
+    if (request.method === "POST" && path.startsWith("/friends/")) {
+      const other = body.name;
+      if (!validName(other)) return fail(400, "No one has that username.");
+      if (other.toLowerCase() === me.name.toLowerCase()) return fail(400, "That is you.");
+      const [low, high] = pair(me.name, other);
+      const row = await db.prepare("SELECT asker, accepted FROM friends WHERE low = ? AND high = ?").bind(low, high).first();
+
+      if (path === "/friends/remove") {
+        await db.prepare("DELETE FROM friends WHERE low = ? AND high = ?").bind(low, high).run();
+        return friends(db, me.name);
+      }
+      if (path === "/friends/accept") {
+        if (!row || row.accepted || row.asker.toLowerCase() === me.name.toLowerCase()) return fail(400, "There is no request from them.");
+        await db.prepare("UPDATE friends SET accepted = 1 WHERE low = ? AND high = ?").bind(low, high).run();
+        return friends(db, me.name);
+      }
+      if (path === "/friends/request") {
+        if (await limited(db, "friend:" + me.name.toLowerCase())) return fail(429, "Too many requests. Wait ten minutes.");
+        if (!(await db.prepare("SELECT name FROM users WHERE name = ?").bind(other).first())) return fail(404, "No one has that username.");
+        if (row) {
+          if (row.accepted) return fail(409, "You are already friends.");
+          if (row.asker.toLowerCase() === me.name.toLowerCase()) return fail(409, "You already asked them.");
+          await db.prepare("UPDATE friends SET accepted = 1 WHERE low = ? AND high = ?").bind(low, high).run(); // they had asked you
+          return friends(db, me.name);
+        }
+        const mine = await db.prepare("SELECT COUNT(*) AS n FROM friends WHERE low = ? OR high = ?").bind(me.name, me.name).first();
+        if (mine.n >= MOST_FRIENDS) return fail(409, "Your friends list is full.");
+        await db.prepare("INSERT INTO friends (low, high, asker, accepted) VALUES (?, ?, ?, 0)").bind(low, high, me.name).run();
+        return friends(db, me.name);
+      }
+      return fail(404, "Not found.");
+    }
+
     if (!me.admin) return fail(403, "Only the owner can do that.");
 
     if (request.method === "GET" && path === "/admin/stats") {
@@ -128,7 +189,10 @@ export default {
 
     if (request.method === "POST" && (path === "/admin/reset" || path === "/admin/delete")) {
       if (!validName(body.name)) return fail(400, "Bad request.");
-      if (path === "/admin/delete") await db.prepare("DELETE FROM users WHERE name = ?").bind(body.name).run();
+      if (path === "/admin/delete") {
+        await db.prepare("DELETE FROM users WHERE name = ?").bind(body.name).run();
+        await db.prepare("DELETE FROM friends WHERE low = ? OR high = ?").bind(body.name, body.name).run();
+      }
       else await db.prepare("UPDATE users SET device = '' WHERE name = ?").bind(body.name).run();
       await db.prepare("DELETE FROM sessions WHERE name = ? AND admin = 0").bind(body.name).run();
       return reply(200, {});

@@ -53,4 +53,22 @@ check("bad usernames refused", (await call("POST", "/register", { name: "a b", k
 let last;
 for (let i = 0; i < 25; i++) last = await call("POST", "/login", { name: "owner", key: other, device: pc1, version }, null, "guesser");
 check("password guessing is slowed", last.status === 429);
+const ann = await call("POST", "/register", { name: "ann", key, device: "3".repeat(32), version });
+const bob = await call("POST", "/register", { name: "Bob", key, device: "4".repeat(32), version });
+const asked = await call("POST", "/friends/request", { name: "bob" }, ann.token);
+check("a friend request waits to be accepted", asked.outgoing[0] === "Bob" && asked.friends.length === 0);
+check("strangers and requesters cannot accept or see games", (await call("POST", "/friends/accept", { name: "bob" }, ann.token)).status === 400
+  && (await call("POST", "/presence", { game: "Secret" }, bob.token)).incoming[0] === "ann" && (await call("POST", "/presence", { game: "" }, ann.token)).friends.length === 0);
+await call("POST", "/friends/accept", { name: "ann" }, bob.token);
+await call("POST", "/presence", { game: "Rocket League <b>" }, bob.token);
+const seenByAnn = (await call("POST", "/presence", { game: "" }, ann.token)).friends[0];
+check("friends see what each other plays", seenByAnn.name === "Bob" && seenByAnn.online === true && seenByAnn.game === "Rocket League b");
+sql.prepare("UPDATE users SET online = 0 WHERE name = 'Bob'").run();
+const gone = (await call("POST", "/presence", { game: "" }, ann.token)).friends[0];
+check("someone who closed the app shows as offline with no game", gone.online === false && gone.game === "");
+check("unknown names, yourself and repeats are refused", (await call("POST", "/friends/request", { name: "nobody_here" }, ann.token)).status === 404
+  && (await call("POST", "/friends/request", { name: "ANN" }, ann.token)).status === 400 && (await call("POST", "/friends/request", { name: "bob" }, ann.token)).status === 409
+  && (await call("POST", "/presence", { game: "x" })).status === 401);
+check("removing a friend removes both sides", (await call("POST", "/friends/remove", { name: "bob" }, ann.token)).friends.length === 0
+  && (await call("POST", "/presence", { game: "" }, bob.token)).friends.length === 0);
 process.exit(failed ? 1 : 0);

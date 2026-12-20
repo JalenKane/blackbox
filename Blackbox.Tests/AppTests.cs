@@ -235,6 +235,11 @@ static class AppTests
         var releases = """[{"tag_name":"v2.0.0","body":"Two.\n\nDownload STXCORE-Setup.exe. (BLACKBOX-Setup.exe is the same file, kept so older versions can update.)"},{"tag_name":"v1.5.0","body":"Mid."},{"tag_name":"v1.0.0","body":"One."},{"tag_name":"v3.0.0","body":"Future."}]""";
         Check("what's new lists only what changed since last time", ReleaseNotes.Since(releases, "1.0.0", new Version(2, 0, 0, 0)).Select(r => r.Notes).SequenceEqual(["Two.", "Mid."])
             && ReleaseNotes.Since(releases, "", new Version(2, 0, 0, 0)) is [{ Notes: "Two." }]);
+        var news = new FriendNews();
+        var first = news.Update(new([new("sam", true, "Fortnite"), new("kim", true, "")], ["lee"], []));
+        var next = news.Update(new([new("sam", true, "Fortnite"), new("kim", true, "Rocket League")], ["lee"], []));
+        var quiet = news.Update(new([new("sam", false, ""), new("kim", true, "Rocket League")], [], []));
+        Check("a pop-up only when a friend starts something new", first is ["lee wants to be your friend"] && next is ["kim is playing Rocket League"] && quiet.Count == 0);
         Directory.Delete(dir, true);
     }
 }

@@ -17,7 +17,7 @@ public sealed class AccountProblem(string message) : Exception(message);
 /// Signing in to STXCORE. The password never leaves this PC: a slow hash of it is sent. After the first
 /// sign-in only a session token is kept, encrypted for this Windows account.
 /// </summary>
-public static class Account
+public static partial class Account
 {
     /// <summary>The address of the accounts service. Empty switches sign-in off altogether.</summary>
     public const string Server = "https://stxcore-accounts.stxtic.workers.dev";

@@ -128,6 +128,16 @@ public sealed class AppSettings
     public bool ShareGame { get; set; } = true;
     public bool FriendAlerts { get; set; } = true;
     public bool TourSeen { get; set; }
+    public bool DeadzoneOn { get; set; }
+    public bool DeadzoneOnlyInGame { get; set; }
+    public OverlayPosition DeadzonePosition { get; set; } = OverlayPosition.TopRight;
+    /// <summary>True once it has been dragged somewhere of its own.</summary>
+    public bool DeadzoneCustom { get; set; }
+    public double DeadzoneX { get; set; }
+    public double DeadzoneY { get; set; }
+    public double DeadzoneScale { get; set; } = 1;
+    /// <summary>0 both sticks, 1 the left one, 2 the right one.</summary>
+    public int DeadzoneSticks { get; set; }
     public Dictionary<string, GameSetting> GameSettings { get; set; } = [];
     public bool GameSummary { get; set; } = true;
     public string SeenVersion { get; set; } = "";

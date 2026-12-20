@@ -207,7 +207,7 @@ public sealed class OverlaysPage : ScrollViewer
 {
 
 
-    public OverlaysPage(PerformanceService service, MusicOverlay music, CrosshairOverlay crosshair, Func<uint, uint, bool> setHideKey, Func<bool, uint, uint, bool> setVolumeKey, MusicKeys musicKeys)
+    public OverlaysPage(PerformanceService service, MusicOverlay music, CrosshairOverlay crosshair, Func<uint, uint, bool> setHideKey, Func<bool, uint, uint, bool> setVolumeKey, MusicKeys musicKeys, DeadzoneOverlay deadzone)
     {
         VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
         Margin = new Thickness(26, 18, 8, 12);
@@ -296,6 +296,7 @@ public sealed class OverlaysPage : ScrollViewer
         var tabs = new Dictionary<string, UIElement>
         {
             ["Crosshair"] = Ui.Stack(Ui.Card(CrosshairEditor.Build(settings, crosshair))),
+            ["Deadzone"] = Ui.Stack(Ui.Card(deadzone.Editor())),
             ["FPS"] = Ui.Stack(Ui.Card(overlay)),
             ["Music"] = Ui.Stack(Ui.Card(player), Ui.Card(musicKeys.Editor()), Ui.Card(Ui.Stack(VolumeKey(true), VolumeKey(false))), Account.IsAdmin ? Ui.Card(spotify) : new Grid()),
             ["Hide key"] = Ui.Stack(Ui.Card(Hotkeys.Editor("Hide all overlays", "Press this at any time, also in a game, to hide or show every overlay.",

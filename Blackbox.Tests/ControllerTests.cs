@@ -59,6 +59,10 @@ static class ControllerTests
         var (px, py) = Transform.Stick(0.3f, 0.21f, hybrid);
         Check("hybrid has a square dead middle and a round edge", Transform.Stick(0.19f, 0.19f, hybrid) == (0, 0)
             && Near(ha, 0.5) && Near(Math.Sqrt(hx * hx + hy * hy), 1) && px > 0 && Near(py / px, 0.7));
+        var hexagon = new StickSettings { Inner = 0.2, Outer = 0.1, Shape = DeadzoneShape.Hexagon };
+        var (gx, gy) = Transform.Stick(0.6365f, 0.6365f, hexagon);
+        Check("hexagon: flat top, points at the sides, round edge", Transform.Stick(0, 0.19f, hexagon) == (0, 0) && Transform.Stick(0, 0.21f, hexagon).Y > 0
+            && Transform.Stick(0.22f, 0, hexagon) == (0, 0) && Transform.Stick(0.24f, 0, hexagon).X > 0 && Near(Math.Sqrt(gx * gx + gy * gy), 1));
         var (sx, sy) = Transform.Stick(0.6f, 0.3f, square);
         Check("square keeps direction", Near(sx, 0.5) && Near(sy, 0.25));
         var (cx, cy) = Transform.Stick(0.6f, -0.15f, cross);

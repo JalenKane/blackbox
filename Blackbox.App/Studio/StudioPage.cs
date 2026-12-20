@@ -213,7 +213,7 @@ public sealed class StudioPage : DockPanel
             void Changed() { curve.Update(s); Touch(); }
             var body = Ui.Stack(Ui.Label(title, 14, bold: true), Ui.Row(plot, curve), value,
                 Ui.Label("Deadzone shape"),
-                Ui.Combo(new[] { ("Circle", DeadzoneShape.Circle), ("Square", DeadzoneShape.Square), ("Hybrid", DeadzoneShape.Hybrid), ("Cross", DeadzoneShape.SnapCross) }, s.Shape, v => { s.Shape = v; Commit(); Render(); }),
+                Ui.Combo(new[] { ("Circle", DeadzoneShape.Circle), ("Square", DeadzoneShape.Square), ("Hybrid", DeadzoneShape.Hybrid), ("Hexagon", DeadzoneShape.Hexagon), ("Cross", DeadzoneShape.SnapCross) }, s.Shape, v => { s.Shape = v; Commit(); Render(); }),
                 Ui.Slider("Inner deadzone", s.Inner, 0, 0.6, v => { s.Inner = v; Changed(); }),
                 Ui.Slider("Outer deadzone", s.Outer, 0, 0.9, v => { s.Outer = v; Changed(); }),
                 Ui.Slider("Sensitivity", s.Sensitivity, 0.25, 2, v => { s.Sensitivity = v; Changed(); }),

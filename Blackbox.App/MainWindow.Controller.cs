@@ -22,6 +22,7 @@ public partial class MainWindow
     private CrosshairOverlay _crosshair = null!;
     private StorePage _store = null!;
     private FriendsService? _friends;
+    private DeadzoneOverlay _deadzone = null!;
     private SoundService _soundboard = null!;
     private MusicKeys _musicKeys = null!;
     private DisplayPage _display = null!;
@@ -42,7 +43,10 @@ public partial class MainWindow
         PerformanceHost.Content = new PerformancePage(_performance, _stats);
         _crosshair = new CrosshairOverlay(_settings);
         _musicKeys = new MusicKeys(_settings, _music);
-        OverlaysHost.Content = new OverlaysPage(_performance, _music, _crosshair, SetHideKey, SetVolumeKey, _musicKeys);
+        _deadzone = new DeadzoneOverlay(_settings, () => (
+            _controllers.Engine.Devices.Count > 0 ? _controllers.Engine.Devices[0].Read() : default,
+            (_controllers.Session.Active ?? _controllers.Store.Config.Profiles.FirstOrDefault())?.Tuning ?? new Blackbox.Core.Controllers.Tuning()));
+        OverlaysHost.Content = new OverlaysPage(_performance, _music, _crosshair, SetHideKey, SetVolumeKey, _musicKeys, _deadzone);
         _captures = new CaptureService(_settings);
         CapturesHost.Content = new CapturesPage(_captures, _settings, SetClipKey, SetShotKey);
         var storage = new StoragePage(() => _games);
@@ -74,6 +78,7 @@ public partial class MainWindow
             _performance.SetRunning(running, processes);
             _captures.SetGame(running.Count > 0 ? running[0].Title : null);
             _crosshair.SetRunning(running.Count > 0);
+            _deadzone.SetRunning(running.Count > 0);
             GameChanged(running.Select(r => (r.Key, r.Title)).ToList());
             _friends?.Playing(running.Count > 0 ? running[0].Title : "");
             RequireUpdate();
@@ -91,6 +96,7 @@ public partial class MainWindow
             _performance.Start();
             _music.Apply();
             _crosshair.Apply();
+            _deadzone.Apply();
             Recorder.StopOrphans();
             RegisterHideKey();
             _soundboard.Attach(this);
@@ -118,6 +124,7 @@ public partial class MainWindow
                     OverlayState.Hidden = !OverlayState.Hidden;
                     _music.ApplyHidden();
                     _crosshair.Apply();
+                    _deadzone.Apply();
                     break;
                 case ClipKeyId: _ = _captures.SaveClip(); break;
                 case ShotKeyId: _captures.Screenshot(); break;
@@ -278,6 +285,7 @@ public partial class MainWindow
         _crosshair.Dispose();
         _soundboard.Dispose();
         _friends?.Dispose();
+        _deadzone.Dispose();
         if (!_preview) Display.Restore();
         _musicKeys.Dispose();
         if (!_preview) _controllers.Dispose();

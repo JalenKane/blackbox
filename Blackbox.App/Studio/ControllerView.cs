@@ -348,6 +348,21 @@ public sealed class StickPlot : FrameworkElement
             dc.DrawEllipse(null, full, c, outer, outer);
             dc.DrawEllipse(dead, deadEdge, c, inner, inner);
         }
+        else if (_settings.Shape == DeadzoneShape.Hexagon)
+        {
+            dc.DrawEllipse(null, full, c, outer, outer);
+            var reach = inner * 2 / Math.Sqrt(3); // middle to a point
+            Point Corner(int i) => new(c.X + reach * Math.Cos(i * Math.PI / 3), c.Y + reach * Math.Sin(i * Math.PI / 3));
+            var hexagon = new StreamGeometry();
+            using (var g = hexagon.Open())
+            {
+                g.BeginFigure(Corner(0), true, true);
+                g.PolyLineTo([.. Enumerable.Range(1, 5).Select(Corner)], true, false);
+            }
+            dc.PushClip(new EllipseGeometry(c, r, r));
+            dc.DrawGeometry(dead, deadEdge, hexagon);
+            dc.Pop();
+        }
         else if (_settings.Shape == DeadzoneShape.Hybrid)
         {
             dc.DrawEllipse(null, full, c, outer, outer);

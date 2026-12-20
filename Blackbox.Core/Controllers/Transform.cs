@@ -47,9 +47,11 @@ public static class Transform
         }
         // Hybrid: a square dead area in the middle, a perfect circle at the edge. The response starts at the
         // square's side in whatever direction the stick points and is full on the same circle all the way round.
-        if (s.Shape == DeadzoneShape.Hybrid)
+        // Hexagon works the same way, with a six-sided dead area that has a flat top and bottom.
+        if (s.Shape is DeadzoneShape.Hybrid or DeadzoneShape.Hexagon)
         {
-            var side = Math.Max(Math.Abs(x), Math.Abs(y));
+            var side = s.Shape == DeadzoneShape.Hybrid ? Math.Max(Math.Abs(x), Math.Abs(y))
+                : Math.Max(Math.Abs(y), Math.Abs(x) * 0.8660254 + Math.Abs(y) * 0.5);
             var length = Math.Sqrt(x * x + y * y);
             if (length < 1e-6 || side <= s.Inner) return (0, 0);
             var scale = Magnitude(Math.Min(length, 1), s, s.Inner * length / side) / length;

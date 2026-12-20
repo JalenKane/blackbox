@@ -261,12 +261,12 @@ public sealed class FriendsService : IDisposable
         var news = _news.Update(list);
         if (news.Count > 0 && _settings.FriendAlerts && !Quiet) Toast.Show("Friends", string.Join("\n", news.Take(4)));
         if (!Quiet) foreach (var who in _news.NewRequests) RequestPopup.Add(this, who);
-        foreach (var u in (list.Unread ?? []).Where(u => MessageAlerts && !ChatWindow.IsOpen(u.From) && ChatPane.Viewing != u.From && u.Id > _announced.GetValueOrDefault(u.From)))
+        foreach (var u in (list.Unread ?? []).Where(u => MessageAlerts && !ChatWindow.IsOpen(u.From) && !ChatPane.Reading(u.From) && u.Id > _announced.GetValueOrDefault(u.From)))
         {
             _announced[u.From] = u.Id;
             MessagePopup.Show(this, u.From, u.From, u.Text);
         }
-        foreach (var g in (list.Groups ?? []).Where(g => MessageAlerts && g.Unread > 0 && !ChatWindow.IsOpen(ChatWindow.KeyOf(g.Id)) && ChatPane.Viewing != ChatWindow.KeyOf(g.Id) && g.LastId > _announced.GetValueOrDefault(ChatWindow.KeyOf(g.Id))))
+        foreach (var g in (list.Groups ?? []).Where(g => MessageAlerts && g.Unread > 0 && !ChatWindow.IsOpen(ChatWindow.KeyOf(g.Id)) && !ChatPane.Reading(ChatWindow.KeyOf(g.Id)) && g.LastId > _announced.GetValueOrDefault(ChatWindow.KeyOf(g.Id))))
         {
             _announced[ChatWindow.KeyOf(g.Id)] = g.LastId;
             MessagePopup.Show(this, ChatWindow.KeyOf(g.Id), g.From, g.Text, g.Name);

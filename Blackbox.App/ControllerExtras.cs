@@ -21,6 +21,9 @@ public partial class MainWindow
     private void StartControllerExtras()
     {
         ApplyShortcuts();
+        // coming back to the window shows what arrived while it was away
+        Activated += (_, _) => ChatPane.Nudge();
+        StateChanged += (_, _) => { if (WindowState != WindowState.Minimized) ChatPane.Nudge(); };
         _padKeys.Tick += (_, _) =>
         {
             if (!_settings.PadShortcutsOn || _controllers.Engine.Devices.Count == 0) return;

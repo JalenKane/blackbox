@@ -22,6 +22,12 @@ public sealed class ChatPane : DockPanel
     /// <summary>The conversation on screen right now, so a toast is not shown for what is already being read.</summary>
     public static string? Viewing { get; set; }
 
+    /// <summary>True only while the STXCORE window is open, in front and in use. A chat on a minimized or background window is not being read.</summary>
+    public static bool Foreground => Application.Current?.MainWindow is { IsVisible: true, IsActive: true, WindowState: not WindowState.Minimized };
+
+    /// <summary>Whether this conversation is being read right now.</summary>
+    public static bool Reading(string key) => Foreground && Viewing != null && Viewing.Equals(key, StringComparison.OrdinalIgnoreCase);
+
     public static void Nudge()
     {
         foreach (var pane in Live.ToList()) if (pane.IsVisible) _ = pane.Refresh();
@@ -356,7 +362,8 @@ public sealed class ChatPane : DockPanel
 
     public async Task Refresh()
     {
-        if (_busy) return;
+        // while minimized or behind a game, nothing here is being read, so the messages stay unread and a popup can say so
+        if (_busy || !Foreground) return;
         _busy = true;
         try
         {

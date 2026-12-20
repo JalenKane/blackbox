@@ -124,7 +124,7 @@ public partial class App : Application
             Log.Error(args.Exception.ToString());
             // each kind of problem is shown once; repeats only go to the log
             if (told.Count >= 3 || !told.Add(args.Exception.GetType().Name + args.Exception.Message)) return;
-            Dispatcher.BeginInvoke(() => Dialog.Info(args.Exception.Message + "\n\nDetails are in System → Diagnostics.", "Something went wrong"));
+            Dispatcher.BeginInvoke(() => Dialog.Info(args.Exception.Message + "\n\nYou can send a report from System → Report a problem.", "Something went wrong"));
         };
 
         // Sign in once. Does nothing while no accounts service is set.

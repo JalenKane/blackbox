@@ -73,7 +73,8 @@ public sealed class SettingsPage : DockPanel
             Ui.Card(Ui.Stack(Ui.Heading("Other people"),
                 Level("Voice volume", _settings.CallVolume, 200, v => _settings.CallVolume = v),
                 Ui.Check("Send my PC's sound when I share my screen", _settings.CallShareSound, v => { _settings.CallShareSound = v; _settings.Save(); }),
-                Ui.Label("With more than one screen, this may share your first screen instead of your main one.", 11, Ui.Dim))),
+                Ui.Label("With more than one screen, this may share your first screen instead of your main one.", 11, Ui.Dim),
+                Ui.Check("Show who's in the call on top of the screen", _settings.CallOverlay, v => { _settings.CallOverlay = v; _settings.Save(); }))),
             Ui.Label("These apply to your next call. In a call you can change them, deafen and mute in the call window.", 11, Ui.Dim));
         return new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(26, 18, 8, 12), Content = panel };
     }

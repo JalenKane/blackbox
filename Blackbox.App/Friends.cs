@@ -94,6 +94,25 @@ public sealed class FriendsService : IDisposable
     public int UnreadFrom(string friend) => List.Unread?.FirstOrDefault(u => u.From.Equals(friend, StringComparison.OrdinalIgnoreCase))?.Count ?? 0;
 
     public void Chat(string friend) => ChatWindow.Show(friend, () => _ = Refresh());
+    public void Chat(Group group) => ChatWindow.Show(group, () => _ = Refresh());
+    public Action<long>? CallGroup { get; set; }
+
+    /// <summary>Runs something on a group, then fetches the list again. A refusal is shown.</summary>
+    public async Task<bool> Group(Func<Task> what)
+    {
+        try
+        {
+            await what();
+            await Refresh();
+            return true;
+        }
+        catch (Exception e)
+        {
+            Log.Warn("Group: " + e.Message);
+            Dialog.Info(e is AccountProblem ? e.Message : "Could not reach the service. Check your internet.", "Groups");
+            return false;
+        }
+    }
     public Action<string>? ProfileReceived { get; set; }
     private readonly HashSet<long> _offered = [];
 
@@ -180,6 +199,11 @@ public sealed class FriendsService : IDisposable
         {
             _announced[u.From] = u.Id;
             Toast.Show(u.From, u.Text.Length > 90 ? u.Text[..90] + "\u2026" : u.Text);
+        }
+        foreach (var g in (list.Groups ?? []).Where(g => g.Unread > 0 && !ChatWindow.IsOpen(ChatWindow.KeyOf(g.Id)) && g.LastId > _announced.GetValueOrDefault(ChatWindow.KeyOf(g.Id))))
+        {
+            _announced[ChatWindow.KeyOf(g.Id)] = g.LastId;
+            Toast.Show(g.Name, g.From + ": " + (g.Text.Length > 80 ? g.Text[..80] + "\u2026" : g.Text));
         }
         foreach (var gift in (list.Gifts ?? []).Where(g => _offered.Add(g.Id))) RequestPopup.Offer(this, gift);
         Changed?.Invoke();

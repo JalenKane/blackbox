@@ -43,6 +43,7 @@ public partial class MainWindow
         };
         _calls.View = view;
         _friends.Call = name => _ = _calls.Call(name);
+        _friends.CallGroup = id => _ = _calls.CallGroup(id);
         _upload.Tick += async (_, _) => { _upload.Stop(); await Upload(); };
         _controllers.Store.Changed += () => { if (_settings.ProfileBackup && _settings.ProfilesSynced) { _upload.Stop(); _upload.Start(); } };
         _ = FirstSync();

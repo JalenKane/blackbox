@@ -8,14 +8,20 @@ namespace Blackbox.Core;
 public sealed record Friend(string Name, bool Online, string Game, long Last = 0, string Via = "", long Since = 0);
 /// <param name="Pictures">Which version of their picture each person has; no entry means no picture.</param>
 /// <param name="Mine">The version of your own picture, 0 for none.</param>
-public sealed record FriendList(List<Friend> Friends, List<string> Incoming, List<string> Outgoing, Dictionary<string, long>? Pictures = null, long Mine = 0, List<Gift>? Gifts = null, List<Unread>? Unread = null, List<string>? Blocked = null, string? Support = null, List<string>? Supporters = null);
+public sealed record FriendList(List<Friend> Friends, List<string> Incoming, List<string> Outgoing, Dictionary<string, long>? Pictures = null, long Mine = 0, List<Gift>? Gifts = null, List<Unread>? Unread = null, List<string>? Blocked = null, string? Support = null, List<string>? Supporters = null, List<Group>? Groups = null);
+
+/// <param name="Calling">Who is in this group's call right now.</param>
+/// <param name="From">Who sent the newest unread message.</param>
+public sealed record Group(long Id, string Name, List<string> Members, List<string> Calling, int Unread = 0, long LastId = 0, string From = "", string Text = "");
+
+public sealed record RoomCall(long Id, long Group, string Name, string From);
 
 /// <summary>Messages from one friend that have not been opened.</summary>
 public sealed record Unread(string From, int Count, long Id, string Text);
 
-public sealed record Message(long Id, bool Mine, string Text, long At);
+public sealed record Message(long Id, bool Mine, string Text, long At, string From = "");
 
-public sealed record IncomingCall(long Id, string From);
+public sealed record IncomingCall(long Id, string From, RoomCall? Room = null);
 
 /// <summary>A controller profile a friend has sent.</summary>
 public sealed record Gift(long Id, string From, string Label);
@@ -94,7 +100,25 @@ public static partial class Account
         var (status, text) = await Call(HttpMethod.Get, "/ring", null, Load()?.Token);
         if (status != HttpStatusCode.OK) return null;
         var call = JsonSerializer.Deserialize<IncomingCall>(text, Json)!;
-        return call.Id > 0 ? call : null;
+        return call.Id > 0 || call.Room != null ? call : null;
+    }
+
+    public static async Task CreateGroup(string name, IEnumerable<string> members) => await GroupPost("/group/create", new { name, members });
+    public static Task AddToGroup(long id, string name) => GroupPost("/group/add", new { id, name });
+    public static Task LeaveGroup(long id) => GroupPost("/group/leave", new { id });
+    public static Task SendGroupMessage(long id, string text) => GroupPost("/group/message", new { id, text });
+    public static Task<string> JoinGroupCall(long id) => CallTicket("/group/call", new { id });
+
+    public static async Task<List<Message>> GroupMessages(long id, long after)
+    {
+        var (status, body) = await Call(HttpMethod.Get, $"/group/messages?id={id}&after={after}", null, Load()?.Token);
+        return status == HttpStatusCode.OK ? JsonSerializer.Deserialize<Conversation>(body, Json)!.Messages : throw new AccountProblem(Problem(body));
+    }
+
+    private static async Task GroupPost(string path, object body)
+    {
+        var (status, text) = await Call(HttpMethod.Post, path, body, Load()?.Token);
+        if (status != HttpStatusCode.OK) throw new AccountProblem(Problem(text));
     }
 
     public static Task<FriendList> ReportPerson(string name, string reason) => FriendCall("/friends/report", new { name, reason });

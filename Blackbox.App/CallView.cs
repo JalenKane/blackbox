@@ -35,6 +35,10 @@ public sealed class CallView : IDisposable
     private WebView2? _web;
     private Window? _popped;
     private SharingBanner? _banner;
+    private readonly CallOverlay _overlay = new();
+
+    /// <summary>Show who is in the call on top of the screen.</summary>
+    public bool Overlay { get; set; } = true;
 
     /// <summary>A call has begun (true) or is gone (false), so the app can show or hide its Call page.</summary>
     public event Action<bool>? Shown;
@@ -89,6 +93,7 @@ public sealed class CallView : IDisposable
                     if (web != _web) return;
                     if (asked == "popout") Toggle();
                     else if (asked == "close") Close();
+                    else if (asked != null && asked.StartsWith("overlay:", StringComparison.Ordinal) && Overlay) _overlay.Show(asked[8..]);
                 });
             };
             _banner = new SharingBanner((int)core.BrowserProcessId, new Uri(ours).Host);
@@ -138,6 +143,7 @@ public sealed class CallView : IDisposable
         _web = null;
         _banner?.Dispose();
         _banner = null;
+        _overlay.Close();
         var window = _popped;
         _popped = null;
         if (window != null) { window.Content = null; window.Close(); }

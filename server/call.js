@@ -1,4 +1,5 @@
 import { worklet, wasm } from "./rnnoise.js";
+import { ringingRoom, roomHtml, roomCss, roomScript } from "./groups.js";
 // Voice calls between friends. The sound goes straight between the two PCs (WebRTC, encrypted);
 // this only passes along how to reach each other, rings the other person and says when a call is over.
 //
@@ -72,7 +73,8 @@ export async function callApp(request, path, body, db, me, pair, validName) {
   if (path === "/ring" && request.method === "GET") {
     const call = await db.prepare("SELECT id, caller FROM calls WHERE callee = ? AND answered = 0 AND ended = 0 AND at >= ? ORDER BY id DESC LIMIT 1")
       .bind(me.name, now() - RING).first();
-    return reply(200, call ? { id: call.id, from: call.caller } : { id: 0, from: "" });
+    if (call) return reply(200, { id: call.id, from: call.caller });
+    return reply(200, { id: 0, from: "", room: await ringingRoom(db, me.name) });
   }
   if ((path === "/call/answer" || path === "/call/decline") && request.method === "POST") {
     const call = await db.prepare("SELECT id FROM calls WHERE id = ? AND callee = ? AND answered = 0 AND ended = 0").bind(Number(body.id) || 0, me.name).first();
@@ -112,7 +114,6 @@ const html = `<!doctype html>
 <div id="app">
   <main>
     <div id="stage">
-      <p class="kind">VOICE CALL <span></span> SECURE</p>
       <div id="videos" hidden>
         <div id="screenBox" hidden>
           <video id="theirScreen" autoplay playsinline muted></video>
@@ -399,6 +400,7 @@ function loudnessOf(analyser) {
 
 // a ring lights up round whoever is talking; it stays a moment so it doesn't flicker between words
 const spoke = [0, 0];
+let told = "", mine_name = "";
 function ring(who, level, elements) {
   if (level > 0.06) spoke[who] = Date.now();
   for (const id of elements) $(id).classList.toggle("talking", Date.now() - spoke[who] < 350);
@@ -410,6 +412,11 @@ function draw() {
   $("inLevel").textContent = "Input level: " + Math.round(mine * 100) + "%";
   ring(0, mine, ["myFace", "myVideo"]);
   ring(1, loudnessOf(theirLevel), ["face", "theirCam"]);
+  if (!app || !connectedAt) return;
+  const shown = [[ $("myFace"), mine_name ], [ $("face"), other ]].map(([face, name]) =>
+    ({ n: name, t: face.classList.contains("talking"), p: (face.querySelector("img")?.src.split(",")[1]) || "" }));
+  const text = JSON.stringify(shown);
+  if (text !== told) { told = text; app.postMessage("overlay:" + text); }
 }
 const drawing = setInterval(draw, 80);
 
@@ -601,6 +608,7 @@ function finish(text, tell) {
   $("stage").classList.remove("video");
   $("face").className = "";
   label("hangup", "Close");
+  if (app) app.postMessage("overlay:[]");
   say(text);
   // an ordinary ending closes the window; a problem stays up to be read
   if (["Call ended.", "No answer.", "They did not answer."].includes(text)) setTimeout(leave, 1200);
@@ -672,6 +680,7 @@ async function start() {
     image.src = "data:image/jpeg;base64," + first.picture;
     $("face").replaceChildren(image);
   }
+  mine_name = first.me || "You";
   $("myFace").textContent = (first.me || "?").slice(0, 1).toUpperCase();
   if (first.mine) {
     const image = new Image();
@@ -957,6 +966,9 @@ class Gate extends AudioWorkletProcessor {
 registerProcessor("gate", Gate);`;
 
 const files = {
+  "/room": [roomHtml, "text/html; charset=utf-8"],
+  "/room.css": [roomCss, "text/css; charset=utf-8"],
+  "/room-app.js": [roomScript, "text/javascript; charset=utf-8"],
   "/call-gate.js": [gate, "text/javascript; charset=utf-8"],
   "/call-rnnoise.js": [worklet, "text/javascript; charset=utf-8"],
   "/rnnoise.wasm": [wasm, "application/wasm"],

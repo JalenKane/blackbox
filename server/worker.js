@@ -2,6 +2,7 @@
 // The owner's username is the variable ADMIN_NAME: whoever registers that name is the admin, so register it first.
 // The app never sends a password: it sends a slow hash of it ("key"), which is hashed again here.
 
+import { groupApp, groupsFor, roomWindow } from "./groups.js";
 import { ownerFile } from "./owner.js";
 import { callFile, callWindow, callApp } from "./call.js";
 import { Hub, tell, connected, connect } from "./hub.js";
@@ -45,6 +46,7 @@ async function friends(db, me, env) {
       list.friends.push({ name: r.name, online, game: online ? r.game : "", via: online && r.game ? r.via : "", since: online && r.game ? r.since : 0, last: online ? 0 : r.online || r.seen });
     }
   }
+  list.groups = await groupsFor(db, me);
   return reply(200, list);
 }
 const TRIES = 20; // per address, per ten minutes
@@ -111,7 +113,7 @@ export default {
     }
     if (request.method === "POST") {
       const text = await request.text();
-      if (text.length > (path === "/avatar" ? BIGGEST_PICTURE + 100 : path === "/report" ? 80000 : path === "/sync" ? 250000 : path === "/gift" ? 30000 : path === "/call/signal" ? 25000 : 2000)) return fail(413, "Too much data.");
+      if (text.length > (path === "/avatar" ? BIGGEST_PICTURE + 100 : path === "/report" ? 80000 : path === "/sync" ? 250000 : path === "/gift" ? 30000 : path === "/call/signal" || path === "/room/signal" ? 25000 : 2000)) return fail(413, "Too much data.");
       try { body = JSON.parse(text || "{}") || {}; } catch { return fail(400, "Bad request."); }
     }
 
@@ -157,6 +159,7 @@ export default {
     }
 
     if (path === "/call/state" || path === "/call/signal" || path === "/call/end") return callWindow(request, path, body, db);
+    if (path.startsWith("/room/")) return roomWindow(request, path, body, db);
 
     const me = await who(db, request);
     if (!me) return fail(401, "Please sign in again.");
@@ -235,6 +238,8 @@ export default {
       if (path === "/call/start" && result.ok) await tell(env, [body.to], "ring");
       return result;
     }
+
+    if (path.startsWith("/group/")) return groupApp(request, path, body, db, me, pair, validName, tell, env);
 
     if (path === "/message" && request.method === "POST") {
       const { to } = body;
@@ -433,6 +438,7 @@ export default {
       if (path === "/admin/delete") {
         await db.prepare("DELETE FROM users WHERE name = ?").bind(body.name).run();
         await db.prepare("DELETE FROM friends WHERE low = ? OR high = ?").bind(body.name, body.name).run();
+        await db.prepare("DELETE FROM group_members WHERE name = ?").bind(body.name).run();
         await db.prepare("DELETE FROM avatars WHERE name = ?").bind(body.name).run();
         await db.prepare("DELETE FROM reports WHERE name = ?").bind(body.name).run();
         await db.prepare("DELETE FROM sync WHERE name = ?").bind(body.name).run();

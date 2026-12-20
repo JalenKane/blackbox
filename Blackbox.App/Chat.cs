@@ -13,7 +13,8 @@ public sealed class ChatWindow : Window
 {
     private static readonly Dictionary<string, ChatWindow> Open = new(StringComparer.OrdinalIgnoreCase);
 
-    private readonly string _friend;
+    private readonly Func<string, Task> _send;
+    private readonly Func<long, Task<List<Message>>> _fetch;
     private readonly StackPanel _lines = new();
     private readonly ScrollViewer _scroll;
     private readonly TextBlock _note = Ui.Label("", 12, Ui.Warn);
@@ -30,10 +31,19 @@ public sealed class ChatWindow : Window
     }
 
     public static void Show(string friend, Action read)
+        => Show(friend, friend, text => Account.SendMessage(friend, text), after => Account.Messages(friend, after), read);
+
+    /// <summary>A group's chat. Its key cannot be a username, so it never meets a friend's window.</summary>
+    public static void Show(Group group, Action read)
+        => Show(KeyOf(group.Id), group.Name, text => Account.SendGroupMessage(group.Id, text), after => Account.GroupMessages(group.Id, after), read);
+
+    public static string KeyOf(long group) => "#" + group;
+
+    private static void Show(string friend, string title, Func<string, Task> send, Func<long, Task<List<Message>>> fetch, Action read)
     {
         if (!Open.TryGetValue(friend, out var window))
         {
-            window = new ChatWindow(friend);
+            window = new ChatWindow(title, send, fetch);
             Open[friend] = window;
             window.Closed += (_, _) => { window._timer.Stop(); Open.Remove(friend); read(); };
         }
@@ -42,10 +52,10 @@ public sealed class ChatWindow : Window
         window.Activate();
     }
 
-    private ChatWindow(string friend)
+    private ChatWindow(string title, Func<string, Task> deliver, Func<long, Task<List<Message>>> fetch)
     {
-        _friend = friend;
-        Title = friend + " - STXCORE";
+        (_send, _fetch) = (deliver, fetch);
+        Title = title + " - STXCORE";
         Width = 380;
         Height = 520;
         MinWidth = 300;
@@ -65,7 +75,7 @@ public sealed class ChatWindow : Window
             box.Clear();
             try
             {
-                await Account.SendMessage(_friend, text);
+                await _send(text);
                 _note.Text = "";
                 await Refresh();
             }
@@ -102,7 +112,7 @@ public sealed class ChatWindow : Window
         _busy = true;
         try
         {
-            var fresh = await Account.Messages(_friend, _last);
+            var fresh = await _fetch(_last);
             foreach (var message in fresh.Where(m => m.Id > _last))
             {
                 _lines.Children.Add(Bubble(message));
@@ -125,9 +135,11 @@ public sealed class ChatWindow : Window
         var text = new TextBlock { Text = message.Text, TextWrapping = TextWrapping.Wrap, FontSize = 13, Foreground = Brushes.White };
         var when = Ui.Label(DateTimeOffset.FromUnixTimeSeconds(message.At).LocalDateTime.ToString("h:mm tt"), 9, Ui.Brush("#B9C0D4"));
         when.HorizontalAlignment = message.Mine ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+        var words = message.Mine || message.From.Length == 0 ? Ui.Stack(text, when)
+            : Ui.Stack(Ui.Label(message.From, 11, Ui.Brush("#A995FF"), bold: true), text, when);
         return new Border
         {
-            Child = Ui.Stack(text, when), CornerRadius = new CornerRadius(12), Padding = new Thickness(11, 7, 11, 5), MaxWidth = 260,
+            Child = words, CornerRadius = new CornerRadius(12), Padding = new Thickness(11, 7, 11, 5), MaxWidth = 260,
             Margin = new Thickness(0, 0, 0, 6), Background = message.Mine ? Ui.Brush("#4A3A99") : Ui.Brush("#1B1F2A"),
             HorizontalAlignment = message.Mine ? HorizontalAlignment.Right : HorizontalAlignment.Left,
         };

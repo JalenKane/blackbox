@@ -15,7 +15,7 @@ public sealed class FriendsPage : ScrollViewer
 
     private readonly FriendsService _service;
     private readonly ContentControl _hero = new() { Focusable = false }, _me = new() { Focusable = false };
-    private readonly StackPanel _requests = new(), _online = new(), _all = new(), _blocked = new();
+    private readonly StackPanel _requests = new(), _online = new(), _all = new(), _blocked = new(), _groups = new();
     private readonly Border _requestsCard, _blockedCard;
     private readonly TextBlock _note = Ui.Label("", 12, Ui.Accent), _pictureNote = Ui.Label("", 12, Ui.Accent);
     private readonly TextBox _search, _name;
@@ -69,12 +69,20 @@ public sealed class FriendsPage : ScrollViewer
         glyph.Margin = new Thickness(0, 0, 16, 0);
         var title = new StackPanel { Orientation = Orientation.Horizontal, Children = { glyph, Ui.Stack(Ui.Label("Add a friend", 15, Brushes.White, bold: true), Ui.Label("Send a friend request to someone.", 12, Ui.Dim)) } };
 
-        Content = Column(Ui.Stack(header, _pictureNote, _hero, _requestsCard, _online, _all,
+        var newGroup = Action("\uE710", "New group", NewGroup, true);
+        newGroup.HorizontalAlignment = HorizontalAlignment.Left;
+        newGroup.Margin = new Thickness(0, 8, 0, 0);
+        var groups = Panel(Ui.Stack(Ui.Heading("Groups"), _groups, newGroup));
+
+        Content = Column(Ui.Stack(header, _pictureNote, _hero, _requestsCard, groups, _online, _all,
             Panel(Ui.Stack(title, entry, _note)),
             Panel(Ui.Stack(
                 Ui.Check("Let my friends see what I'm playing", settings.ShareGame, v => { settings.ShareGame = v; settings.Save(); _ = service.Refresh(); }),
                 Ui.Check("Pop up when a friend starts a game", settings.FriendAlerts, v => { settings.FriendAlerts = v; settings.Save(); }))),
             _blockedCard));
+        service.Changed += RenderGroups;
+        IsVisibleChanged += (_, _) => { if (IsVisible) RenderGroups(); };
+        RenderGroups();
         service.Changed += Render;
         IsVisibleChanged += (_, _) => { if (IsVisible) { Render(); _ = service.Refresh(); } };
         Render();
@@ -291,6 +299,84 @@ public sealed class FriendsPage : ScrollViewer
         card.Background = new LinearGradientBrush(((SolidColorBrush)Ui.Brush("#17132E")).Color, ((SolidColorBrush)Ui.Brush("#2B1B6B")).Color, 0);
         card.BorderBrush = Ui.Brush("#3A2B78");
         return card;
+    }
+
+    private void RenderGroups()
+    {
+        _groups.Children.Clear();
+        var groups = _service.List.Groups ?? [];
+        if (groups.Count == 0) _groups.Children.Add(Ui.Label("Make a group to chat and call with several friends at once.", 12, Ui.Dim));
+        foreach (var group in groups)
+        {
+            var words = Ui.Stack(Ui.Label(group.Name, 15, Brushes.White, bold: true),
+                Ui.Label(group.Calling.Count > 0 ? "In a call: " + string.Join(", ", group.Calling) : string.Join(", ", group.Members), 12, group.Calling.Count > 0 ? Ui.Good : Ui.Dim));
+            words.VerticalAlignment = VerticalAlignment.Center;
+            var right = new StackPanel { Orientation = Orientation.Horizontal };
+            right.Children.Add(Action("\uE717", group.Calling.Count > 0 ? "Join" : "Call", () => _service.CallGroup?.Invoke(group.Id), group.Calling.Count > 0));
+            right.Children.Add(Action("\uE8F2", group.Unread > 0 ? $"Message ({group.Unread})" : "Message", () => _service.Chat(group), group.Unread > 0));
+            Button more = null!;
+            more = Round("\uE712", "More for " + group.Name, () => Menu(more,
+                ("Add a friend to it", () => AddTo(group)),
+                ("Leave group", () =>
+                {
+                    if (Dialog.Ask($"Leave {group.Name}?", "Someone in it would have to add you again.", "Leave", "Cancel", careful: true))
+                        _ = _service.Group(() => Account.LeaveGroup(group.Id));
+                })));
+            right.Children.Add(more);
+            var row = new DockPanel { Margin = new Thickness(0, 6, 0, 6) };
+            DockPanel.SetDock(right, Dock.Right);
+            row.Children.Add(right);
+            row.Children.Add(words);
+            _groups.Children.Add(row);
+        }
+    }
+
+    private static Window Small(string title, UIElement content)
+    {
+        var window = new Window
+        {
+            Title = title, Width = 340, SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize,
+            WindowStartupLocation = WindowStartupLocation.CenterScreen, Background = Ui.Brush("#0E0D14"), Foreground = Brushes.White,
+            FontFamily = new FontFamily("Segoe UI Variable Display, Segoe UI"), Content = new Border { Padding = new Thickness(20), Child = content },
+        };
+        Ui.DarkTitle(window);
+        return window;
+    }
+
+    private void NewGroup()
+    {
+        var friends = _service.List.Friends;
+        if (friends.Count == 0) { Dialog.Info("Add a friend first, then you can make a group.", "Groups"); return; }
+        var name = Field(30);
+        var picked = friends.Select(f => new CheckBox { Content = f.Name, Foreground = Brushes.White, Margin = new Thickness(0, 4, 0, 4) }).ToList();
+        var list = new StackPanel();
+        foreach (var box in picked) list.Children.Add(box);
+        var note = Ui.Label("", 12, Ui.Accent);
+        Window window = null!;
+        var make = Ui.Button("Make group", async () =>
+        {
+            var members = picked.Where(b => b.IsChecked == true).Select(b => (string)b.Content).ToList();
+            if (name.Text.Trim().Length == 0 || members.Count == 0) { note.Text = "Give it a name and pick at least one friend."; return; }
+            if (await _service.Group(() => Account.CreateGroup(name.Text.Trim(), members))) window.Close();
+        }, true, 38);
+        window = Small("New group", Ui.Stack(Hinted(name, "Group name"),
+            new ScrollViewer { MaxHeight = 260, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = list, Margin = new Thickness(0, 10, 0, 10) }, note, make));
+        window.ShowDialog();
+    }
+
+    private void AddTo(Group group)
+    {
+        var others = _service.List.Friends.Where(f => !group.Members.Contains(f.Name, StringComparer.OrdinalIgnoreCase)).ToList();
+        if (others.Count == 0) { Dialog.Info("All your friends are already in it.", "Groups"); return; }
+        var list = new StackPanel();
+        Window window = null!;
+        foreach (var friend in others)
+            list.Children.Add(Ui.Button(friend.Name, async () =>
+            {
+                if (await _service.Group(() => Account.AddToGroup(group.Id, friend.Name))) window.Close();
+            }, false, 36));
+        window = Small("Add to " + group.Name, new ScrollViewer { MaxHeight = 320, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = list });
+        window.ShowDialog();
     }
 
     private void Profile(Friend friend)

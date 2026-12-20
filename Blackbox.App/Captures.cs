@@ -241,7 +241,7 @@ public sealed class CapturesPage : ScrollViewer
                 .SelectMany(f => new DirectoryInfo(f).GetFiles()).Where(f => f.Extension is ".mp4" or ".png")
                 .OrderByDescending(f => f.LastWriteTime).Take(48).ToList();
             if (files.Count == 0) gallery.Children.Add(Ui.Label("Nothing captured yet.", color: Ui.Dim));
-            foreach (var file in files) gallery.Children.Add(Tile(file));
+            foreach (var file in files) gallery.Children.Add(Tile(file, Gallery));
         }
 
         void Apply() { settings.Save(); _ = captures.Restart(); Status(); }
@@ -315,7 +315,7 @@ public sealed class CapturesPage : ScrollViewer
         Status();
     }
 
-    private static UIElement Tile(FileInfo file)
+    private static UIElement Tile(FileInfo file, Action removed)
     {
         var clip = file.Extension == ".mp4";
         ImageSource? picture = null;
@@ -339,7 +339,7 @@ public sealed class CapturesPage : ScrollViewer
 
         var button = new Button
         {
-            Style = (Style)Application.Current.Resources["Ghost"], Height = double.NaN, Margin = new Thickness(0, 0, 10, 10), ToolTip = "Open",
+            Style = (Style)Application.Current.Resources["Ghost"], Height = double.NaN, Margin = new Thickness(0, 0, 10, 6), ToolTip = "Open",
             Content = Ui.Stack(view, Ui.Label(Path.GetFileNameWithoutExtension(file.Name), 10),
                 Ui.Label($"{(clip ? "Clip" : "Screenshot")} · {file.Length / 1048576.0:0.0} MB", 10, Ui.Dim))
         };
@@ -349,6 +349,20 @@ public sealed class CapturesPage : ScrollViewer
             try { Process.Start(new ProcessStartInfo(file.FullName) { UseShellExecute = true })?.Dispose(); }
             catch (Exception e) when (e is System.ComponentModel.Win32Exception or FileNotFoundException) { Dialog.Info(e.Message); }
         };
-        return button;
+        var delete = Ui.Button("Delete", () =>
+        {
+            var what = clip ? "clip" : "screenshot";
+            if (!Dialog.Ask($"Delete this {what}?", $"{file.Name}\n\nIt is removed from this PC for good. It does not go to the Recycle Bin and can't be brought back.", "Delete for good", "Cancel", careful: true)) return;
+            try { File.Delete(file.FullName); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Log.Warn("Deleting a capture: " + e.Message);
+                Dialog.Info("It could not be deleted. Close any video player or app that has it open, then try again.", "Not deleted");
+            }
+            removed();
+        });
+        delete.HorizontalAlignment = HorizontalAlignment.Center;
+        delete.Margin = new Thickness(0, 0, 10, 14);
+        return Ui.Stack(button, delete);
     }
 }

@@ -42,6 +42,7 @@ public partial class MainWindow : Window
         _logos = _library.Providers.ToDictionary(p => p.Platform, p => Card.ExeIcon(p.Find().ExePath));
         BuildFilters();
         InitControllers(screenshot != null);
+        AddSocialButtons();
 
         _monitor = new LibraryMonitor(_library);
         _monitor.Refreshed += (games, running) => Dispatcher.BeginInvoke(() => Apply(games, running));

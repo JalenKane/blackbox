@@ -128,7 +128,7 @@
     </Border>
 
     <DockPanel x:Name="LibraryView" Grid.Column="1" Margin="26,20,8,0">
-      <Grid DockPanel.Dock="Top" Margin="0,0,18,14">
+      <Grid DockPanel.Dock="Top" Margin="0,0,108,14">
         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <Border CornerRadius="9" Background="#11141C" BorderBrush="#1F2431" BorderThickness="1" Height="38">
           <Grid>

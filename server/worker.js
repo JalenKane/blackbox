@@ -25,6 +25,11 @@ async function friends(db, me, env) {
   const gifts = await db.prepare("SELECT id, sender, label FROM gifts WHERE recipient = ? ORDER BY id").bind(me).all();
   list.gifts = gifts.results.map((g) => ({ id: g.id, from: g.sender, label: g.label }));
   const unread = await db.prepare("SELECT sender, COUNT(*) AS n, MAX(id) AS id FROM messages WHERE recipient = ? AND seen = 0 GROUP BY sender").bind(me).all();
+  const link = await db.prepare("SELECT value FROM settings WHERE key = 'support'").first();
+  list.support = link ? link.value : "";
+  // who has the badge, out of yourself and the people on your list
+  const near = new Set([me, ...rows.results.map((r) => r.name)].map((n) => n.toLowerCase()));
+  list.supporters = (await db.prepare("SELECT name FROM supporters").all()).results.map((s) => s.name).filter((n) => near.has(n.toLowerCase()));
   list.blocked = (await db.prepare("SELECT blocked FROM blocks WHERE blocker = ? ORDER BY blocked").bind(me).all()).results.map((b) => b.blocked);
   list.unread = [];
   for (const u of unread.results) {
@@ -392,6 +397,22 @@ export default {
       return reply(200, {});
     }
 
+    // Where the Support button goes. Only the two tip sites are accepted, so it can never be pointed anywhere else.
+    if (request.method === "POST" && path === "/admin/support") {
+      const url = typeof body.url === "string" ? body.url.trim() : "";
+      if (url && !/^https:\/\/(ko-fi\.com|www\.buymeacoffee\.com|buymeacoffee\.com)\/[A-Za-z0-9_.-]{1,60}\/?$/.test(url)) return fail(400, "Use your Ko-fi or Buy Me a Coffee page, like https://ko-fi.com/yourname");
+      if (!url) await db.prepare("DELETE FROM settings WHERE key = 'support'").run();
+      else await db.prepare("INSERT INTO settings (key, value) VALUES ('support', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(url).run();
+      return reply(200, {});
+    }
+    if (request.method === "POST" && path === "/admin/supporter") {
+      if (!validName(body.name)) return fail(400, "Bad request.");
+      if (body.on === true) await db.prepare("INSERT OR IGNORE INTO supporters (name) VALUES (?)").bind(body.name).run();
+      else await db.prepare("DELETE FROM supporters WHERE name = ?").bind(body.name).run();
+      await tell(env, [body.name]);
+      return reply(200, {});
+    }
+
     if (request.method === "GET" && path === "/admin/stats") {
       const one = async (sql, ...values) => (await db.prepare(sql).bind(...values).first()).n;
       const users = await db.prepare("SELECT name, created, seen, device != '' AS linked FROM users ORDER BY created DESC LIMIT 500").all();
@@ -401,6 +422,8 @@ export default {
         activeWeek: await one("SELECT COUNT(*) AS n FROM installs WHERE seen >= ?", now() - 7 * DAY),
         accounts: await one("SELECT COUNT(*) AS n FROM users"),
         users: users.results,
+        supporters: (await db.prepare("SELECT name FROM supporters").all()).results.map((s) => s.name),
+        support: (await db.prepare("SELECT value FROM settings WHERE key = 'support'").first())?.value || "",
       });
     }
 
@@ -416,6 +439,7 @@ export default {
         await db.prepare("DELETE FROM messages WHERE sender = ? OR recipient = ?").bind(body.name, body.name).run();
         await db.prepare("DELETE FROM calls WHERE caller = ? OR callee = ?").bind(body.name, body.name).run();
         await db.prepare("DELETE FROM blocks WHERE blocker = ? OR blocked = ?").bind(body.name, body.name).run();
+        await db.prepare("DELETE FROM supporters WHERE name = ?").bind(body.name).run();
         await db.prepare("DELETE FROM flags WHERE reporter = ? OR about = ?").bind(body.name, body.name).run();
       }
       else await db.prepare("UPDATE users SET device = '' WHERE name = ?").bind(body.name).run();

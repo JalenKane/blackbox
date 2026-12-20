@@ -32,6 +32,7 @@ public partial class MainWindow
         _friends!.ProfileToSend = () => (_controllers.Session.Active ?? _controllers.Store.Default) is var p ? (p.Name, System.Text.Json.JsonSerializer.Serialize(p, ProfileStore.Json)) : default;
         _friends.ProfileReceived = Receive;
         _friends.Join = Join;
+        _friends.Changed += ShowSupport;
         _calls = new Calls(_friends);
         _friends.Call = name => _ = _calls.Call(name);
         _upload.Tick += async (_, _) => { _upload.Stop(); await Upload(); };
@@ -117,6 +118,41 @@ public partial class MainWindow
         if (File.Exists(ProfilesFile)) File.Copy(ProfilesFile, ProfilesFile + ".before-restore", true);
         File.WriteAllText(ProfilesFile, saved);
         Restart();
+    }
+
+    // ------------------------------------------------------------ supporting STXCORE
+
+    private Button? _support;
+
+    /// <summary>A heart beside the TikTok and Discord buttons, there only once the owner has set a tip page.</summary>
+    private void ShowSupport()
+    {
+        var link = _friends!.List.Support ?? "";
+        if (link.Length > 0 && _support == null)
+        {
+            _support = Studio.Ui.Button("", () =>
+            {
+                var to = _friends.List.Support ?? "";
+                if (!to.StartsWith("https://", StringComparison.Ordinal)) return;
+                try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(to) { UseShellExecute = true }); }
+                catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { Log.Warn("Support page: " + e.Message); }
+            });
+            _support.Content = new TextBlock { Text = "\u2665", FontSize = 18, Foreground = Studio.Ui.Brush("#FF6FA8"), Margin = new Thickness(-16, -3, -16, 0), HorizontalAlignment = HorizontalAlignment.Center };
+            _support.Width = _support.Height = _support.MinWidth = 38;
+            _support.Padding = new Thickness(0);
+            _support.Margin = new Thickness(0, 20, 112, 0);
+            _support.HorizontalAlignment = HorizontalAlignment.Right;
+            _support.VerticalAlignment = VerticalAlignment.Top;
+            _support.ToolTip = "Support STXCORE";
+            System.Windows.Automation.AutomationProperties.SetName(_support, "Support STXCORE");
+            Grid.SetColumn(_support, 1);
+            Panel.SetZIndex(_support, 10);
+            Root.Children.Add(_support);
+        }
+        if (_support == null) return;
+        _support.Visibility = link.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        // make room for it beside the Library's own buttons
+        if (LibraryView.Children[0] is Grid top) top.Margin = new Thickness(0, 0, link.Length > 0 ? 154 : 108, 14);
     }
 
     // ------------------------------------------------------------ joining a friend

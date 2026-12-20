@@ -121,6 +121,8 @@ public sealed class AdminPage : ScrollViewer
     private readonly WrapPanel _numbers = new();
     private readonly StackPanel _users = new();
     private readonly TextBlock _note = Ui.Label("", 12, Ui.Accent);
+    private readonly TextBox _link = new() { Width = 360, Height = 36, MaxLength = 100, Padding = new Thickness(10, 0, 10, 0), VerticalContentAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 6) };
+    private readonly TextBlock _linkNote = Ui.Label("", 12, Ui.Accent);
 
     public AdminPage()
     {
@@ -128,6 +130,17 @@ public sealed class AdminPage : ScrollViewer
         Margin = new Thickness(26, 18, 8, 12);
         Content = Ui.Stack(Ui.Label("Admin", 22, bold: true), Ui.Label("Only your account sees this page.", 12, Ui.Dim, margin: new Thickness(0, 0, 0, 12)),
             _numbers, _note,
+            Ui.Card(Ui.Stack(Ui.Heading("Support button"),
+                Ui.Label("Paste your Ko-fi (or Buy Me a Coffee) page. A heart then appears at the top of the app for everyone. Leave it empty to hide it.", 12, Ui.Dim, margin: new Thickness(0, 0, 0, 8)),
+                Ui.Row(_link, Ui.Button("Save", async () =>
+                {
+                    try
+                    {
+                        await Account.SetSupportLink(_link.Text.Trim());
+                        _linkNote.Text = _link.Text.Trim().Length > 0 ? "Saved. It shows up in everyone's app shortly." : "The button is hidden.";
+                    }
+                    catch (Exception e) { Log.Warn("Support link: " + e.Message); _linkNote.Text = e is AccountProblem ? e.Message : "Could not reach the service."; }
+                }, true, 36)), _linkNote)),
             Ui.Card(Ui.Stack(Ui.Heading("Accounts"), _users)),
             Ui.Row(Ui.Button("Refresh", () => _ = Load())));
         IsVisibleChanged += (_, _) => { if (IsVisible) _ = Load(); };
@@ -150,6 +163,7 @@ public sealed class AdminPage : ScrollViewer
             _numbers.Children.Add(Number("Used today", stats.ActiveToday));
             _numbers.Children.Add(Number("Used this week", stats.ActiveWeek));
             _numbers.Children.Add(Number("Accounts", stats.Accounts));
+            if (!_link.IsKeyboardFocused) _link.Text = stats.Support ?? "";
             _users.Children.Clear();
             if (stats.Users.Count == 0) _users.Children.Add(Ui.Label("No accounts yet.", 12, Ui.Dim));
             foreach (var user in stats.Users)
@@ -165,7 +179,13 @@ public sealed class AdminPage : ScrollViewer
                 {
                     if (Dialog.Ask($"Give {user.Name} a new password?", "Their old one stops working. You get a temporary one to send them.", "Make one", "Cancel", careful: true)) _ = NewPassword(user.Name);
                 });
-                var buttons = user.Name.Equals(Account.Name, StringComparison.OrdinalIgnoreCase) ? Ui.Row(reset) : Ui.Row(password, reset, delete);
+                var has = stats.Supporters?.Contains(user.Name, StringComparer.OrdinalIgnoreCase) == true;
+                var badge = Ui.Button(has ? "Remove badge" : "Give supporter badge", async () =>
+                {
+                    try { await Account.SetSupporter(user.Name, !has); await Load(); }
+                    catch (Exception e) { Log.Warn("Badge: " + e.Message); _note.Text = e is AccountProblem ? e.Message : "Could not reach the service."; }
+                });
+                var buttons = user.Name.Equals(Account.Name, StringComparison.OrdinalIgnoreCase) ? Ui.Row(badge, reset) : Ui.Row(badge, password, reset, delete);
                 var row = new DockPanel { Margin = new Thickness(0, 4, 0, 4) };
                 DockPanel.SetDock(buttons, Dock.Right);
                 row.Children.Add(buttons);

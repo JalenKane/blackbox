@@ -498,7 +498,7 @@ public sealed class FriendsPage : ScrollViewer
     private const string Owner = "stxtic";
 
     /// <summary>A name, with an Owner tag after it for the person who made STXCORE.</summary>
-    private static StackPanel Named(string name, double size, Brush? colour = null)
+    private StackPanel Named(string name, double size, Brush? colour = null)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal };
         row.Children.Add(Ui.Label(name, size, colour, bold: true));
@@ -509,6 +509,14 @@ public sealed class FriendsPage : ScrollViewer
                 CornerRadius = new CornerRadius(6), Padding = new Thickness(6, 1, 6, 2), Margin = new Thickness(8, 0, 0, 0),
                 VerticalAlignment = VerticalAlignment.Center,
                 Child = Ui.Label("OWNER", 10, Ui.Brush("#F2C55C"), bold: true),
+            });
+        if (_service.List.Supporters?.Contains(name, StringComparer.OrdinalIgnoreCase) == true)
+            row.Children.Add(new Border
+            {
+                Background = Ui.Brush("#3A1226"), BorderBrush = Ui.Brush("#D65C93"), BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(6), Padding = new Thickness(6, 1, 6, 2), Margin = new Thickness(8, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = Ui.Label("\u2665 SUPPORTER", 10, Ui.Brush("#FF9CC6"), bold: true),
             });
         return row;
     }

@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -70,6 +70,7 @@ public partial class MainWindow
         new("Report a problem", "System", "bug help broken send", "System", null, "Report a problem"),
         new("Tutorial", "System", "tour guide how to", "System", null, "Tutorial"),
         new("Admin", "Admin", "accounts installs reset password users", "Admin"),
+        new("Supporter badge and Support button", "Admin", "ko-fi money tip donate", "Admin", null, "Support button"),
     ];
 
     private TextBox _find = null!;

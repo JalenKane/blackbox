@@ -186,4 +186,18 @@ await call("POST", "/admin/remove-picture", { name: "gil" }, boss.token);
 await call("POST", "/admin/flag-done", { id: flags[0].id }, boss.token);
 check("the owner can remove the picture and clear the report", (await call("GET", "/avatar?name=gil", null, gil.token)).status === 404 && (await call("GET", "/admin/flags", null, boss.token)).flags.length === 0);
 check("unblocking works", (await call("POST", "/friends/unblock", { name: "gil" }, eve.token)).blocked.length === 0);
+check("only the owner sets the support link", (await call("POST", "/admin/support", { url: "https://ko-fi.com/me" }, eve.token)).status === 403);
+check("only tip pages are accepted", (await call("POST", "/admin/support", { url: "https://evil.example/pay" }, boss.token)).status === 400
+  && (await call("POST", "/admin/support", { url: "https://ko-fi.com/me?x=<y>" }, boss.token)).status === 400);
+await call("POST", "/admin/support", { url: "https://ko-fi.com/stxtic" }, boss.token);
+await call("POST", "/admin/supporter", { name: "eve", on: true }, boss.token);
+const seenBy = await call("POST", "/presence", { game: "" }, eve.token);
+check("everyone gets the link, and a supporter gets the badge", seenBy.support === "https://ko-fi.com/stxtic" && seenBy.supporters.includes("eve"));
+check("strangers' badges are not listed", !(await call("POST", "/presence", { game: "" }, ann.token)).supporters.includes("eve"));
+const counted = await call("GET", "/admin/stats", null, boss.token);
+check("the owner sees them", counted.supporters.includes("eve") && counted.support === "https://ko-fi.com/stxtic");
+await call("POST", "/admin/supporter", { name: "eve", on: false }, boss.token);
+await call("POST", "/admin/support", { url: "" }, boss.token);
+const gone2 = await call("POST", "/presence", { game: "" }, eve.token);
+check("both can be taken away", gone2.support === "" && gone2.supporters.length === 0);
 process.exit(failed ? 1 : 0);

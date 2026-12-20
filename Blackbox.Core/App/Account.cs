@@ -8,7 +8,7 @@ using System.Text.Json;
 namespace Blackbox.Core;
 
 public sealed record Member(string Name, long Created, long Seen, int Linked);
-public sealed record OwnerStats(int Installs, int ActiveToday, int ActiveWeek, int Accounts, List<Member> Users);
+public sealed record OwnerStats(int Installs, int ActiveToday, int ActiveWeek, int Accounts, List<Member> Users, List<string>? Supporters = null, string? Support = null);
 
 /// <summary>A problem that can be shown to the person as it is.</summary>
 public sealed class AccountProblem(string message) : Exception(message);
@@ -128,6 +128,16 @@ public static partial class Account
     public static async Task SendReport(string message, string log)
     {
         var (status, body) = await Call(HttpMethod.Post, "/report", new { message, log, version = Updater.Current.ToString() }, Load()?.Token);
+        if (status != HttpStatusCode.OK) throw new AccountProblem(Problem(body));
+    }
+
+    /// <summary>For the owner: the tip page the Support button opens; empty hides the button.</summary>
+    public static Task SetSupportLink(string url) => OwnerPost("support", new { url });
+    public static Task SetSupporter(string name, bool on) => OwnerPost("supporter", new { name, on });
+
+    private static async Task OwnerPost(string what, object data)
+    {
+        var (status, body) = await Call(HttpMethod.Post, "/admin/" + what, data, Load()?.Token);
         if (status != HttpStatusCode.OK) throw new AccountProblem(Problem(body));
     }
 

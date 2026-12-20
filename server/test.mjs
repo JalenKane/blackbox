@@ -71,4 +71,15 @@ check("unknown names, yourself and repeats are refused", (await call("POST", "/f
   && (await call("POST", "/presence", { game: "x" })).status === 401);
 check("removing a friend removes both sides", (await call("POST", "/friends/remove", { name: "bob" }, ann.token)).friends.length === 0
   && (await call("POST", "/presence", { game: "" }, bob.token)).friends.length === 0);
+const jpeg = "/9j/" + "A".repeat(3000);
+const set = await call("POST", "/avatar", { data: jpeg }, bob.token);
+check("a picture can be uploaded", set.status === 200 && set.mine > 0);
+check("strangers cannot fetch a picture", (await call("GET", "/avatar?name=bob", null, ann.token)).status === 404 && (await call("GET", "/avatar?name=bob")).status === 401);
+check("only small JPEGs are kept", (await call("POST", "/avatar", { data: "PHN2Zz4=" }, bob.token)).status === 400
+  && (await call("POST", "/avatar", { data: "/9j/" + "A".repeat(48000) }, bob.token)).status === 400
+  && (await call("POST", "/presence", { game: "A".repeat(3000) }, bob.token)).status === 413);
+const wanted = await call("POST", "/friends/request", { name: "ann" }, bob.token);
+const asking = await call("POST", "/presence", { game: "" }, ann.token);
+check("someone asking to be your friend shows their picture", wanted.status === 200 && asking.pictures.Bob === set.mine && (await call("GET", "/avatar?name=BOB", null, ann.token)).data === jpeg);
+check("a picture can be removed", (await call("POST", "/avatar", { data: "" }, bob.token)).mine === 0 && (await call("GET", "/avatar?name=bob", null, ann.token)).status === 404);
 process.exit(failed ? 1 : 0);

@@ -1,14 +1,28 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http;
 using System.Text.Json;
 
 namespace Blackbox.Core;
 
 public sealed record Friend(string Name, bool Online, string Game);
-public sealed record FriendList(List<Friend> Friends, List<string> Incoming, List<string> Outgoing);
+/// <param name="Pictures">Which version of their picture each person has; no entry means no picture.</param>
+/// <param name="Mine">The version of your own picture, 0 for none.</param>
+public sealed record FriendList(List<Friend> Friends, List<string> Incoming, List<string> Outgoing, Dictionary<string, long>? Pictures = null, long Mine = 0);
 
 public static partial class Account
 {
+    private sealed record Stored(string Data);
+
+    /// <summary>Sets your picture to a small JPEG, or removes it when null.</summary>
+    public static Task<FriendList> SetPicture(byte[]? jpeg) => FriendCall("/avatar", new { data = jpeg == null ? "" : Convert.ToBase64String(jpeg) });
+
+    /// <returns>Null when they have no picture.</returns>
+    public static async Task<byte[]?> Picture(string name)
+    {
+        var (status, text) = await Call(HttpMethod.Get, "/avatar?name=" + Uri.EscapeDataString(name), null, Load()?.Token);
+        return status == HttpStatusCode.OK ? Convert.FromBase64String(JsonSerializer.Deserialize<Stored>(text, Json)!.Data) : null;
+    }
+
     private static async Task<FriendList> FriendCall(string path, object body)
     {
         var (status, text) = await Call(HttpMethod.Post, path, body, Load()?.Token);

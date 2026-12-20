@@ -1,21 +1,24 @@
-// STXCORE accounts: a Cloudflare Worker with a D1 database bound as DB.
+﻿// STXCORE accounts: a Cloudflare Worker with a D1 database bound as DB.
 // The owner's username is the variable ADMIN_NAME: whoever registers that name is the admin, so register it first.
 // The app never sends a password: it sends a slow hash of it ("key"), which is hashed again here.
 
 const DAY = 86400;
 const ONLINE = 150; // seconds since the app last checked in
 const MOST_FRIENDS = 200;
+const BIGGEST_PICTURE = 48000; // characters of base64; the app sends a small square JPEG
 
 const pair = (a, b) => (a.toLowerCase() < b.toLowerCase() ? [a, b] : [b, a]);
 
 // Friends, their requests, and what accepted friends are playing.
 async function friends(db, me) {
   const rows = await db
-    .prepare("SELECT f.asker, f.accepted, u.name, u.game, u.online FROM friends f JOIN users u ON u.name = CASE WHEN f.low = ? THEN f.high ELSE f.low END WHERE f.low = ? OR f.high = ?")
+    .prepare("SELECT f.asker, f.accepted, u.name, u.game, u.online, a.ver FROM friends f JOIN users u ON u.name = CASE WHEN f.low = ? THEN f.high ELSE f.low END LEFT JOIN avatars a ON a.name = u.name WHERE f.low = ? OR f.high = ?")
     .bind(me, me, me)
     .all();
-  const list = { friends: [], incoming: [], outgoing: [] };
+  const own = await db.prepare("SELECT ver FROM avatars WHERE name = ?").bind(me).first();
+  const list = { friends: [], incoming: [], outgoing: [], pictures: {}, mine: own ? own.ver : 0 };
   for (const r of rows.results) {
+    if (r.ver) list.pictures[r.name] = r.ver;
     if (!r.accepted) (r.asker.toLowerCase() === me.toLowerCase() ? list.outgoing : list.incoming).push(r.name);
     else {
       const online = now() - r.online <= ONLINE;
@@ -84,7 +87,7 @@ export default {
     let body = {};
     if (request.method === "POST") {
       const text = await request.text();
-      if (text.length > 2000) return fail(413, "Too much data.");
+      if (text.length > (path === "/avatar" ? BIGGEST_PICTURE + 100 : 2000)) return fail(413, "Too much data.");
       try { body = JSON.parse(text || "{}") || {}; } catch { return fail(400, "Bad request."); }
     }
 
@@ -131,6 +134,29 @@ export default {
     if (request.method === "POST" && path === "/logout") {
       await db.prepare("DELETE FROM sessions WHERE token = ?").bind(me.token).run();
       return reply(200, {});
+    }
+
+    if (request.method === "POST" && path === "/avatar") {
+      const data = body.data;
+      if (data === "") await db.prepare("DELETE FROM avatars WHERE name = ?").bind(me.name).run();
+      else {
+        if (typeof data !== "string" || data.length > BIGGEST_PICTURE || !/^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(data)) return fail(400, "That picture cannot be used.");
+        if (await limited(db, "picture:" + me.name.toLowerCase())) return fail(429, "Too many changes. Wait ten minutes.");
+        // the version is the time in milliseconds, so every change is a new one
+        await db.prepare("INSERT INTO avatars (name, data, ver) VALUES (?, ?, ?) ON CONFLICT(name) DO UPDATE SET data = excluded.data, ver = excluded.ver")
+          .bind(me.name, data, Date.now()).run();
+      }
+      return friends(db, me.name);
+    }
+
+    // Your own picture, or that of someone you are friends with or have a request with.
+    if (request.method === "GET" && path === "/avatar") {
+      const name = new URL(request.url).searchParams.get("name");
+      if (!validName(name)) return fail(400, "Bad request.");
+      const [low, high] = pair(me.name, name);
+      const allowed = name.toLowerCase() === me.name.toLowerCase() || (await db.prepare("SELECT asker FROM friends WHERE low = ? AND high = ?").bind(low, high).first());
+      const picture = allowed && (await db.prepare("SELECT data, ver FROM avatars WHERE name = ?").bind(name).first());
+      return picture ? reply(200, picture) : fail(404, "No picture.");
     }
 
     // "I am here, playing this", answered with the friends list.
@@ -192,6 +218,7 @@ export default {
       if (path === "/admin/delete") {
         await db.prepare("DELETE FROM users WHERE name = ?").bind(body.name).run();
         await db.prepare("DELETE FROM friends WHERE low = ? OR high = ?").bind(body.name, body.name).run();
+        await db.prepare("DELETE FROM avatars WHERE name = ?").bind(body.name).run();
       }
       else await db.prepare("UPDATE users SET device = '' WHERE name = ?").bind(body.name).run();
       await db.prepare("DELETE FROM sessions WHERE name = ? AND admin = 0").bind(body.name).run();

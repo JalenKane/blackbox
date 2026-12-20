@@ -1,5 +1,9 @@
+﻿using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Shapes;
 using System.Windows.Threading;
 using Blackbox.App.Studio;
 using Blackbox.Core;
@@ -14,6 +18,7 @@ public sealed class FriendsService : IDisposable
     private readonly AppSettings _settings;
     private readonly FriendNews _news = new();
     private string _game = "";
+    private readonly Dictionary<string, (long Version, ImageSource Image)> _pictures = new(StringComparer.OrdinalIgnoreCase);
     private bool _busy, _again;
 
     public FriendList List { get; private set; } = new([], [], []);
@@ -48,6 +53,39 @@ public sealed class FriendsService : IDisposable
         if (_again) { _again = false; await Refresh(); }
     }
 
+    public ImageSource? Picture(string name) => _pictures.TryGetValue(name, out var p) ? p.Image : null;
+
+    // fetches only the pictures that are new or changed; they are kept in memory
+    private async Task FetchPictures(FriendList list)
+    {
+        var wanted = new Dictionary<string, long>(list.Pictures ?? [], StringComparer.OrdinalIgnoreCase);
+        if (list.Mine > 0) wanted[Account.Name] = list.Mine;
+        var changed = false;
+        foreach (var name in _pictures.Keys.Where(n => !wanted.ContainsKey(n)).ToList()) changed |= _pictures.Remove(name);
+        foreach (var (name, version) in wanted)
+        {
+            if (_pictures.TryGetValue(name, out var have) && have.Version == version) continue;
+            try
+            {
+                if (await Account.Picture(name) is not { } jpeg) continue;
+                _pictures[name] = (version, Avatar.Read(jpeg));
+                changed = true;
+            }
+            catch (Exception e) { Log.Warn("Friend picture: " + e.Message); }
+        }
+        if (changed) Changed?.Invoke();
+    }
+
+    public async Task<bool> SetPicture(byte[]? jpeg)
+    {
+        try
+        {
+            Take(await Account.SetPicture(jpeg));
+            return true;
+        }
+        catch (Exception e) { Fail(e); return false; }
+    }
+
     public async Task<bool> Act(string action, string name)
     {
         try
@@ -64,6 +102,7 @@ public sealed class FriendsService : IDisposable
         var news = _news.Update(list);
         if (news.Count > 0 && _settings.FriendAlerts) Toast.Show("Friends", string.Join("\n", news.Take(4)));
         Changed?.Invoke();
+        _ = FetchPictures(list);
     }
 
     private void Fail(Exception e)
@@ -76,11 +115,92 @@ public sealed class FriendsService : IDisposable
     public void Dispose() => _timer.Stop();
 }
 
+/// <summary>Profile pictures: a small square JPEG, shown in a circle.</summary>
+public static class Avatar
+{
+    private const int Size = 192;
+
+    public static BitmapSource Read(byte[] bytes)
+    {
+        var image = new BitmapImage();
+        image.BeginInit();
+        image.CacheOption = BitmapCacheOption.OnLoad;
+        image.StreamSource = new MemoryStream(bytes);
+        image.EndInit();
+        image.Freeze();
+        return image;
+    }
+
+    /// <summary>Turns any picture the person picks into the middle square of it, upright and small.</summary>
+    public static byte[] Prepare(string file)
+    {
+        if (new FileInfo(file).Length > 30_000_000) throw new NotSupportedException("That picture is too big.");
+        using var stream = File.OpenRead(file);
+        var frame = BitmapDecoder.Create(stream, BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnLoad).Frames[0];
+        var side = Math.Min(frame.PixelWidth, frame.PixelHeight);
+        BitmapSource picture = new CroppedBitmap(frame, new Int32Rect((frame.PixelWidth - side) / 2, (frame.PixelHeight - side) / 2, side, side));
+
+        // phone photos are often stored sideways with a note saying which way is up
+        var turn = 0;
+        try
+        {
+            if (frame.Metadata is BitmapMetadata data && data.GetQuery("/app1/ifd/{ushort=274}") is ushort way)
+                turn = way switch { 3 => 180, 6 => 90, 8 => 270, _ => 0 };
+        }
+        catch (NotSupportedException) { } // this kind of file has no such note
+
+        var shrink = (double)Size / side;
+        var moves = new TransformGroup();
+        moves.Children.Add(new ScaleTransform(shrink, shrink));
+        moves.Children.Add(new RotateTransform(turn));
+        picture = new TransformedBitmap(picture, moves);
+
+        // see-through parts would turn black in a JPEG, so draw on the card colour
+        var drawing = new DrawingVisual();
+        using (var dc = drawing.RenderOpen())
+        {
+            dc.DrawRectangle(Ui.Brush("#15171E"), null, new Rect(0, 0, Size, Size));
+            dc.DrawImage(picture, new Rect(0, 0, Size, Size));
+        }
+        var square = new RenderTargetBitmap(Size, Size, 96, 96, PixelFormats.Pbgra32);
+        square.Render(drawing);
+
+        var jpeg = new JpegBitmapEncoder { QualityLevel = 85 };
+        jpeg.Frames.Add(BitmapFrame.Create(square));
+        using var bytes = new MemoryStream();
+        jpeg.Save(bytes);
+        return bytes.ToArray();
+    }
+
+    /// <summary>The picture in a circle with a coloured ring; their first letter when there is no picture.</summary>
+    public static FrameworkElement Circle(string name, ImageSource? picture, double size, Brush ring)
+    {
+        var inner = size - 10;
+        var face = new Grid { Width = size, Height = size };
+        face.Children.Add(new Ellipse { Stroke = ring, StrokeThickness = 2.5 });
+        if (picture != null)
+            face.Children.Add(new Ellipse { Width = inner, Height = inner, Fill = new ImageBrush(picture) { Stretch = Stretch.UniformToFill } });
+        else
+        {
+            string[] colours = ["#6D4AE8", "#2F6FDB", "#C2417A", "#1F8A70", "#B8621B", "#7A3FB5"];
+            var colour = colours[name.ToLowerInvariant().Sum(c => c) % colours.Length];
+            face.Children.Add(new Ellipse { Width = inner, Height = inner, Fill = Ui.Brush(colour) });
+            var letter = Ui.Label(name.Length > 0 ? name[..1].ToUpperInvariant() : "?", size * 0.36, Brushes.White, bold: true);
+            letter.HorizontalAlignment = HorizontalAlignment.Center;
+            letter.VerticalAlignment = VerticalAlignment.Center;
+            face.Children.Add(letter);
+        }
+        return face;
+    }
+}
+
 public sealed class FriendsPage : ScrollViewer
 {
     private readonly FriendsService _service;
+    private readonly ContentControl _me = new();
     private readonly StackPanel _requests = new(), _friends = new();
-    private readonly TextBlock _note = Ui.Label("", 12, Ui.Accent);
+    private readonly Border _requestsCard;
+    private readonly TextBlock _note = Ui.Label("", 12, Ui.Accent), _pictureNote = Ui.Label("", 12, Ui.Accent);
 
     public FriendsPage(FriendsService service, AppSettings settings)
     {
@@ -97,11 +217,18 @@ public sealed class FriendsPage : ScrollViewer
         }
         name.KeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Enter) Add(); };
 
+        // the top banner: your picture and name
+        var banner = Ui.Card(_me);
+        banner.Background = new LinearGradientBrush(((SolidColorBrush)Ui.Brush("#2A1B5C")).Color, ((SolidColorBrush)Ui.Brush("#12131A")).Color, 0);
+        banner.BorderBrush = Ui.Brush("#3A2B78");
+        _requestsCard = Ui.Card(Ui.Stack(Ui.Heading("Requests"), _requests));
+
         Content = Ui.Stack(Ui.Label("Friends", 22, bold: true),
-            Ui.Label($"Your username is {Account.Name}. Give it to a friend, or type theirs.", 12, Ui.Dim, margin: new Thickness(0, 0, 0, 12)),
+            Ui.Label("See who's on and what they're playing.", 12, Ui.Dim, margin: new Thickness(0, 0, 0, 12)),
+            banner,
+            _requestsCard,
+            _friends,
             Ui.Card(Ui.Stack(Ui.Heading("Add a friend"), Ui.Row(name, Ui.Button("Send request", Add, true, 36)), _note)),
-            Ui.Card(Ui.Stack(Ui.Heading("Requests"), _requests)),
-            Ui.Card(Ui.Stack(Ui.Heading("Your friends"), _friends)),
             Ui.Card(Ui.Stack(
                 Ui.Check("Let my friends see what I'm playing", settings.ShareGame, v => { settings.ShareGame = v; settings.Save(); _ = service.Refresh(); }),
                 Ui.Check("Pop up when a friend starts a game", settings.FriendAlerts, v => { settings.FriendAlerts = v; settings.Save(); }))));
@@ -110,38 +237,131 @@ public sealed class FriendsPage : ScrollViewer
         Render();
     }
 
-    private static UIElement Line(string name, string status, System.Windows.Media.Brush colour, params UIElement[] buttons)
+    private async void Upload()
+    {
+        var pick = new Microsoft.Win32.OpenFileDialog { Title = "Choose your picture", Filter = "Pictures|*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.webp;*.jfif" };
+        if (pick.ShowDialog() != true) return;
+        byte[] jpeg;
+        try { jpeg = Avatar.Prepare(pick.FileName); }
+        catch (Exception e)
+        {
+            Log.Warn("Profile picture: " + e.Message);
+            _pictureNote.Text = "Could not open that picture. Try a JPG or PNG under 30 MB.";
+            return;
+        }
+        _pictureNote.Text = "Uploading...";
+        _pictureNote.Text = await _service.SetPicture(jpeg) ? "Saved. Your friends see it within a minute." : _service.Problem;
+    }
+
+    private void RenderMe()
+    {
+        var mine = _service.Picture(Account.Name);
+        var buttons = Ui.Row(Ui.Button(_service.List.Mine > 0 ? "Change picture" : "Upload picture", Upload, true));
+        if (_service.List.Mine > 0)
+            buttons.Children.Add(Ui.Button("Remove picture", async () => _pictureNote.Text = await _service.SetPicture(null) ? "Picture removed." : _service.Problem));
+        var online = _service.List.Friends.Count(f => f.Online);
+        (_pictureNote.Parent as Panel)?.Children.Remove(_pictureNote);
+        var words = Ui.Stack(Ui.Label(Account.Name, 24, Brushes.White, bold: true),
+            Ui.Label($"Friends add you by this name  ·  {online} of {_service.List.Friends.Count} online", 12, Ui.Dim, margin: new Thickness(0, 0, 0, 10)),
+            buttons, _pictureNote);
+        words.VerticalAlignment = VerticalAlignment.Center;
+        words.Margin = new Thickness(18, 0, 0, 0);
+        var row = new DockPanel();
+        var face = Avatar.Circle(Account.Name, mine, 96, Ui.Accent);
+        DockPanel.SetDock(face, Dock.Left);
+        row.Children.Add(face);
+        row.Children.Add(words);
+        _me.Content = row;
+    }
+
+    private UIElement Request(string who, string status, Brush colour, params UIElement[] buttons)
     {
         var right = Ui.Row(buttons);
         right.VerticalAlignment = VerticalAlignment.Center;
         var row = new DockPanel { Margin = new Thickness(0, 5, 0, 5) };
         DockPanel.SetDock(right, Dock.Right);
         row.Children.Add(right);
-        row.Children.Add(Ui.Stack(Ui.Label(name, 14, bold: true), Ui.Label(status, 12, colour)));
+        var face = Avatar.Circle(who, _service.Picture(who), 48, colour);
+        face.Margin = new Thickness(0, 0, 12, 0);
+        DockPanel.SetDock(face, Dock.Left);
+        row.Children.Add(face);
+        var words = Ui.Stack(Ui.Label(who, 14, bold: true), Ui.Label(status, 12, colour));
+        words.VerticalAlignment = VerticalAlignment.Center;
+        row.Children.Add(words);
         return row;
+    }
+
+    private UIElement Tile(Friend friend)
+    {
+        var playing = friend.Game.Length > 0;
+        var colour = playing ? Ui.Good : friend.Online ? Ui.Accent : Ui.Dim;
+        var face = Avatar.Circle(friend.Name, _service.Picture(friend.Name), 84, colour);
+        face.HorizontalAlignment = HorizontalAlignment.Center;
+        if (!friend.Online) face.Opacity = 0.55;
+
+        var title = Ui.Label(friend.Name, 15, bold: true);
+        title.HorizontalAlignment = HorizontalAlignment.Center;
+        title.Margin = new Thickness(0, 8, 0, 0);
+        var status = Ui.Label(playing ? $"Playing {friend.Game}" : friend.Online ? "Online" : "Offline", 12, colour);
+        status.TextAlignment = TextAlignment.Center;
+        status.TextWrapping = TextWrapping.NoWrap;
+        status.TextTrimming = TextTrimming.CharacterEllipsis;
+        status.ToolTip = playing ? friend.Game : null;
+
+        var remove = Ui.Button("Remove", () =>
+        {
+            if (Dialog.Ask($"Remove {friend.Name}?", "You'll stop seeing each other's games.", "Remove", "Cancel", careful: true)) _ = _service.Act("remove", friend.Name);
+        });
+        remove.HorizontalAlignment = HorizontalAlignment.Center;
+        remove.Margin = new Thickness(0, 10, 0, 0);
+        remove.Opacity = 0; // shown while the pointer or keyboard is on the tile
+
+        var tile = new Border
+        {
+            Width = 190,
+            CornerRadius = new CornerRadius(14),
+            Padding = new Thickness(14, 16, 14, 12),
+            Margin = new Thickness(0, 0, 12, 12),
+            Background = Ui.Brush(playing ? "#122019" : "#14161D"),
+            BorderBrush = Ui.Brush(playing ? "#1F5C3F" : "#252835"),
+            BorderThickness = new Thickness(1),
+            Child = Ui.Stack(face, title, status, remove),
+        };
+        tile.MouseEnter += (_, _) => remove.Opacity = 1;
+        tile.MouseLeave += (_, _) => remove.Opacity = remove.IsKeyboardFocused ? 1 : 0;
+        remove.GotKeyboardFocus += (_, _) => remove.Opacity = 1;
+        remove.LostKeyboardFocus += (_, _) => remove.Opacity = tile.IsMouseOver ? 1 : 0;
+        return tile;
     }
 
     private void Render()
     {
         var list = _service.List;
+        RenderMe();
+
         _requests.Children.Clear();
         foreach (var who in list.Incoming)
-            _requests.Children.Add(Line(who, "wants to be your friend", Ui.Accent,
+            _requests.Children.Add(Request(who, "wants to be your friend", Ui.Accent,
                 Ui.Button("Accept", () => _ = _service.Act("accept", who), true),
                 Ui.Button("Decline", () => _ = _service.Act("remove", who))));
         foreach (var who in list.Outgoing)
-            _requests.Children.Add(Line(who, "hasn't answered yet", Ui.Dim, Ui.Button("Cancel", () => _ = _service.Act("remove", who))));
-        if (_requests.Children.Count == 0) _requests.Children.Add(Ui.Label("No requests.", 12, Ui.Dim));
+            _requests.Children.Add(Request(who, "hasn't answered yet", Ui.Dim, Ui.Button("Cancel", () => _ = _service.Act("remove", who))));
+        _requestsCard.Visibility = _requests.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
         _friends.Children.Clear();
-        foreach (var friend in list.Friends.OrderByDescending(f => f.Game.Length > 0).ThenByDescending(f => f.Online).ThenBy(f => f.Name))
+        void Group(string heading, IEnumerable<Friend> who)
         {
-            var (status, colour) = friend.Game.Length > 0 ? ($"Playing {friend.Game}", Ui.Good) : friend.Online ? ("Online", Ui.Accent) : ("Offline", Ui.Dim);
-            _friends.Children.Add(Line(friend.Name, status, colour, Ui.Button("Remove", () =>
-            {
-                if (Dialog.Ask($"Remove {friend.Name}?", "You'll stop seeing each other's games.", "Remove", "Cancel", careful: true)) _ = _service.Act("remove", friend.Name);
-            })));
+            var members = who.OrderBy(f => f.Name).ToList();
+            if (members.Count == 0) return;
+            _friends.Children.Add(Ui.Label($"{heading}  ·  {members.Count}", 13, Ui.Dim, bold: true, margin: new Thickness(2, 4, 0, 8)));
+            var tiles = new WrapPanel();
+            foreach (var friend in members) tiles.Children.Add(Tile(friend));
+            _friends.Children.Add(tiles);
         }
-        if (list.Friends.Count == 0) _friends.Children.Add(Ui.Label(_service.Problem.Length > 0 ? _service.Problem : "No friends added yet.", 12, Ui.Dim));
+        Group("Playing now", list.Friends.Where(f => f.Game.Length > 0));
+        Group("Online", list.Friends.Where(f => f.Game.Length == 0 && f.Online));
+        Group("Offline", list.Friends.Where(f => f.Game.Length == 0 && !f.Online));
+        if (list.Friends.Count == 0)
+            _friends.Children.Add(Ui.Card(Ui.Label(_service.Problem.Length > 0 ? _service.Problem : "No friends added yet. Add one below.", 13, Ui.Dim)));
     }
 }

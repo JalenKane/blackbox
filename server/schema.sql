@@ -33,3 +33,8 @@ CREATE TABLE IF NOT EXISTS friends (
   PRIMARY KEY (low, high)
 );
 CREATE INDEX IF NOT EXISTS friends_high ON friends (high);
+CREATE TABLE IF NOT EXISTS avatars (
+  name TEXT PRIMARY KEY COLLATE NOCASE,
+  data TEXT NOT NULL,
+  ver INTEGER NOT NULL
+);

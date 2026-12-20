@@ -68,6 +68,7 @@ public sealed class ChatPane : DockPanel
     }
     private readonly Button _attach;
     private static readonly Dictionary<long, ImageSource> Pictures = [];
+    private static readonly Dictionary<long, byte[]> Originals = [];
     private static readonly Regex Picture = new(@"^\[img:(\d+)\]$", RegexOptions.Compiled);
 
     /// <summary>Sends a picture (a small JPEG) here. Set it and the paperclip appears.</summary>
@@ -90,7 +91,7 @@ public sealed class ChatPane : DockPanel
 
         _scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = _lines };
         _box = new TextBox { Height = 46, MaxLength = 500, Padding = new Thickness(14, 0, 14, 0), VerticalContentAlignment = VerticalAlignment.Center };
-        var hint = Ui.Label("Type a message...", 13, Ui.Dim, margin: new Thickness(17, 0, 0, 0));
+        var hint = Ui.Label("Type a message...", 13, Ui.Dim, margin: new Thickness(20, 0, 0, 0));
         hint.VerticalAlignment = VerticalAlignment.Center;
         hint.IsHitTestVisible = false;
         _typingOff.Tick += (_, _) => { _typingOff.Stop(); _typing.Text = ""; };
@@ -313,6 +314,7 @@ public sealed class ChatPane : DockPanel
                 {
                     if (await Account.OpenMedia(id) is not { } jpeg) { frame.Child = Ui.Label("Picture no longer available", 12, Ui.Dim, margin: new Thickness(10)); return; }
                     Pictures[id] = have = Avatar.Read(jpeg)!;
+                    Originals[id] = jpeg;
                 }
                 image.Source = have;
                 frame.MinWidth = frame.MinHeight = 0;
@@ -320,6 +322,38 @@ public sealed class ChatPane : DockPanel
             catch (Exception e) { Log.Warn("Picture: " + e.Message); }
         }
         Load();
+        // right-click: copy it, or save it as a file
+        var menu = new ContextMenu { Background = Ui.Brush("#15101F"), BorderBrush = Ui.Brush("#2A2447"), Foreground = Brushes.White };
+        MenuItem Item(string label, Action act)
+        {
+            var item = new MenuItem { Header = label, Foreground = Brushes.White, Background = Ui.Brush("#15101F") };
+            item.Click += (_, _) => act();
+            return item;
+        }
+        menu.Items.Add(Item("Copy picture", () =>
+        {
+            try { if (image.Source is BitmapSource bitmap) Clipboard.SetImage(bitmap); }
+            catch (Exception e) { Log.Warn("Copy picture: " + e.Message); }
+        }));
+        menu.Items.Add(Item("Save picture as...", () =>
+        {
+            if (image.Source == null) return;
+            var save = new Microsoft.Win32.SaveFileDialog { Title = "Save picture", Filter = "JPEG picture|*.jpg", FileName = "stxcore-picture.jpg" };
+            if (save.ShowDialog() != true) return;
+            try
+            {
+                if (Originals.TryGetValue(id, out var raw)) File.WriteAllBytes(save.FileName, raw);
+                else
+                {
+                    var encoder = new JpegBitmapEncoder { QualityLevel = 95 };
+                    encoder.Frames.Add(BitmapFrame.Create((BitmapSource)image.Source));
+                    using var file = File.Create(save.FileName);
+                    encoder.Save(file);
+                }
+            }
+            catch (Exception e) { Log.Warn("Save picture: " + e.Message); _note.Text = "Could not save the picture."; }
+        }));
+        image.ContextMenu = menu;
         image.MouseLeftButtonUp += (_, _) =>
         {
             if (image.Source == null) return;

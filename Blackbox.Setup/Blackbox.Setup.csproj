@@ -6,7 +6,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>BLACKBOX-Setup</AssemblyName>
-    <Version>4.57.6</Version>
+    <Version>4.57.7</Version>
     <ApplicationIcon>..\Blackbox.App\app.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>

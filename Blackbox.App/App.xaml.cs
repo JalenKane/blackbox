@@ -144,6 +144,7 @@ public partial class App : Application
             if (new SignInWindow().ShowDialog() != true) { Shutdown(); return; }
         }
 
+        if (shot == null) UiSounds.Watch();
         var window = new MainWindow(shot, tab);
         MainWindow = window;
         ShutdownMode = ShutdownMode.OnMainWindowClose;

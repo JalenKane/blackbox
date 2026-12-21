@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows;
@@ -98,6 +98,7 @@ public sealed class CallView : IDisposable
             };
             _banner = new SharingBanner((int)core.BrowserProcessId, new Uri(ours).Host);
             core.Navigate(address);
+            UiSounds.Play("answer");
             return true;
         }
         catch (Exception e)
@@ -141,6 +142,7 @@ public sealed class CallView : IDisposable
     {
         if (_web is not { } web) return;
         _web = null;
+        UiSounds.Play("hangup");
         _banner?.Dispose();
         _banner = null;
         _overlay.Close();

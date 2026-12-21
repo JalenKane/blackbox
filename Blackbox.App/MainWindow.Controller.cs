@@ -71,7 +71,6 @@ public partial class MainWindow
         SystemHost.Content = _settingsPage;
 
         // Quick profile switcher in the sidebar.
-        ((StackPanel)LibraryNav.Parent).Children.Add(_quick);
         _controllers.Changed += BuildQuickSwitch;
         // games found in the first minute were already open before STXCORE was
         var looking = DateTime.UtcNow;
@@ -98,6 +97,7 @@ public partial class MainWindow
 
     public void Start(bool background)
     {
+        UiSounds.Enabled = () => _settings.ButtonSounds;
         if (!_preview)
         {
             _tray = new Tray(ShowFromTray, Exit, () => _controllers.Store.Config.Profiles.Select(p =>
@@ -345,7 +345,7 @@ public partial class MainWindow
         combo.Margin = new Thickness(0);
         combo.MinWidth = 0;
         combo.IsEnabled = _controllers.Session.GameKey == null; // a running game's own profile wins
-        _quick.Content = Studio.Ui.Stack(Studio.Ui.Label(_controllers.Session.GameTitle is { } game ? "Playing " + game : "Controller profile", 11, Studio.Ui.Dim, true, new System.Windows.Thickness(6, 12, 0, 6)), combo);
+        _quick.Content = Studio.Ui.Stack(Studio.Ui.Label(_controllers.Session.GameTitle is { } game ? "Playing " + game : "Controller profile", 11, Studio.Ui.Dim, true, new System.Windows.Thickness(4, 8, 0, 6)), combo);
     }
 
     private void LibraryNav_Click(object sender, RoutedEventArgs e) => ShowPage("Library");
@@ -428,7 +428,6 @@ public partial class MainWindow
             nav.Style = (Style)Application.Current.Resources[name == page ? "NavActive" : "Nav"];
             if (name == page) Studio.Ui.FadeIn(view);
         }
-        Filters.Visibility = page == "Library" ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void Options_Click(object sender, RoutedEventArgs e)

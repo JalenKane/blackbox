@@ -68,6 +68,29 @@ public static class Ui
         return row;
     }
 
+    /// <summary>A page's name, and a line about it, with the same breathing room before the first card everywhere.</summary>
+    public static StackPanel Title(string title, string? about = null)
+    {
+        var head = Stack(Label(title, 24, bold: true, margin: new Thickness(2, 0, 0, 0)));
+        if (about != null) head.Children.Add(Label(about, 12, Dim, margin: new Thickness(2, 4, 110, 0)));
+        head.Margin = new Thickness(0, 2, 0, 18);
+        return head;
+    }
+
+    /// <summary>A text box with grey words in it until something is typed.</summary>
+    public static Grid Hinted(TextBox box, string words)
+    {
+        var hint = Label(words, 12, Dim, margin: new Thickness(15, 0, 12, 0));
+        hint.IsHitTestVisible = false;
+        hint.VerticalAlignment = VerticalAlignment.Center;
+        hint.TextWrapping = TextWrapping.NoWrap;
+        box.TextChanged += (_, _) => hint.Visibility = box.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        var grid = new Grid { Margin = new Thickness(0, 0, 10, 6), VerticalAlignment = VerticalAlignment.Top };
+        grid.Children.Add(box);
+        grid.Children.Add(hint);
+        return grid;
+    }
+
     public static TextBlock Heading(string text) => Label(text, 15, Text, true, new Thickness(0, 6, 0, 10));
 
     public static Button Button(string text, Action click, bool primary = false, double height = 32)

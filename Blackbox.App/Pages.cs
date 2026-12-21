@@ -168,7 +168,7 @@ public sealed class PerformancePage : ScrollViewer
             foreach (var (title, s) in recent) history.Children.Add(Ui.Label(Describe(title, s), 12));
         }
 
-        Content = Ui.Stack(Ui.Label("Performance", 22, bold: true, margin: new Thickness(0, 0, 0, 10)), permission, tiles,
+        Content = Ui.Stack(Ui.Title("Performance"), permission, tiles,
             Ui.Card(Ui.Stack(Ui.Heading("Frame time (lines at 60 and 30 FPS)"), graph, frameText)),
             Ui.Card(Ui.Stack(Ui.Heading("Recent sessions"), history)),
             Ui.Label("CPU temperature is not shown: Windows provides no safe way to read it without a low-level driver.", 11, Ui.Dim));
@@ -322,8 +322,7 @@ public sealed class OverlaysPage : ScrollViewer
         }
         Show("Crosshair");
         _open = Show;
-        Content = Ui.Stack(Ui.Label("Overlays", 22, bold: true),
-            Ui.Label("Overlays appear over windowed and borderless games, not exclusive fullscreen.", 12, Ui.Dim, margin: new Thickness(0, 0, 0, 12)),
+        Content = Ui.Stack(Ui.Title("Overlays", "Overlays appear over windowed and borderless games, not exclusive fullscreen."),
             picker, page);
     }
 }
@@ -383,7 +382,7 @@ public sealed class SystemPage : ScrollViewer
     public SystemPage(AppSettings settings, Func<IReadOnlyList<Blackbox.Core.Controllers.Device>> devices, Action restart, Action exit)
     {
         VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
-        Margin = new Thickness(26, 18, 8, 12);
+        Margin = new Thickness(26, 6, 8, 12);
         var startup = Ui.Check("Launch STXCORE when Windows starts (in the background)", SafeStartup(), v =>
         {
             try { Startup.Enabled = v; }
@@ -438,8 +437,7 @@ public sealed class SystemPage : ScrollViewer
                 catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException) { Dialog.Info(e.Message, "Restore failed"); }
             }));
 
-        Content = Ui.Stack(Ui.Label("Settings", 22, bold: true),
-            Ui.Card(Ui.Stack(Ui.Heading("Startup and background"), startup, background)),
+        Content = Ui.Stack(Ui.Card(Ui.Stack(Ui.Heading("Startup and background"), startup, background)),
             Ui.Card(Ui.Stack(Ui.Heading("Settings backup"), summary, backup)),
             Ui.Card(Ui.Stack(Ui.Heading("Updates"), Ui.Row(updateButton))),
             Account.SignedIn ? Ui.Card(Ui.Stack(Ui.Heading("Account"), Ui.Row(Ui.Button("Change password…", () => new PasswordWindow().ShowDialog())))) : new Border(),

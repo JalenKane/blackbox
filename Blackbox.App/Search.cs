@@ -95,6 +95,10 @@ public partial class MainWindow
         DockPanel.SetDock(box, Dock.Top);
         column.Children.Insert(1, box); // under the logo
 
+        // the controller profile has its own place at the bottom, so it is never cut off
+        DockPanel.SetDock(_quick, Dock.Bottom);
+        column.Children.Insert(2, _quick);
+
         var results = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = _results, Visibility = Visibility.Collapsed };
         var rest = new Grid();
         column.Children.Remove(scroller);

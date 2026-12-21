@@ -56,7 +56,7 @@ public partial class MainWindow : Window
                 _shotPage = studioTab;
                 if (studioTab is "Performance" or "System" or "Overlays" or "Captures" or "Storage" or "Store" or "Soundboard" or "Display" or "Friends") ShowPage(studioTab);
                 else if (studioTab?.StartsWith("filter:") == true)
-                    foreach (var radio in Filters.Children.OfType<RadioButton>().Where(r => (string)r.Content == studioTab[7..])) radio.IsChecked = true;
+                    { _filter = studioTab[7..]; Render(); }
                 else if (studioTab?.Split('/') is [var tab, var section]) { ShowPage("Studio"); _studio.Open(tab, section); }
                 CaptureAndExit(screenshot);
             }
@@ -69,29 +69,12 @@ public partial class MainWindow : Window
         var names = new[] { "All games", "Favorites", "Installed", "Updates", "Recently played" }
             .Concat(StatsStore.AllCategories)
             .Concat(_library.Providers.Select(p => Game.PlatformName(p.Platform)));
-        var more = new StackPanel { Visibility = System.Windows.Visibility.Collapsed };
-        var toggle = Studio.Ui.Button("More filters", () => { }, false, 28);
-        toggle.Margin = new System.Windows.Thickness(0, 8, 0, 4);
-        toggle.Click += (_, _) =>
-        {
-            var open = more.Visibility != System.Windows.Visibility.Visible;
-            more.Visibility = open ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
-            toggle.Content = open ? "Fewer filters" : "More filters";
-        };
-        var shown = 0;
-        foreach (var name in names)
-        {
-            var radio = new RadioButton
-            {
-                Content = name, GroupName = "filter", IsChecked = name == _filter,
-                Foreground = Brushes.White, Margin = new Thickness(6, 5, 0, 5), Cursor = Cursors.Hand
-            };
-            radio.Checked += (_, _) => { _filter = name; Render(); };
-            if (shown++ < 5) Filters.Children.Add(radio);
-            else more.Children.Add(radio);
-        }
-        Filters.Children.Add(toggle);
-        Filters.Children.Add(more);
+        var combo = Studio.Ui.Combo(names.Select(n => (n, n)), _filter, name => { _filter = name; Render(); });
+        combo.Margin = new System.Windows.Thickness(0);
+        combo.MinWidth = 0;
+        combo.Height = 38;
+        combo.ToolTip = "Show";
+        FilterHost.Content = combo;
     }
 
     private void Apply(List<Game> games, HashSet<Platform> running)

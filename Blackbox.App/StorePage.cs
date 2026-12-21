@@ -13,7 +13,7 @@ public sealed class StorePage : DockPanel
 {
     private static readonly string[] Tabs = ["Steam", "GOG", "By launcher", "Deals", "Top sellers", "New", "Coming soon", "Free on Epic"];
     private readonly Func<IEnumerable<Game>> _library;
-    private readonly ContentControl _tabs = new() { Focusable = false };
+    private readonly ContentControl _tabs = new() { Focusable = false, Margin = new Thickness(0, 8, 0, 0) };
     private readonly WrapPanel _cards = new();
     private readonly TextBlock _note = Ui.Label("", 12, Ui.Dim);
     private readonly TextBox _search = new() { Height = 36, Width = 360, Padding = new Thickness(12, 0, 12, 0), VerticalContentAlignment = VerticalAlignment.Center };
@@ -27,9 +27,8 @@ public sealed class StorePage : DockPanel
         _open = open;
         Margin = new Thickness(26, 18, 8, 12);
         _search.KeyDown += (_, e) => { if (e.Key == Key.Enter) _ = Load(_search.Text.Trim()); };
-        var top = Ui.Stack(Ui.Label("Store", 22, bold: true),
-            Ui.Label("Games you don't have installed. Clicking one opens its page on Steam or Epic, where you buy it.", 12, Ui.Dim, margin: new Thickness(0, 0, 0, 10)),
-            Ui.Row(_search, Ui.Button("Search Steam", () => _ = Load(_search.Text.Trim()), true, 36)),
+        var top = Ui.Stack(Ui.Title("Store", "Games you don't have installed. Clicking one opens its page on Steam or Epic, where you buy it."),
+            Ui.Row(Ui.Hinted(_search, "Search for a game…"), Ui.Button("Search Steam", () => _ = Load(_search.Text.Trim()), true, 36)),
             _tabs, _note);
         SetDock(top, Dock.Top);
         Children.Add(top);

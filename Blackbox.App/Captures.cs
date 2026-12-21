@@ -286,7 +286,8 @@ public sealed class CapturesPage : ScrollViewer
                 Process.Start(new ProcessStartInfo(captures.Folder) { UseShellExecute = true })?.Dispose();
             })));
 
-        Content = Ui.Stack(Ui.Label("Captures", 22, bold: true, margin: new Thickness(0, 0, 0, 8)),
+        shortcuts.Margin = new Thickness(2, -8, 0, 12);
+        Content = Ui.Stack(Ui.Title("Captures"),
             shortcuts,
             setup,
             Ui.Card(Ui.Stack(Ui.Row(record, Ui.Button("Screenshot", captures.Screenshot)), state)),

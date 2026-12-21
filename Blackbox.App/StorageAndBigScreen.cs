@@ -25,7 +25,7 @@ public sealed class StoragePage : ScrollViewer
         _games = games;
         VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
         Margin = new Thickness(26, 18, 8, 12);
-        Content = Ui.Stack(Ui.Label("Storage", 22, bold: true, margin: new Thickness(0, 0, 0, 10)),
+        Content = Ui.Stack(Ui.Title("Storage"),
             Ui.Card(Ui.Stack(Ui.Heading("Drives"), _drives)),
             Ui.Card(Ui.Stack(Ui.Heading("Installed games, largest first"), _list, Ui.Row(Ui.Button("Measure again", () => { _sizes.Clear(); _ = Refresh(); })))));
         IsVisibleChanged += (_, _) => { if (IsVisible) _ = Refresh(); };
@@ -75,6 +75,8 @@ public sealed class StoragePage : ScrollViewer
             var row = new DockPanel();
             var open = Ui.Button("Open folder", () => Process.Start(new ProcessStartInfo(dir) { UseShellExecute = true })?.Dispose(), height: 28);
             DockPanel.SetDock(open, Dock.Right);
+            open.Margin = new Thickness(16, 0, 0, 0);
+            open.VerticalAlignment = VerticalAlignment.Center;
             row.Children.Add(open);
             var known = _sizes.TryGetValue(g.Key, out var bytes);
             row.Children.Add(Ui.Stack(Ui.Label($"{g.Title}   ·   {(known ? Size(bytes) : "measuring…")}   ·   {Path.GetPathRoot(dir)?.TrimEnd('\\')}"),

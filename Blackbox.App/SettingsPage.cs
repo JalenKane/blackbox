@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using Blackbox.App.Studio;
 using Blackbox.Core;
@@ -14,7 +14,7 @@ public sealed class SettingsPage : DockPanel
 {
     private readonly AppSettings _settings;
     private readonly Dictionary<string, Func<UIElement>> _tabs = [];
-    private readonly ContentControl _picker = new() { Focusable = false, Margin = new Thickness(26, 14, 8, 0) };
+    private readonly ContentControl _picker = new() { Focusable = false, Margin = new Thickness(26, 18, 8, 0) };
     private readonly ContentControl _slot = new() { Focusable = false };
     private Action? _giveBack;
 
@@ -24,6 +24,10 @@ public sealed class SettingsPage : DockPanel
         _settings = settings;
         _tabs["General"] = () => general;
         _tabs["Audio"] = Audio;
+        var title = Ui.Title("Settings");
+        title.Margin = new Thickness(26, 20, 8, 0);
+        SetDock(title, Dock.Top);
+        Children.Add(title);
         SetDock(_picker, Dock.Top);
         Children.Add(_picker);
         Children.Add(_slot);
@@ -54,7 +58,7 @@ public sealed class SettingsPage : DockPanel
         UIElement Level(string name, int value, int most, Action<int> set) =>
             Ui.Slider(name, value, 0, most, v => { set((int)Math.Round(v)); _settings.Save(); }, "0'%'", 1);
 
-        var panel = Ui.Stack(Ui.Label("Audio", 22, bold: true),
+        var panel = Ui.Stack(Ui.Card(Ui.Stack(Ui.Heading("App sounds"), Ui.Check("Sounds for buttons and calls", _settings.ButtonSounds, v => { _settings.ButtonSounds = v; _settings.Save(); }))),
             Ui.Card(Ui.Stack(Ui.Heading("Devices for calls"), Ui.Label("Input (microphone)", 12), input, Ui.Label("Output (speakers or headset)", 12), output)),
             Ui.Card(Ui.Stack(Ui.Heading("Your voice"),
                 Level("Voice isolation", _settings.CallIsolation, 100, v => _settings.CallIsolation = v),
@@ -67,7 +71,7 @@ public sealed class SettingsPage : DockPanel
                 Ui.Label("With more than one screen, this may share your first screen instead of your main one.", 11, Ui.Dim),
                 Ui.Check("Show who's in the call on top of the screen", _settings.CallOverlay, v => { _settings.CallOverlay = v; _settings.Save(); }))),
             Ui.Label("These apply to your next call. In a call you can change them, deafen and mute in the call window.", 11, Ui.Dim));
-        return new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(26, 18, 8, 12), Content = panel };
+        return new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(26, 6, 8, 12), Content = panel };
     }
 
     private async Task Fill(ContentControl spot, DeviceClass kind, string chosen, Action<string> set)

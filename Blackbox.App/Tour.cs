@@ -115,7 +115,7 @@ public sealed class Tour : Grid
 
         var next = Ui.Button(last ? "Start playing" : first ? "Show me around" : "Next", () => Go(_at + 1), true, 40);
         next.MinWidth = 130;
-        next.Margin = new Thickness(8, 0, 0, 0);
+        next.Margin = new Thickness(0, 0, 0, 6);
         var right = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
         if (!first) right.Children.Add(Ui.Button("Back", () => Go(_at - 1), false, 40));
         right.Children.Add(next);
@@ -191,15 +191,19 @@ public partial class MainWindow
         TourStep[] steps =
         [
             new(null, null, "\uE734", "Welcome to STXCORE", "Your games, controller, overlays, clips and friends in one place. Here is a one-minute look around."),
-            new("Library", LibraryNav, "\uE8F1", "Library", "The games installed on this PC show up here by themselves. Open a game for its own settings, and add any that are missing."),
+            new("Library", LibraryNav, "\uE8F1", "Library", "The games installed on this PC show up here by themselves. Use the list next to the search bar to show favourites, updates or one launcher."),
             new("Store", StoreNav, "\uE719", "Store", "Browse games you don't have, with prices and deals. Picking one opens its store, where you buy and install it."),
             new("Friends", FriendsNav, "\uE716", "Friends", "Add people by their username and upload a picture. You get a pop-up when a friend starts a game."),
             new("Studio", StudioNav, "\uE7FC", "Controller Studio", "Plug in or pair your controller, set deadzones and triggers, then press Activate now. The Tester tab shows your sticks live."),
             new("Overlays", OverlaysNav, "\uE81E", "Overlays", "Put a crosshair, an FPS readout or your music on top of a game."),
+            new("Macros", MacrosNav, "\uE945", "Macros", "Record a set of button presses once, then play it back with one button."),
             new("Display", DisplayNav, "\uE7F4", "Display", "Change how colours look for games or movies with presets and sliders."),
+            new("Performance", PerformanceNav, "\uE9D9", "Performance", "See your FPS and how hard your PC is working, and look back at past sessions."),
             new("Captures", CapturesNav, "\uE714", "Captures", "Record clips and screenshots with a key, or turn on the voice command and say \u201ccore clip that\u201d."),
             new("Soundboard", SoundNav, "\uE767", "Soundboard", "Find sounds, give them keys and play them while you game."),
-            new("System", SystemNav, "\uE713", "System", "Startup, backups, updates and problem reports live here. You can replay this tour from this page too."),
+            new("Storage", StorageNav, "\uEDA2", "Storage", "See how much room each game takes on your drives."),
+            new("System", SystemNav, "\uE713", "Settings", "Startup, backups, updates, sounds and problem reports live here. You can replay this tour from this page too."),
+            new("Library", _find, "\uE721", "Search everything", "Type here, or press Ctrl+K, to jump to any page or setting."),
             new("Library", null, "\uE73E", "You're all set", "That's the tour. Have fun."),
         ];
         _tour = new Tour(Root, steps, ShowPage, () =>

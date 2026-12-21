@@ -109,8 +109,7 @@ public sealed class SoundboardPage : ScrollViewer
         Margin = new Thickness(26, 18, 8, 12);
         _search.KeyDown += (_, e) => { if (e.Key == Key.Enter) _ = Search(); };
 
-        Content = Ui.Stack(Ui.Label("Soundboard", 22, bold: true),
-            Ui.Label("Give a sound a key and press it any time, also in a game.", 12, Ui.Dim, margin: new Thickness(0, 0, 0, 12)),
+        Content = Ui.Stack(Ui.Title("Soundboard", "Give a sound a key and press it any time, also in a game."),
             Ui.Card(Ui.Stack(Ui.Heading("Your sounds"), _board,
                 Ui.Row(Ui.Button("Add a file from this PC", AddFile), Ui.Button("Stop all", sounds.StopAll)),
                 Ui.Slider("Sound volume", settings.SoundVolume, 0, 1, v => { settings.SoundVolume = v; settings.Save(); }),
@@ -127,7 +126,7 @@ public sealed class SoundboardPage : ScrollViewer
                     }),
                 Ui.Label("Sounds play through your speakers. For friends in voice chat to hear them you need a virtual microphone program, which STXCORE doesn't install.", 11, Ui.Dim))),
             Ui.Card(Ui.Stack(Ui.Heading("Find sounds on MyInstants"),
-                Ui.Row(_search, Ui.Button("Search", () => _ = Search(), true, 36)),
+                Ui.Row(Ui.Hinted(_search, "Search sounds…"), Ui.Button("Search", () => _ = Search(), true, 36)),
                 Ui.Label("People upload these, so check you're happy to use one. Only the sounds you add are downloaded.", 11, Ui.Dim),
                 _found)));
         Render();
@@ -155,10 +154,12 @@ public sealed class SoundboardPage : ScrollViewer
 
     private static UIElement Line(string name, params FrameworkElement[] buttons)
     {
-        var row = new DockPanel { Margin = new Thickness(0, 3, 0, 3) };
+        var row = new DockPanel { Margin = new Thickness(0, 4, 0, 4) };
         foreach (var button in buttons.Reverse())
         {
             SetDock(button);
+            button.Margin = new Thickness(8, 0, 0, 0);
+            button.VerticalAlignment = VerticalAlignment.Center;
             row.Children.Add(button);
         }
         var label = Ui.Label(name, 13);

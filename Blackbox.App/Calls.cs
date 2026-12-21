@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -98,7 +98,7 @@ public sealed class Calls : IDisposable
                     return;
                 }
                 if (answer) Open(await Account.AnswerCall(call.Id));
-                else await Account.DeclineCall(call.Id);
+                else { UiSounds.Play("hangup"); await Account.DeclineCall(call.Id); }
             }
             catch (Exception e)
             {

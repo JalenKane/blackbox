@@ -17,8 +17,7 @@ public sealed class DisplayPage : ScrollViewer
         _settings = settings;
         VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
         Margin = new Thickness(26, 18, 8, 12);
-        Content = Ui.Stack(Ui.Label("Display", 22, bold: true),
-            Ui.Label("Changes your main screen's colours while STXCORE is running.", 12, Ui.Dim, margin: new Thickness(0, 0, 0, 12)),
+        Content = Ui.Stack(Ui.Title("Display", "Changes your main screen's colours while STXCORE is running."),
             _note, // here, not in the part that is rebuilt: an element can only have one parent
             _body);
         Render();

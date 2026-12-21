@@ -128,7 +128,7 @@ public sealed class AdminPage : ScrollViewer
     {
         VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
         Margin = new Thickness(26, 18, 8, 12);
-        Content = Ui.Stack(Ui.Label("Admin", 22, bold: true), Ui.Label("Only your account sees this page.", 12, Ui.Dim, margin: new Thickness(0, 0, 0, 12)),
+        Content = Ui.Stack(Ui.Title("Admin", "Only your account sees this page."),
             _numbers, _note,
             Ui.Card(Ui.Stack(Ui.Heading("Support button"),
                 Ui.Label("Paste your Ko-fi (or Buy Me a Coffee) page. A heart then appears at the top of the app for everyone. Leave it empty to hide it.", 12, Ui.Dim, margin: new Thickness(0, 0, 0, 8)),

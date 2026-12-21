@@ -17,7 +17,7 @@ public sealed class ChatWindow : Window
     private readonly Func<long, Task<List<Message>>> _fetch;
     private readonly StackPanel _lines = new();
     private readonly ScrollViewer _scroll;
-    private readonly TextBlock _note = Ui.Label("", 12, Ui.Warn);
+    private readonly TextBlock _note = Ui.Label("", 12, Ui.Dim);
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(30) }; // only a fallback: new messages are pushed
     private long _last;
     private bool _busy;

@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -42,7 +42,7 @@ public sealed class ChatPane : DockPanel
     private readonly string _other;
     private readonly StackPanel _lines = new() { Margin = new Thickness(6, 4, 6, 4) };
     private readonly ScrollViewer _scroll;
-    private readonly TextBlock _note = Ui.Label("", 12, Ui.Warn);
+    private readonly TextBlock _note = Ui.Label("", 12, Ui.Dim);
     private readonly TextBox _box;
     private readonly StackPanel _offers = new();
     private readonly WrapPanel _tray = new() { Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed };
@@ -535,6 +535,7 @@ public sealed class ChatPane : DockPanel
         _box.Clear();
         _staged.Clear();
         ShowTray();
+        UiSounds.Play("send");
         try
         {
             if (pictures.Count > 0) _note.Text = "Sending...";

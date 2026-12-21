@@ -180,6 +180,14 @@ CREATE TABLE IF NOT EXISTS phone_art (
   data TEXT NOT NULL,
   PRIMARY KEY (name, game)
 );
+-- one phone asking to connect straight to its PC; only the introduction passes through here
+CREATE TABLE IF NOT EXISTS remote_signal (
+  name TEXT PRIMARY KEY COLLATE NOCASE,
+  token TEXT NOT NULL,
+  offer TEXT NOT NULL,
+  answer TEXT NOT NULL DEFAULT '',
+  at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS launches (
   name TEXT PRIMARY KEY COLLATE NOCASE,
   game TEXT NOT NULL,

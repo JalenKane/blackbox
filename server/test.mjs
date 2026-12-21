@@ -279,12 +279,20 @@ check("the PC picks up a start request once", (await call("GET", "/phone/launch"
 check("notifications only go to real push services", (await call("POST", "/phone/push", { endpoint: "https://evil.example/x" }, phone.token)).status === 400
   && (await call("POST", "/phone/push", { endpoint: "https://web.push.apple.com/abc" }, phone.token)).status === 200);
 check("the phone can ask what is waiting", (await call("GET", "/phone/pending", null, phone.token)).lines !== undefined && (await call("GET", "/phone/key", null, phone.token)).key.length > 60);
+env.HUB = undefined;
+check("the phone can ask to connect to the PC", (await call("POST", "/phone/remote", { offer: "v=0 offer" }, phone.token)).status === 200
+  && (await call("GET", "/phone/remote/offer", null, pat.token)).offer === "v=0 offer");
+check("only the PC can answer", (await call("POST", "/phone/remote/answer", { answer: "v=0 x" }, phone.token)).status === 403
+  && (await call("POST", "/phone/remote/answer", { answer: "v=0 answer" }, pat.token)).status === 200
+  && (await call("GET", "/phone/remote", null, phone.token)).answer === "v=0 answer"
+  && (await call("GET", "/phone/remote/offer", null, pat.token)).offer === "");
+env.HUB = hub;
 check("the PC sees and unlinks its phones", (await call("GET", "/phone/list", null, pat.token)).phones[0].label === "iPhone"
   && (await call("POST", "/phone/unlink", {}, pat.token)).status === 200 && (await call("GET", "/phone/friends", null, phone.token)).status === 401);
 for (const path of ["/m", "/m/app.js", "/m/style.css", "/m-sw.js", "/m/manifest.json", "/m/icon.png"])
   check("serves " + path, (await worker.fetch(new Request("https://x" + path), env)).status === 200);
 const { webFile } = await import("./web.js");
-for (const path of ["/m/app.js", "/m-sw.js"]) {
+for (const path of ["/m/app.js", "/m/pc.js", "/m-sw.js"]) {
   let good = true;
   try { new Function(await webFile(path).text()); } catch (e) { good = false; console.log(e.message); }
   check("the script at " + path + " parses", good);

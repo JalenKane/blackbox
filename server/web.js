@@ -2,6 +2,7 @@
 // Everything a friend wrote is put on the page as text, never as markup.
 
 import { icon } from "./icon.js";
+import { pcScript } from "./remote.js";
 
 const html = `<!doctype html>
 <html lang="en">
@@ -18,6 +19,7 @@ const html = `<!doctype html>
 </head>
 <body>
 <main id="app"></main>
+<script src="/m/pc.js"></script>
 <script src="/m/app.js"></script>
 </body>
 </html>`;
@@ -70,6 +72,21 @@ form.say { display:flex; gap:8px; padding:8px 10px calc(8px + env(safe-area-inse
 .center img { width:96px; height:96px; margin:0 auto; border-radius:20px; }
 .code { text-transform:uppercase; text-align:center; font-size:26px; letter-spacing:6px; }
 #toast { position:fixed; left:16px; right:16px; bottom:96px; background:#2A2350; border:1px solid #4A3A99; border-radius:14px; padding:12px; text-align:center; z-index:5; }
+.tiles { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.tile { gap:2px; }
+.tile b { font-size:28px; }
+.tile small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.keys { display:flex; flex-wrap:wrap; gap:8px; flex:none; }
+.keys button { flex:1; padding:8px; }
+.keys.tall { flex-direction:column; }
+.typing { display:flex; gap:8px; }
+.screen { overflow:auto; flex:none; background:#000; border-radius:12px; min-height:120px; }
+.screen video { width:100%; display:block; touch-action:pan-x pan-y; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
+.screen.zoomed video { width:300%; }
+.screen.drag video { touch-action:none; }
+.file { min-height:56px; flex:none; }
+a.save { text-align:center; padding:12px; border-radius:12px; background:#6E63F5; color:#fff; font-weight:600; text-decoration:none; }
+.body > .card, .body > button { flex:none; }
 #ring { position:fixed; inset:0; background:#08070Ef2; z-index:6; display:flex; }
 `;
 
@@ -109,6 +126,7 @@ const attempt = async (work) => { try { await work(); } catch (e) { toast(e.mess
 
 function signOut() {
   token = null;
+  pc.close();
   localStorage.removeItem("stx");
   caches.delete("stx").catch(() => {});
   socket?.close();
@@ -155,7 +173,7 @@ function face(name) {
 // ------------------------------------------------------------ pages
 
 const header = (title, ...extra) => el("header", {}, el("h1", { textContent: title }), ...extra);
-const menu = () => el("nav", {}, ...[["chats", "Chats"], ["friends", "Friends"], ["games", "Games"], ["me", "Me"]].map(([id, name]) =>
+const menu = () => el("nav", {}, ...[["chats", "Chats"], ["friends", "Friends"], ["games", "Games"], ["pc", "PC"], ["me", "Me"]].map(([id, name]) =>
   el("button", { textContent: name, className: tab === id ? "on" : "", onclick: () => { tab = id; draw(); } })));
 
 function row(name, about, online, right, click) {
@@ -226,15 +244,18 @@ function mePage(body) {
 function draw() {
   if (!token) return linkScreen();
   if (open) return;
+  // the PC tab keeps itself up to date; rebuilding it would interrupt the picture
+  if (tab === "pc" && app.querySelector(".pc")) return;
   if (!list) return app.replaceChildren(el("div", { className: "center", textContent: "Loading..." }));
   // don't wipe a name being typed
   if (tab === "friends" && document.activeElement?.tagName === "INPUT") return;
   const body = el("div", { className: "body" });
   app.className = "";
-  app.replaceChildren(header({ chats: "Chats", friends: "Friends", games: "Games", me: "Me" }[tab]), body, menu());
+  app.replaceChildren(header({ chats: "Chats", friends: "Friends", games: "Games", pc: "My PC", me: "Me" }[tab]), body, menu());
   if (tab === "chats") chats(body);
   else if (tab === "friends") friendsPage(body);
   else if (tab === "games") attempt(() => gamesPage(body));
+  else if (tab === "pc") { body.classList.add("pc"); pc.view(body); }
   else mePage(body);
 }
 
@@ -478,6 +499,7 @@ const files = {
   "/m": [html, "text/html; charset=utf-8"],
   "/m/": [html, "text/html; charset=utf-8"],
   "/m/style.css": [css, "text/css; charset=utf-8"],
+  "/m/pc.js": [pcScript, "text/javascript; charset=utf-8"],
   "/m/app.js": [script, "text/javascript; charset=utf-8"],
   "/m-sw.js": [worker, "text/javascript; charset=utf-8"],
   "/m/manifest.json": [manifest, "application/manifest+json"],

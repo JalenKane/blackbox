@@ -18,7 +18,7 @@ const PHONE_MAY = [
   /^\/(friends\/(request|accept|remove)|message|messages|message\/delete|typing|ring|media)$/,
   /^\/call\/(start|answer|decline)$/,
   /^\/group\/(message|messages|call)$/,
-  /^\/phone\/(friends|games|art|launch|push|pending|key|logout)$/,
+  /^\/phone\/(friends|games|art|launch|push|pending|key|logout|remote)$/,
 ];
 export const phoneMay = (method, path) => (path === "/avatar" ? method === "GET" : PHONE_MAY.some((r) => r.test(path)));
 
@@ -28,7 +28,7 @@ export async function phoneSession(db, hash) {
 }
 
 export async function unlinkAll(db, name) {
-  for (const table of ["phones", "phone_codes", "phone_push", "launches"])
+  for (const table of ["phones", "phone_codes", "phone_push", "launches", "remote_signal"])
     await db.prepare("DELETE FROM " + table + " WHERE name = ?").bind(name).run();
 }
 
@@ -52,6 +52,18 @@ export async function phoneApp(request, path, body, db, me, env, friends, pcOnli
 
   if (me.phone) {
     if (path === "/phone/friends") return friends(db, me.name, env);
+    if (path === "/phone/remote" && post) {
+      if (typeof body.offer !== "string" || !body.offer.startsWith("v=0") || body.offer.length > 20000) return fail(400, "That did not work.");
+      if (!(await pcOnline(env, me.name))) return fail(409, "Your PC isn't on, or STXCORE isn't running.");
+      await db.prepare("INSERT INTO remote_signal (name, token, offer, answer, at) VALUES (?, ?, ?, '', ?) ON CONFLICT(name) DO UPDATE SET token = excluded.token, offer = excluded.offer, answer = '', at = excluded.at")
+        .bind(me.name, me.token, body.offer, now()).run();
+      await tell(env, [me.name], "remote");
+      return reply(200, {});
+    }
+    if (path === "/phone/remote" && !post) {
+      const row = await db.prepare("SELECT answer FROM remote_signal WHERE name = ? AND token = ?").bind(me.name, me.token).first();
+      return reply(200, { answer: row ? row.answer : "" });
+    }
     if (path === "/phone/logout" && post) {
       await db.prepare("DELETE FROM phones WHERE token = ?").bind(me.token).run();
       await db.prepare("DELETE FROM phone_push WHERE token = ?").bind(me.token).run();
@@ -87,6 +99,16 @@ export async function phoneApp(request, path, body, db, me, env, friends, pcOnli
   }
 
   // from the PC app
+  if (path === "/phone/remote/offer" && !post) {
+    const row = await db.prepare("SELECT offer, at FROM remote_signal WHERE name = ? AND answer = ''").bind(me.name).first();
+    return reply(200, { offer: row && row.at >= now() - 60 ? row.offer : "" });
+  }
+  if (path === "/phone/remote/answer" && post) {
+    // either the PC's half of the introduction, or a short reason it said no
+    if (typeof body.answer !== "string" || !/^(v=0|no:)/.test(body.answer) || body.answer.length > 20000) return fail(400, "That did not work.");
+    await db.prepare("UPDATE remote_signal SET answer = ? WHERE name = ?").bind(body.answer, me.name).run();
+    return reply(200, {});
+  }
   if (path === "/phone/code" && post) {
     const code = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => LETTERS[b % LETTERS.length]).join("");
     await db.prepare("INSERT INTO phone_codes (name, code, at) VALUES (?, ?, ?) ON CONFLICT(name) DO UPDATE SET code = excluded.code, at = excluded.at").bind(me.name, await sha(code), now()).run();

@@ -13,6 +13,7 @@ public static partial class Account
 {
     private sealed record PhoneList(List<LinkedPhone> Phones);
     private sealed record Wanted(string Game);
+    private sealed record Offered(string Offer);
     private sealed record Sent(Dictionary<string, string> Art);
 
     /// <summary>The address the QR code opens. The code sits after the #, so it is not sent with the page request.</summary>
@@ -32,6 +33,9 @@ public static partial class Account
         (await Phone<Sent>(HttpMethod.Post, "games", new { games = games.Select(g => new { key = g.Key, title = g.Title }) })).Art;
     public static Task SendCover(string key, string version, byte[] jpeg) =>
         Phone<object>(HttpMethod.Post, "art", new { key, v = version, data = Convert.ToBase64String(jpeg) });
+
+    public static async Task<string> RemoteOffer() => (await Phone<Offered>(HttpMethod.Get, "remote/offer", null)).Offer;
+    public static Task RemoteAnswer(string answer) => Phone<object>(HttpMethod.Post, "remote/answer", new { answer });
 
     /// <returns>The key of a game the phone just asked for, or empty. Asking takes it off the list.</returns>
     public static async Task<string> PendingLaunch() => (await Phone<Wanted>(HttpMethod.Get, "launch", null)).Game;

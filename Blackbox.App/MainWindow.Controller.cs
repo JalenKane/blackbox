@@ -113,7 +113,11 @@ public partial class MainWindow
             Display.Restore();
             _display.Apply();
             _musicKeys.Attach(this);
-            if (Account.Required) _friends!.Start();
+            if (Account.Required)
+            {
+                _friends!.Pushed += what => { if (what == "launch") _ = StartFromPhone(); };
+                _friends.Start();
+            }
             StartControllerExtras();
             _ = WatchForUpdates();
             _ = GetExtras();

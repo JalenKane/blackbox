@@ -64,6 +64,7 @@ public partial class MainWindow
         new("Storage", "Storage", "drives game sizes space", "Storage"),
 
         new("Microphone and speakers", "Settings", "audio input output headset device call", "System", "Audio", "Devices for calls"),
+        new("Link your phone", "Settings", "phone qr code mobile website notifications launch", "System", "Phone", "Link your phone"),
         new("Voice isolation and volume", "Settings", "noise cancellation sensitivity call voice loud", "System", "Audio", "Your voice"),
         new("Start with Windows", "Settings", "startup background tray boot", "System", null, "Startup and background"),
         new("Game summary", "Settings", "time played after a game", "System", null, "Settings backup"),

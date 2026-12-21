@@ -241,7 +241,7 @@ const chosen = new URLSearchParams(location.hash.slice(1));
 const ticket = location.hash.slice(1).split("&")[0];
 history.replaceState(null, "", location.pathname); // the ticket is not left in the address
 const app = window.chrome && window.chrome.webview;
-const leave = () => (app ? app.postMessage("close") : window.close());
+const leave = () => (app ? app.postMessage("close") : chosen.has("phone") ? location.replace("/m") : window.close());
 const number = (name, usual, most) => {
   const v = Number(chosen.get(name) ?? usual);
   return Number.isFinite(v) ? Math.min(most, Math.max(0, v)) : usual;

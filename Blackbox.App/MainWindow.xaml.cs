@@ -98,6 +98,7 @@ public partial class MainWindow : Window
             });
         }
         Render();
+        _ = PublishForPhone(games);
         if (finished.Count > 0) Status.Text = $"Installed: {string.Join(", ", finished)}.";
         else if (_library.Errors.Count > 0) Status.Text = "Some launchers could not be read. " + string.Join("  ", _library.Errors);
         else if (Status.Text.StartsWith("Scanning"))

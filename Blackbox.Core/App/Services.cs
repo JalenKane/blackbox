@@ -136,6 +136,7 @@ public sealed class AppSettings
     public bool TourSeen { get; set; }
     public bool SetupSeen { get; set; }
     public bool ButtonSounds { get; set; } = true;
+    public bool PhoneLaunch { get; set; } = true;
     public bool ClipMic { get; set; }
     /// <summary>Calls: the devices by name ("" is the Windows default) and levels in percent.</summary>
     public string CallMic { get; set; } = "";

@@ -24,6 +24,10 @@ public sealed class SettingsPage : DockPanel
         _settings = settings;
         _tabs["General"] = () => general;
         _tabs["Audio"] = Audio;
+        if (Account.Required) _tabs["Phone"] = () => new ScrollViewer
+        {
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(26, 6, 8, 12), Content = PhonePanel.Build(_settings)
+        };
         var title = Ui.Title("Settings");
         title.Margin = new Thickness(26, 20, 8, 0);
         SetDock(title, Dock.Top);

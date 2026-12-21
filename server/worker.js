@@ -6,6 +6,8 @@ import { groupApp, groupsFor, roomWindow } from "./groups.js";
 import { ownerFile } from "./owner.js";
 import { callFile, callWindow, callApp } from "./call.js";
 import { Hub, tell, connected, connect } from "./hub.js";
+import { pair as pairPhone, phoneApp, phoneMay, phoneSession, unlinkAll, push } from "./phone.js";
+import { webFile } from "./web.js";
 export { Hub };
 
 const DAY = 86400;
@@ -98,9 +100,12 @@ async function session(db, name, admin) {
 }
 
 async function who(db, request) {
-  const token = (request.headers.get("authorization") || "").replace(/^Bearer /, "");
+  // a browser cannot set headers on a live connection, so the phone site sends its sign-in as the protocol name
+  const offered = request.headers.get("upgrade") === "websocket" ? (request.headers.get("sec-websocket-protocol") || "") : "";
+  const token = (request.headers.get("authorization") || "").replace(/^Bearer /, "") || offered.replace(/^stx\./, "");
   if (!validKey(token)) return null;
-  return db.prepare("SELECT token, name, admin FROM sessions WHERE token = ?").bind(await sha(token)).first();
+  const hash = await sha(token);
+  return (await db.prepare("SELECT token, name, admin FROM sessions WHERE token = ?").bind(hash).first()) || phoneSession(db, hash);
 }
 
 export default {
@@ -110,12 +115,12 @@ export default {
     const address = request.headers.get("cf-connecting-ip") || "local";
     let body = {};
     if (request.method === "GET") {
-      const page = ownerFile(path) || callFile(path);
+      const page = ownerFile(path) || callFile(path) || webFile(path);
       if (page) return page;
     }
     if (request.method === "POST") {
       const text = await request.text();
-      if (text.length > (path === "/avatar" ? BIGGEST_PICTURE + 100 : path === "/report" ? 80000 : path === "/sync" ? 250000 : path === "/gift" ? 30000 : path === "/media" ? 600000 : path === "/call/signal" || path === "/room/signal" ? 25000 : 2000)) return fail(413, "Too much data.");
+      if (text.length > (path === "/avatar" ? BIGGEST_PICTURE + 100 : path === "/report" ? 80000 : path === "/sync" ? 250000 : path === "/gift" ? 30000 : path === "/media" ? 600000 : path === "/call/signal" || path === "/room/signal" ? 25000 : path === "/phone/games" ? 60000 : 2000)) return fail(413, "Too much data.");
       try { body = JSON.parse(text || "{}") || {}; } catch { return fail(400, "Bad request."); }
     }
 
@@ -163,8 +168,20 @@ export default {
     if (path === "/call/state" || path === "/call/signal" || path === "/call/end") return callWindow(request, path, body, db);
     if (path.startsWith("/room/")) return roomWindow(request, path, body, db);
 
+    if (request.method === "POST" && path === "/phone/pair") {
+      if (await limited(db, "pair:" + address)) return fail(429, "Too many tries. Wait ten minutes.");
+      return pairPhone(db, body);
+    }
+
     const me = await who(db, request);
     if (!me) return fail(401, "Please sign in again.");
+    const origin = new URL(request.url).origin;
+    // a linked phone gets chats, calls and launching, never the account itself
+    if (me.phone && path !== "/live" && !phoneMay(request.method, path)) return fail(403, "Do that on your PC.");
+    if (path.startsWith("/phone/")) {
+      const pcOnline = async (e, name) => !e.HUB || (await connected(e, [name])).has(name.toLowerCase());
+      return phoneApp(request, path, body, db, me, env, friends, pcOnline, tell);
+    }
 
     if (request.method === "POST" && path === "/ping") {
       await seen(db, body.device, body.version);
@@ -261,16 +278,24 @@ export default {
     // the open line: see hub.js
     if (path === "/live" && request.method === "GET") {
       if (!env.HUB || request.headers.get("upgrade") !== "websocket") return fail(426, "This needs a live connection.");
-      return connect(env, me.name, request);
+      return connect(env, me.name, request, !!me.phone);
     }
 
     if (path === "/ring" || path.startsWith("/call/")) {
       const result = await callApp(request, path, body, db, me, pair, validName);
-      if (path === "/call/start" && result.ok) await tell(env, [body.to], "ring");
+      if (path === "/call/start" && result.ok) { await tell(env, [body.to], "ring"); await push(db, [body.to], origin, true); }
       return result;
     }
 
-    if (path.startsWith("/group/")) return groupApp(request, path, body, db, me, pair, validName, tell, env);
+    if (path.startsWith("/group/")) {
+      const result = await groupApp(request, path, body, db, me, pair, validName, tell, env);
+      if (result.ok && request.method === "POST" && (path === "/group/message" || path === "/group/call")) {
+        const others = (await db.prepare("SELECT name FROM group_members WHERE grp = ? AND name != ?").bind(Number(body.id) || 0, me.name).all()).results.map((r) => r.name);
+        if (path === "/group/message") { await push(db, others, origin); if (me.phone) await tell(env, [me.name], "message"); }
+        else await push(db, others, origin, true);
+      }
+      return result;
+    }
 
     // "is typing...": nothing is stored, the other people's open apps are just told. The words are the sender's own choice.
     if (path === "/typing" && request.method === "POST") {
@@ -314,6 +339,8 @@ export default {
       if (recent.n >= 30) return fail(429, "Slow down a little.");
       await db.prepare("INSERT INTO messages (sender, recipient, text, at, seen) VALUES (?, ?, ?, ?, 0)").bind(me.name, to, text, now()).run();
       await tell(env, [to], "message");
+      if (me.phone) await tell(env, [me.name], "message"); // so the PC shows what the phone said
+      if (!/^\[(re|del):/.test(text)) await push(db, [to], origin);
       await db.prepare("DELETE FROM messages WHERE ((sender = ? AND recipient = ?) OR (sender = ? AND recipient = ?)) AND id NOT IN (SELECT id FROM messages WHERE (sender = ? AND recipient = ?) OR (sender = ? AND recipient = ?) ORDER BY id DESC LIMIT 100)")
         .bind(me.name, to, to, me.name, me.name, to, to, me.name).run();
       return reply(200, {});
@@ -360,6 +387,7 @@ export default {
       const salt = random(16);
       await db.prepare("UPDATE users SET salt = ?, hash = ? WHERE name = ?").bind(salt, await sha(salt + newKey), me.name).run();
       await db.prepare("DELETE FROM sessions WHERE name = ? AND token != ?").bind(me.name, me.token).run();
+      await unlinkAll(db, me.name);
       return reply(200, {});
     }
 
@@ -383,7 +411,11 @@ export default {
       if (other.toLowerCase() === me.name.toLowerCase()) return fail(400, "That is you.");
       const [low, high] = pair(me.name, other);
       const row = await db.prepare("SELECT asker, accepted FROM friends WHERE low = ? AND high = ?").bind(low, high).first();
-      const after = async () => { await tell(env, [other]); return friends(db, me.name, env); };
+      const after = async () => {
+        await tell(env, me.phone ? [other, me.name] : [other]);
+        if (path === "/friends/request") await push(db, [other], origin);
+        return friends(db, me.name, env);
+      };
 
       if (path === "/friends/unblock") {
         await db.prepare("DELETE FROM blocks WHERE blocker = ? AND blocked = ?").bind(me.name, other).run();
@@ -514,6 +546,7 @@ export default {
       }
       else await db.prepare("UPDATE users SET device = '' WHERE name = ?").bind(body.name).run();
       await db.prepare("DELETE FROM sessions WHERE name = ? AND admin = 0").bind(body.name).run();
+      await unlinkAll(db, body.name);
       return reply(200, {});
     }
 
@@ -526,6 +559,7 @@ export default {
       const changed = await db.prepare("UPDATE users SET salt = ?, hash = ? WHERE name = ?").bind(salt, await sha(salt + key), name).run();
       if (!changed.meta.changes) return fail(404, "No one has that username.");
       await db.prepare("DELETE FROM sessions WHERE name = ? AND admin = 0").bind(name).run();
+      await unlinkAll(db, name);
       return reply(200, {});
     }
 

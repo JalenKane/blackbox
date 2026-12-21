@@ -589,7 +589,7 @@ async function share() {
 
 // ------------------------------------------------------------ the call
 
-const leave = () => (app ? app.postMessage("close") : window.close());
+const leave = () => (app ? app.postMessage("close") : chosen.has("phone") ? location.replace("/m") : window.close());
 
 function finish(text, tell) {
   if (over) return;

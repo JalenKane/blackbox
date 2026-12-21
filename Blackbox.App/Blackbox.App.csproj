@@ -5,7 +5,7 @@
     <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
-    <Version>4.65.0</Version>
+    <Version>4.66.0</Version>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -14,6 +14,7 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- WinForms is only used for the tray icon; keep its names out of the way. -->
+    <PackageReference Include="QRCoder" Version="1.10.0" />
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />
     <ProjectReference Include="..\Blackbox.Core\Blackbox.Core.csproj" />

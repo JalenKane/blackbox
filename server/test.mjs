@@ -241,4 +241,44 @@ check("garbage is refused", (await call("POST", "/media", { group: group.id, dat
 await call("POST", "/group/leave", { id: group.id }, fay.token);
 await call("POST", "/group/leave", { id: group.id }, eve.token);
 check("an empty group is removed", sql.prepare("SELECT COUNT(*) AS n FROM chat_groups").get().n === 0 && sql.prepare("SELECT COUNT(*) AS n FROM group_messages").get().n === 0);
+// ------------------------------------------------------------ the phone website
+const pat = await call("POST", "/register", { name: "pat", key, device: "8".repeat(32), version }, null, "p1");
+const lee = await call("POST", "/register", { name: "lee", key, device: "9".repeat(32), version }, null, "p2");
+await call("POST", "/friends/request", { name: "lee" }, pat.token);
+await call("POST", "/friends/accept", { name: "pat" }, lee.token);
+const linkCode = await call("POST", "/phone/code", {}, pat.token);
+check("the PC can make a link code", linkCode.status === 200 && /^[A-Z0-9]{8}$/.test(linkCode.code));
+check("a wrong code links nothing", (await call("POST", "/phone/pair", { code: "AAAAAAAA" })).status === 401);
+const phone = await call("POST", "/phone/pair", { code: linkCode.code.toLowerCase(), label: "iPhone" });
+check("the code links a phone", phone.status === 200 && phone.name === "pat" && phone.token.length === 64);
+check("a code works only once", (await call("POST", "/phone/pair", { code: linkCode.code })).status === 401);
+check("a phone sees friends and sends messages", (await call("GET", "/phone/friends", null, phone.token)).friends[0].name === "lee"
+  && (await call("POST", "/message", { to: "lee", text: "from my phone" }, phone.token)).status === 200
+  && (await call("GET", "/messages?with=pat", null, lee.token)).messages.at(-1).text === "from my phone");
+check("a phone can't touch the account", (await call("POST", "/password", { key, newKey: other }, phone.token)).status === 403
+  && (await call("GET", "/sync", null, phone.token)).status === 403 && (await call("POST", "/phone/code", {}, phone.token)).status === 403
+  && (await call("GET", "/admin/stats", null, phone.token)).status === 403);
+check("a PC sign-in can't use the phone's requests", (await call("GET", "/phone/friends", null, pat.token)).status === 404);
+await call("POST", "/phone/games", { games: [{ key: "Epic:rl", title: "Rocket League" }] }, pat.token);
+check("the phone lists the PC's games", (await call("GET", "/phone/games", null, phone.token)).games[0].title === "Rocket League");
+check("only listed games can be started", (await call("POST", "/phone/launch", { key: "cmd.exe" }, phone.token)).status === 404);
+const hub = env.HUB;
+if (hub) check("a game can't be started while the PC is off", (await call("POST", "/phone/launch", { key: "Epic:rl" }, phone.token)).status === 409);
+env.HUB = undefined;
+await call("POST", "/phone/launch", { key: "Epic:rl" }, phone.token);
+env.HUB = hub;
+check("the PC picks up a start request once", (await call("GET", "/phone/launch", null, pat.token)).game === "Epic:rl" && (await call("GET", "/phone/launch", null, pat.token)).game === "");
+check("notifications only go to real push services", (await call("POST", "/phone/push", { endpoint: "https://evil.example/x" }, phone.token)).status === 400
+  && (await call("POST", "/phone/push", { endpoint: "https://web.push.apple.com/abc" }, phone.token)).status === 200);
+check("the phone can ask what is waiting", (await call("GET", "/phone/pending", null, phone.token)).lines !== undefined && (await call("GET", "/phone/key", null, phone.token)).key.length > 60);
+check("the PC sees and unlinks its phones", (await call("GET", "/phone/list", null, pat.token)).phones[0].label === "iPhone"
+  && (await call("POST", "/phone/unlink", {}, pat.token)).status === 200 && (await call("GET", "/phone/friends", null, phone.token)).status === 401);
+for (const path of ["/m", "/m/app.js", "/m/style.css", "/m-sw.js", "/m/manifest.json", "/m/icon.png"])
+  check("serves " + path, (await worker.fetch(new Request("https://x" + path), env)).status === 200);
+const { webFile } = await import("./web.js");
+for (const path of ["/m/app.js", "/m-sw.js"]) {
+  let good = true;
+  try { new Function(await webFile(path).text()); } catch (e) { good = false; console.log(e.message); }
+  check("the script at " + path + " parses", good);
+}
 process.exit(failed ? 1 : 0);

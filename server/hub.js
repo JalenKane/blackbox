@@ -24,7 +24,7 @@ export class Hub {
 
   tell(names, what) {
     for (const name of names)
-      for (const ws of this.state.getWebSockets(String(name).toLowerCase()))
+      for (const ws of [...this.state.getWebSockets(String(name).toLowerCase()), ...this.state.getWebSockets(String(name).toLowerCase() + "~phone")])
         try { ws.send(what); } catch {}
   }
 
@@ -52,19 +52,23 @@ export class Hub {
     const name = request.headers.get("x-user");
     if (!name) return new Response("", { status: 400 });
     const [client, server] = Object.values(new WebSocketPair());
-    const had = this.state.getWebSockets(name.toLowerCase());
+    // a phone listens under its own tag, so it never makes someone look online on their PC
+    const phone = request.headers.get("x-phone") === "1";
+    const tag = name.toLowerCase() + (phone ? "~phone" : "");
+    const had = this.state.getWebSockets(tag);
     if (had.length >= 3) try { had[0].close(1000, "newer connection"); } catch {}
-    this.state.acceptWebSocket(server, [name.toLowerCase()]);
-    server.serializeAttachment({ name, at: Date.now() });
-    this.tell(await this.friendsOf(name), "changed");
-    return new Response(null, { status: 101, webSocket: client });
+    this.state.acceptWebSocket(server, [tag]);
+    server.serializeAttachment({ name, at: Date.now(), phone });
+    if (!phone) this.tell(await this.friendsOf(name), "changed");
+    const asked = request.headers.get("sec-websocket-protocol");
+    return new Response(null, { status: 101, webSocket: client, headers: asked ? { "sec-websocket-protocol": asked } : {} });
   }
 
   async webSocketMessage() {}
 
   async gone(ws) {
-    const name = ws.deserializeAttachment()?.name;
-    if (!name || this.live(name, ws).length > 0) return;
+    const { name, phone } = ws.deserializeAttachment() ?? {};
+    if (!name || phone || this.live(name, ws).length > 0) return;
     await this.env.DB.prepare("UPDATE users SET game = '', online = 0 WHERE name = ?").bind(name).run();
     this.tell(await this.friendsOf(name), "changed");
   }
@@ -95,8 +99,9 @@ export async function connected(env, names) {
   } catch { return new Set(); }
 }
 
-export const connect = (env, name, request) => {
+export const connect = (env, name, request, phone = false) => {
   const headers = new Headers(request.headers);
   headers.set("x-user", name);
+  headers.set("x-phone", phone ? "1" : "0");
   return stub(env).fetch(new Request("https://hub/connect", { headers }));
 };

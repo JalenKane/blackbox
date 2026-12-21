@@ -111,7 +111,25 @@ public sealed class ChatPane : DockPanel
         }
         catch (Exception e) { Log.Warn("Delete: " + e.Message); _note.Text = e is AccountProblem ? e.Message : "Could not delete. Check your internet."; }
     }
-    private static readonly string[] Emojis = ["\U0001F44D", "\u2764\uFE0F", "\U0001F602", "\U0001F62E", "\U0001F622", "\U0001F525"];
+    private static readonly string[] Emojis = ["\U0001F602", "\U0001F923", "\U0001F44D", "\u2705", "\u274C", "\U0001F44E", "\u2764\uFE0F", "\U0001F62E", "\U0001F525", "\U0001F480"];
+
+    // WPF draws emoji in black and white, so these are colour pictures of them
+    private static FrameworkElement Emoji(string emoji, double size)
+    {
+        var at = Array.IndexOf(Emojis, emoji);
+        if (at < 0) return new TextBlock { Text = emoji, FontSize = size * 0.8, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center };
+        var picture = new Image { Source = new BitmapImage(new Uri($"pack://application:,,,/Emoji/e{at}.png")), Width = size, Height = size };
+        RenderOptions.SetBitmapScalingMode(picture, BitmapScalingMode.HighQuality);
+        return picture;
+    }
+
+    // a rounded dark menu without the grey gutter Windows gives menus
+    private static readonly ControlTemplate MenuShell = (ControlTemplate)System.Windows.Markup.XamlReader.Parse(
+        "<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='ContextMenu'><Border Background='#15101F' BorderBrush='#3A2E78' BorderThickness='1' CornerRadius='14' Padding='6'><StackPanel IsItemsHost='True'/></Border></ControlTemplate>");
+    private static readonly ControlTemplate MenuLine = (ControlTemplate)System.Windows.Markup.XamlReader.Parse(
+        "<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='MenuItem'><Border x:Name='b' Background='Transparent' CornerRadius='8' Padding='10,7'><ContentPresenter ContentSource='Header'/></Border><ControlTemplate.Triggers><Trigger Property='IsHighlighted' Value='True'><Setter TargetName='b' Property='Background' Value='#2A2447'/></Trigger></ControlTemplate.Triggers></ControlTemplate>");
+    private static readonly ControlTemplate MenuBare = (ControlTemplate)System.Windows.Markup.XamlReader.Parse(
+        "<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='MenuItem'><ContentPresenter ContentSource='Header'/></ControlTemplate>");
 
     private void React(long id, string emoji, string who)
     {
@@ -134,7 +152,11 @@ public sealed class ChatPane : DockPanel
                 CornerRadius = new CornerRadius(10), Padding = new Thickness(8, 2, 8, 2), Margin = new Thickness(0, 4, 6, 0), Cursor = Cursors.Hand,
                 Background = Ui.Brush(mine ? "#3A2E78" : "#1A1530"), BorderBrush = Ui.Brush(mine ? "#6D4CFF" : "#2A2447"), BorderThickness = new Thickness(1),
                 ToolTip = string.Join(", ", people),
-                Child = new TextBlock { Text = emoji + " " + people.Count, FontSize = 12, Foreground = Brushes.White, FontFamily = new FontFamily("Segoe UI Emoji, Segoe UI") },
+                Child = new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    Children = { Emoji(emoji, 18), new TextBlock { Text = people.Count.ToString(), FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White, Margin = new Thickness(5, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center } },
+                },
             };
             chip.MouseLeftButtonUp += async (_, _) => { try { await _send($"[re:{id}:{emoji}]"); await Refresh(); } catch (Exception e) { Log.Warn("React: " + e.Message); } };
             strip.Children.Add(chip);
@@ -143,11 +165,18 @@ public sealed class ChatPane : DockPanel
 
     private ContextMenu ReactMenu(long id, TextBox? text, bool mine)
     {
-        var menu = new ContextMenu { Background = Ui.Brush("#15101F"), BorderBrush = Ui.Brush("#2A2447"), Foreground = Brushes.White };
+        var menu = new ContextMenu { Foreground = Brushes.White, Template = MenuShell, HasDropShadow = false };
         var row = new StackPanel { Orientation = Orientation.Horizontal };
         foreach (var emoji in Emojis)
         {
-            var pick = new TextBlock { Text = emoji, FontSize = 20, Margin = new Thickness(4, 2, 4, 2), Cursor = Cursors.Hand, FontFamily = new FontFamily("Segoe UI Emoji, Segoe UI") };
+            var grow = new ScaleTransform(1, 1);
+            var pick = new Border
+            {
+                Width = 38, Height = 38, CornerRadius = new CornerRadius(19), Background = Brushes.Transparent, Cursor = Cursors.Hand,
+                Child = Emoji(emoji, 26), RenderTransform = grow, RenderTransformOrigin = new Point(0.5, 0.5),
+            };
+            pick.MouseEnter += (_, _) => { pick.Background = Ui.Brush("#2A2447"); grow.ScaleX = grow.ScaleY = 1.2; };
+            pick.MouseLeave += (_, _) => { pick.Background = Brushes.Transparent; grow.ScaleX = grow.ScaleY = 1; };
             pick.MouseLeftButtonUp += async (_, _) =>
             {
                 menu.IsOpen = false;
@@ -155,7 +184,7 @@ public sealed class ChatPane : DockPanel
             };
             row.Children.Add(pick);
         }
-        menu.Items.Add(new MenuItem { Header = row, StaysOpenOnClick = true, Focusable = false });
+        menu.Items.Add(new MenuItem { Header = row, StaysOpenOnClick = true, Focusable = false, Template = MenuBare });
         if (text != null)
         {
             var copy = new MenuItem { Header = "Copy", Foreground = Brushes.White, Background = Ui.Brush("#15101F") };
@@ -171,6 +200,7 @@ public sealed class ChatPane : DockPanel
             all.Click += async (_, _) => await DeleteFor(id, true);
             menu.Items.Add(all);
         }
+        foreach (var item in menu.Items.OfType<MenuItem>().Skip(1)) item.Template = MenuLine;
         return menu;
     }
 

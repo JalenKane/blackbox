@@ -405,10 +405,8 @@ public sealed class SystemPage : ScrollViewer
                 if (found == null) result = $"✓ Up to date ({Updater.Current.ToString(3)})";
                 else if (Dialog.Ask($"Version {found.Version} is ready", "STXCORE will close, update and reopen. Your profiles and settings are kept.", "Update now", "Later"))
                 {
-                    updateButton.Content = $"Downloading {found.Version}…";
-                    await Updater.Install(found);
-                    exit(); // the installer needs STXCORE closed
-                    return;
+                    ((MainWindow)Application.Current.MainWindow).BeginUpdate(found);
+                    result = $"Update to {found.Version}";
                 }
                 else result = $"Update to {found.Version}";
             }

@@ -116,6 +116,7 @@ public partial class MainWindow
             if (Account.Required) _friends!.Start();
             StartControllerExtras();
             _ = WatchForUpdates();
+            _ = GetExtras();
             _monitor.Start();
         }
         if (!background)
@@ -183,6 +184,14 @@ public partial class MainWindow
     private const int HideKeyId = 40, ClipKeyId = 41, ShotKeyId = 42, LouderKeyId = 43, QuieterKeyId = 44;
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool RegisterHotKey(IntPtr window, int id, uint modifiers, uint key);
 
+    /// <summary>Fetches what the app would otherwise ask for later (the clip recorder), quietly and in the background.</summary>
+    private static async Task GetExtras()
+    {
+        if (Ffmpeg.Installed) return;
+        try { await Task.Run(() => Ffmpeg.Install()); }
+        catch (Exception e) { Log.Warn("Recorder download: " + e.Message); } // tried again next time the app opens
+    }
+
     /// <summary>Looks at start and every five minutes. A version still waiting after 30 minutes gets a pop-up. A newer version found while opening installs right away; one found later only adds the button, so the app never closes on someone using it.</summary>
     private async Task WatchForUpdates()
     {
@@ -221,7 +230,14 @@ public partial class MainWindow
     /// <summary>Covers the app and downloads the update. Waits while a game is running, because installing closes STXCORE.</summary>
     private void RequireUpdate()
     {
-        if (_preview || _pendingUpdate is not { } update || _updateScreen != null || _runningKeys.Count > 0) return;
+        if (_preview || _pendingUpdate is not { } update || _runningKeys.Count > 0) return;
+        BeginUpdate(update);
+    }
+
+    /// <summary>Shows the update screen with its progress bar, then installs. The app reopens by itself.</summary>
+    public void BeginUpdate(UpdateInfo update)
+    {
+        if (_updateScreen != null) return;
         _updateScreen = new UpdateScreen(update, progress => Updater.Install(update, progress), Exit, () =>
         {
             Root.Children.Remove(_updateScreen);
@@ -235,25 +251,11 @@ public partial class MainWindow
         _ = _updateScreen.Run();
     }
 
-    /// <summary>Asks, then downloads and installs. Behind both the sidebar button and the 30-minute pop-up.</summary>
-    private async Task UpdateNow(UpdateInfo found)
+    /// <summary>Asks, then updates. Behind both the sidebar button and the 30-minute pop-up.</summary>
+    private Task UpdateNow(UpdateInfo found)
     {
-        if (_updateButton is not { IsEnabled: true }) return;
-        if (!Dialog.Ask($"Version {found.Version} is ready", "STXCORE will close, update and reopen. Your profiles and settings are kept.", "Update now", "Later")) return;
-        _updateButton!.IsEnabled = false;
-        _updateButton.Content = "Downloading…";
-        try
-        {
-            await Updater.Install(found);
-            Exit();
-        }
-        catch (Exception e)
-        {
-            Log.Warn("Update failed: " + e.Message);
-            Dialog.Info(e.Message, "Update failed");
-            _updateButton.Content = $"⬆  Update to {found.Version}";
-            _updateButton.IsEnabled = true;
-        }
+        if (Dialog.Ask($"Version {found.Version} is ready", "STXCORE will update and reopen. Your profiles and settings are kept.", "Update now", "Later")) BeginUpdate(found);
+        return Task.CompletedTask;
     }
 
     private void OfferUpdate(UpdateInfo found)

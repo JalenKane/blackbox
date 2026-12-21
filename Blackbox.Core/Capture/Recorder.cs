@@ -25,7 +25,16 @@ public static class Ffmpeg
         || url.StartsWith("https://github.com/BtbN/FFmpeg-Builds/releases/download/", StringComparison.Ordinal);
 
     /// <summary>Downloads the LGPL build from BtbN's GitHub releases and checks it against GitHub's checksum.</summary>
-    public static async Task Install(IProgress<string>? progress = null)
+    public static Task Install(IProgress<string>? progress = null)
+    {
+        // the automatic download and the button share one run, so they never write the same file at once
+        lock (Gate) return _running is { IsCompleted: false } ? _running : _running = Fetch(progress);
+    }
+
+    private static readonly object Gate = new();
+    private static Task? _running;
+
+    private static async Task Fetch(IProgress<string>? progress)
     {
         using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(20) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("STXCORE-App");

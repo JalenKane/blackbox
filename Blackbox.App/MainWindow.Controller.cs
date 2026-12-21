@@ -118,7 +118,11 @@ public partial class MainWindow
             _ = WatchForUpdates();
             _monitor.Start();
         }
-        if (!background) Show();
+        if (!background)
+        {
+            if (!_preview) Splash.Play(Root);
+            Show();
+        }
         ShowTour();
         _ = ShowWhatsNew();
     }
@@ -179,9 +183,10 @@ public partial class MainWindow
     private const int HideKeyId = 40, ClipKeyId = 41, ShotKeyId = 42, LouderKeyId = 43, QuieterKeyId = 44;
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool RegisterHotKey(IntPtr window, int id, uint modifiers, uint key);
 
-    /// <summary>Looks at start and every six hours; the button appears only when there is something newer.</summary>
+    /// <summary>Looks at start and every six hours. A newer version found while opening installs right away; one found later only adds the button, so the app never closes on someone using it.</summary>
     private async Task WatchForUpdates()
     {
+        var opening = true;
         while (true)
         {
             try
@@ -190,10 +195,11 @@ public partial class MainWindow
                 {
                     if (_updateButton == null) OfferUpdate(found);
                     _pendingUpdate = found;
-                    // never installs by itself: the Update button in the sidebar asks first
+                    if (opening) RequireUpdate();
                 }
             }
             catch (Exception e) { Log.Warn("Update check: " + e.Message); }
+            opening = false;
             await Task.Delay(TimeSpan.FromHours(6));
         }
     }

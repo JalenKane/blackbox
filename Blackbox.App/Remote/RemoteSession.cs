@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -13,14 +13,14 @@ using Microsoft.Web.WebView2.Wpf;
 namespace Blackbox.App;
 
 /// <summary>What a session needs to know about the running app.</summary>
-internal sealed record RemoteHost(Func<HardwareSample> Sample, Func<double?> Fps, Func<string?> Game);
+internal sealed record RemoteHost(Func<HardwareSample> Sample, Func<double?> Fps, Func<string?> Game, Func<Blackbox.Core.Controllers.IVirtualPad?> Pad);
 
 /// <summary>
 /// One phone connected straight to this PC. A small notice stays on top of the screen for as long as it lasts, and holds
 /// the engine that carries the connection (WebRTC, encrypted end to end). The page inside it only passes messages:
 /// every decision is made here, and nothing is answered before the PIN.
 /// </summary>
-internal sealed class RemoteSession : IDisposable
+internal sealed partial class RemoteSession : IDisposable
 {
     private const string Site = "stxcore.remote";
     private const long MostBytes = 300L * 1024 * 1024;
@@ -52,10 +52,6 @@ internal sealed class RemoteSession : IDisposable
     /// <returns>This PC's half of the introduction, to hand back to the phone.</returns>
     public async Task<string> Start(string offer)
     {
-        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BLACKBOX", "RemotePage");
-        Directory.CreateDirectory(folder);
-        File.WriteAllText(Path.Combine(folder, "index.html"), Page);
-
         _web = new WebView2 { Width = 1, Height = 1 };
         var stop = Ui.Button("Disconnect", Dispose, false, 28);
         stop.Margin = new Thickness(12, 0, 0, 0);
@@ -80,7 +76,7 @@ internal sealed class RemoteSession : IDisposable
         _patience.Start();
 
         var screens = System.Windows.Forms.Screen.AllScreens;
-        var main = Math.Max(0, Array.FindIndex(screens, s => s.Primary)) + 1;
+        var main = Array.IndexOf(screens, Shown) + 1;
         var arguments = (screens.Length < 2 ? "--use-fake-ui-for-media-stream" : "--auto-select-desktop-capture-source=\"Screen " + main + "\"")
             + " --disable-features=AllowWgcScreenCapturer,AllowWgcDesktopCapturer,CalculateNativeWinOcclusion"
             + " --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows";
@@ -89,7 +85,10 @@ internal sealed class RemoteSession : IDisposable
         await _web.EnsureCoreWebView2Async(environment);
         var core = _web.CoreWebView2;
         core.Settings.AreDevToolsEnabled = false;
-        core.SetVirtualHostNameToFolderMapping(Site, folder, CoreWebView2HostResourceAccessKind.Deny);
+        // the page is handed over from memory: nothing on disk to be missing, locked or altered
+        core.AddWebResourceRequestedFilter("https://" + Site + "/*", CoreWebView2WebResourceContext.All);
+        core.WebResourceRequested += (_, e) => e.Response = environment.CreateWebResourceResponse(
+            new MemoryStream(System.Text.Encoding.UTF8.GetBytes(Page)), 200, "OK", "Content-Type: text/html; charset=utf-8");
         core.NavigationStarting += (_, e) => e.Cancel = !e.Uri.StartsWith("https://" + Site + "/", StringComparison.Ordinal);
         core.NewWindowRequested += (_, e) => e.Handled = true;
         core.WebMessageReceived += (_, e) =>
@@ -116,7 +115,7 @@ internal sealed class RemoteSession : IDisposable
         {
             if (said.StartsWith("answer:", StringComparison.Ordinal)) { _answer.TrySetResult(said[7..]); return; }
             if (said == "closed") { Dispose(); return; }
-            if (!said.StartsWith("phone:", StringComparison.Ordinal) || said.Length > 4000) return;
+            if (!said.StartsWith("phone:", StringComparison.Ordinal) || said.Length > 30_000) return;
             using var message = JsonDocument.Parse(said.AsMemory(6));
             var root = message.RootElement;
             var kind = Text(root, "t");
@@ -135,6 +134,7 @@ internal sealed class RemoteSession : IDisposable
                 case "cancel": _download?.Cancel(); break;
                 case "screen": await Screen(root.TryGetProperty("on", out var on) && on.ValueKind == JsonValueKind.True); break;
                 case "input": Input(root); break;
+                default: await More(kind, root); break;
             }
         }
         catch (Exception e)
@@ -156,6 +156,7 @@ internal sealed class RemoteSession : IDisposable
         if (!_open) return;
         _words.Text = "Your phone is connected to this PC";
         Toast.Show("Phone connected", "Remote access is on until you press Disconnect.");
+        SendInfo();
     }
 
     private void SendStats()
@@ -201,8 +202,15 @@ internal sealed class RemoteSession : IDisposable
         var stop = _download = new CancellationTokenSource();
         if (_access.Allowed(path) is not { } full || !File.Exists(full)) { Send(new { t = "error", text = "That file isn't shared." }); return; }
         await using var file = new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        await SendStream(Path.GetFileName(full), file);
+    }
+
+    private async Task SendStream(string name, Stream file)
+    {
+        _download?.Cancel();
+        var stop = _download = new CancellationTokenSource();
         if (file.Length > MostBytes) { Send(new { t = "error", text = "That file is too big for a phone download (300 MB at most)." }); return; }
-        Send(new { t = "file", name = Path.GetFileName(full), size = file.Length });
+        Send(new { t = "file", name, size = file.Length });
         var piece = new byte[32 * 1024];
         int read;
         while (!stop.IsCancellationRequested && !_ended && (read = await file.ReadAsync(piece)) > 0)
@@ -226,17 +234,23 @@ internal sealed class RemoteSession : IDisposable
 
     private void Input(JsonElement e)
     {
+        var held = e.TryGetProperty("mods", out var m) && m.ValueKind == JsonValueKind.Array
+            ? m.EnumerateArray().Select(x => x.GetString() ?? "").ToList() : [];
         // injected input inside a game is what anti-cheat looks for
         if (_host.Game() is { } game) { Send(new { t = "error", text = "Control is off while " + game + " is running." }); return; }
         var kind = Text(e, "k");
-        if (kind is "move" or "click" or "right" or "down") RemoteInput.Move(Number(e, "x"), Number(e, "y"));
+        // touchpad moves are relative; a tap on the picture says where
+        if (kind == "by") { RemoteInput.MoveBy(Number(e, "x"), Number(e, "y")); return; }
+        if (e.TryGetProperty("x", out _) && kind is "move" or "click" or "right" or "middle" or "double" or "down") RemoteInput.Move(Number(e, "x"), Number(e, "y"), Shown.Bounds);
+        if (kind == "middle") RemoteInput.Middle();
+        else if (kind == "double") { RemoteInput.Click(false); RemoteInput.Click(false); }
+        else if (kind == "combo") { if (Text(e, "key") == "l" && held.Contains("win")) LockWorkStation(); else RemoteInput.Combo(held, Text(e, "key")); return; }
         if (kind == "click") RemoteInput.Click(false);
         else if (kind == "right") RemoteInput.Click(true);
         else if (kind == "down") RemoteInput.Hold(true);
         else if (kind == "up") RemoteInput.Hold(false);
-        else if (kind == "scroll") RemoteInput.Scroll(Number(e, "y") < 0);
+        else if (kind == "scroll") RemoteInput.ScrollBy((int)Math.Clamp(-Number(e, "y"), -1200, 1200));
         else if (kind == "type") RemoteInput.Type(Text(e, "text"));
-        else if (kind == "key") RemoteInput.Press(Text(e, "key"));
     }
 
     public void Dispose()
@@ -247,6 +261,7 @@ internal sealed class RemoteSession : IDisposable
         _stats.Stop();
         _patience.Stop();
         RemoteInput.Hold(false);
+        EndControls();
         _banner?.Dispose();
         var window = _window;
         _window = null;

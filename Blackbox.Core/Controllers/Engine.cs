@@ -230,6 +230,23 @@ public sealed class ControllerEngine : IDisposable
         Publish(new(profile.Name, virtualActive, _hidden, message.Trim()));
     }
 
+    /// <summary>A virtual Xbox pad driven by the linked phone. Its slot is noted so it is never read back as a real controller.</summary>
+    public IVirtualPad? RemotePad()
+    {
+        lock (_gate)
+        {
+            var before = OccupiedSlots();
+            var pad = _backend.Create((_, _) => { }, false);
+            for (var i = 0; pad != null && i < 25; i++)
+            {
+                var appeared = OccupiedSlots().Except(before).ToList();
+                if (appeared.Count > 0) { _virtualSlots.UnionWith(appeared); break; }
+                Thread.Sleep(20);
+            }
+            return pad;
+        }
+    }
+
     private PadHandle? CreatePad(Device device, bool playStation)
     {
         var handle = new PadHandle(playStation);

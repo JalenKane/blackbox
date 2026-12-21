@@ -26,7 +26,8 @@ public partial class MainWindow
             var session = new RemoteSession(access, new RemoteHost(
                 sensors.Read,
                 () => _runningKeys.Count > 0 ? _performance.Frame?.Fps : null,
-                () => _games.FirstOrDefault(g => _runningKeys.Contains(g.Key))?.Title ?? (_runningKeys.Count > 0 ? "a game" : null)));
+                () => _games.FirstOrDefault(g => _runningKeys.Contains(g.Key))?.Title ?? (_runningKeys.Count > 0 ? "a game" : null),
+                () => _controllers.Engine.RemotePad()));
             session.Ended += () => { if (_remote == session) _remote = null; };
             _remote = session;
             try { await Account.RemoteAnswer(await session.Start(offer)); }

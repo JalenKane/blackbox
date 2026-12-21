@@ -8,7 +8,7 @@ const html = `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0E0B1C">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="STXCORE">
@@ -87,6 +87,26 @@ form.say { display:flex; gap:8px; padding:8px 10px calc(8px + env(safe-area-inse
 .file { min-height:56px; flex:none; }
 a.save { text-align:center; padding:12px; border-radius:12px; background:#6E63F5; color:#fff; font-weight:600; text-decoration:none; }
 .body > .card, .body > button { flex:none; }
+.tabs { display:flex; gap:6px; overflow-x:auto; flex:none; }
+.tabs button { flex:none; padding:8px 12px; }
+.grid { display:grid; grid-template-columns:repeat(6,1fr); gap:6px; flex:none; }
+.grid.three { grid-template-columns:repeat(3,1fr); }
+.grid button { padding:6px 2px; font-size:14px; }
+.trackpad { flex:none; height:38vh; border:1px solid #332C54; border-radius:18px; background:#151126; display:flex; align-items:center; justify-content:center; color:#4A4470; touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
+input[type=range] { padding:0; min-height:34px; border:0; background:none; accent-color:#8B7BFF; }
+select { font:inherit; color:#F2F4F8; background:#161228; border:1px solid #2A2446; border-radius:12px; min-height:44px; padding:8px; }
+.clip { overflow-wrap:anywhere; max-height:80px; overflow-y:auto; }
+.gamepad { position:relative; flex:none; width:100%; height:46vh; min-height:300px; touch-action:none; user-select:none; -webkit-user-select:none; }
+.part { position:absolute; transform:translate(-50%,-50%); width:calc(44px * var(--size)); height:calc(44px * var(--size)); border-radius:50%; background:#1D1833; border:1px solid #4A3A99; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:13px; touch-action:none; -webkit-touch-callout:none; }
+.part.on { background:#6E63F5; }
+.part.stick { width:calc(104px * var(--size)); height:calc(104px * var(--size)); }
+.part.stick i { width:46%; height:46%; border-radius:50%; background:#8B7BFF; }
+body.full #app { max-width:none; padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+body.full header, body.full nav { display:none; }
+body.full .body { padding:4px; justify-content:center; }
+body.full .gamepad { flex:1; height:auto; min-height:0; }
+body.full .screen:not(.zoomed) video { max-height:calc(100dvh - 70px); width:auto; max-width:100%; margin:0 auto; }
+@media (orientation:landscape) and (max-height:500px) { .gamepad { height:70vh; min-height:0; } }
 #ring { position:fixed; inset:0; background:#08070Ef2; z-index:6; display:flex; }
 `;
 

@@ -120,7 +120,7 @@ export default {
     }
     if (request.method === "POST") {
       const text = await request.text();
-      if (text.length > (path === "/avatar" ? BIGGEST_PICTURE + 100 : path === "/report" ? 80000 : path === "/sync" ? 250000 : path === "/gift" ? 30000 : path === "/media" ? 600000 : path === "/call/signal" || path === "/room/signal" ? 25000 : path === "/phone/games" ? 60000 : 2000)) return fail(413, "Too much data.");
+      if (text.length > (path === "/avatar" ? BIGGEST_PICTURE + 100 : path === "/report" ? 80000 : path === "/sync" ? 250000 : path === "/gift" ? 30000 : path === "/media" ? 600000 : path === "/call/signal" || path === "/room/signal" ? 25000 : path === "/phone/games" ? 60000 : path === "/phone/art" ? 90000 : 2000)) return fail(413, "Too much data.");
       try { body = JSON.parse(text || "{}") || {}; } catch { return fail(400, "Bad request."); }
     }
 
@@ -560,6 +560,7 @@ export default {
       if (!changed.meta.changes) return fail(404, "No one has that username.");
       await db.prepare("DELETE FROM sessions WHERE name = ? AND admin = 0").bind(name).run();
       await unlinkAll(db, name);
+      for (const table of ["launch_lists", "phone_art"]) await db.prepare("DELETE FROM " + table + " WHERE name = ?").bind(name).run();
       return reply(200, {});
     }
 

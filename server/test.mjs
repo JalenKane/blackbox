@@ -261,6 +261,14 @@ check("a phone can't touch the account", (await call("POST", "/password", { key,
 check("a PC sign-in can't use the phone's requests", (await call("GET", "/phone/friends", null, pat.token)).status === 404);
 await call("POST", "/phone/games", { games: [{ key: "Epic:rl", title: "Rocket League" }] }, pat.token);
 check("the phone lists the PC's games", (await call("GET", "/phone/games", null, phone.token)).games[0].title === "Rocket League");
+const smallCover = "/9j/" + "A".repeat(200);
+check("the PC can send a cover", (await call("POST", "/phone/art", { key: "Epic:rl", v: "1", data: smallCover }, pat.token)).status === 200
+  && (await call("GET", "/phone/games", null, phone.token)).games[0].art === "1"
+  && (await call("GET", "/phone/art?key=Epic%3Arl", null, phone.token)).data === smallCover);
+check("covers must be listed games and real pictures", (await call("POST", "/phone/art", { key: "nope", v: "1", data: smallCover }, pat.token)).status === 404
+  && (await call("POST", "/phone/art", { key: "Epic:rl", v: "1", data: "<svg>" }, pat.token)).status === 400
+  && (await call("POST", "/phone/art", { key: "Epic:rl", v: "2", data: smallCover }, phone.token)).status !== 200);
+check("the PC is told which covers it already sent", (await call("POST", "/phone/games", { games: [{ key: "Epic:rl", title: "Rocket League" }] }, pat.token)).art["Epic:rl"] === "1");
 check("only listed games can be started", (await call("POST", "/phone/launch", { key: "cmd.exe" }, phone.token)).status === 404);
 const hub = env.HUB;
 if (hub) check("a game can't be started while the PC is off", (await call("POST", "/phone/launch", { key: "Epic:rl" }, phone.token)).status === 409);

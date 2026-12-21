@@ -18,7 +18,7 @@ const PHONE_MAY = [
   /^\/(friends\/(request|accept|remove)|message|messages|message\/delete|typing|ring|media)$/,
   /^\/call\/(start|answer|decline)$/,
   /^\/group\/(message|messages|call)$/,
-  /^\/phone\/(friends|games|launch|push|pending|key|logout)$/,
+  /^\/phone\/(friends|games|art|launch|push|pending|key|logout)$/,
 ];
 export const phoneMay = (method, path) => (path === "/avatar" ? method === "GET" : PHONE_MAY.some((r) => r.test(path)));
 
@@ -59,7 +59,13 @@ export async function phoneApp(request, path, body, db, me, env, friends, pcOnli
     }
     if (path === "/phone/games" && !post) {
       const row = await db.prepare("SELECT games FROM launch_lists WHERE name = ?").bind(me.name).first();
-      return reply(200, { games: row ? JSON.parse(row.games) : [], pc: await pcOnline(env, me.name) });
+      const art = await artVersions(db, me.name);
+      const games = (row ? JSON.parse(row.games) : []).map((g) => ({ ...g, art: art[g.key] || "" }));
+      return reply(200, { games, pc: await pcOnline(env, me.name) });
+    }
+    if (path === "/phone/art" && !post) {
+      const row = await db.prepare("SELECT data FROM phone_art WHERE name = ? AND game = ?").bind(me.name, new URL(request.url).searchParams.get("key") || "").first();
+      return row ? reply(200, { data: row.data }) : fail(404, "No picture.");
     }
     if (path === "/phone/launch" && post) {
       const row = await db.prepare("SELECT games FROM launch_lists WHERE name = ?").bind(me.name).first();
@@ -98,6 +104,20 @@ export async function phoneApp(request, path, body, db, me, env, friends, pcOnli
     const games = (Array.isArray(body.games) ? body.games : []).slice(0, 200)
       .map((g) => ({ key: clean(g?.key, 120), title: clean(g?.title, 80) })).filter((g) => g.key && g.title);
     await db.prepare("INSERT INTO launch_lists (name, games) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET games = excluded.games").bind(me.name, JSON.stringify(games)).run();
+    // covers of games no longer on the list are dropped; the PC is told which ones it need not send again
+    const keys = new Set(games.map((g) => g.key));
+    const art = await artVersions(db, me.name);
+    for (const game of Object.keys(art))
+      if (!keys.has(game)) { await db.prepare("DELETE FROM phone_art WHERE name = ? AND game = ?").bind(me.name, game).run(); delete art[game]; }
+    return reply(200, { art });
+  }
+  if (path === "/phone/art" && post) {
+    const row = await db.prepare("SELECT games FROM launch_lists WHERE name = ?").bind(me.name).first();
+    if (!(row ? JSON.parse(row.games) : []).some((g) => g.key === body.key)) return fail(404, "Not on the list.");
+    // a small JPEG and nothing else
+    if (typeof body.data !== "string" || body.data.length > 80000 || !/^\/9j\/[A-Za-z0-9+\/]+=*$/.test(body.data)) return fail(400, "That picture can't be used.");
+    await db.prepare("INSERT INTO phone_art (name, game, v, data) VALUES (?, ?, ?, ?) ON CONFLICT(name, game) DO UPDATE SET v = excluded.v, data = excluded.data")
+      .bind(me.name, body.key, clean(body.v, 20), body.data).run();
     return reply(200, {});
   }
   if (path === "/phone/launch" && !post) {
@@ -107,6 +127,11 @@ export async function phoneApp(request, path, body, db, me, env, friends, pcOnli
     return reply(200, { game: row && row.at >= now() - 60 ? row.game : "" });
   }
   return fail(404, "Not found.");
+}
+
+async function artVersions(db, name) {
+  const rows = await db.prepare("SELECT game, v FROM phone_art WHERE name = ?").bind(name).all();
+  return Object.fromEntries(rows.results.map((r) => [r.game, r.v]));
 }
 
 // ------------------------------------------------------------ notifications

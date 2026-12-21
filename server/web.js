@@ -60,8 +60,12 @@ small, .dim { color:#9A95B5; font-size:13px; }
 .emojis { display:flex; flex-wrap:wrap; gap:4px; align-self:center; }
 .emojis button { padding:0; width:44px; font-size:20px; }
 form.say { display:flex; gap:8px; padding:8px 10px calc(8px + env(safe-area-inset-bottom)); background:#131022; border-top:1px solid #2A2446; }
-.games { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; }
-.games button { min-height:84px; text-align:left; }
+.games { display:grid; grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:12px; }
+.games button { padding:0; overflow:hidden; display:flex; flex-direction:column; align-items:stretch; }
+.cover { aspect-ratio:2/3; display:flex; align-items:center; justify-content:center; background:linear-gradient(160deg,#2B2160,#120E24); font-size:40px; color:#8B7BFF; }
+.cover img { width:100%; height:100%; object-fit:cover; }
+.cover img.wide { object-fit:contain; padding:8px; }
+.games span { padding:9px 10px; font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .center { margin:auto; width:100%; max-width:360px; display:flex; flex-direction:column; gap:14px; text-align:center; padding:20px; }
 .center img { width:96px; height:96px; margin:0 auto; border-radius:20px; }
 .code { text-transform:uppercase; text-align:center; font-size:26px; letter-spacing:6px; }
@@ -74,7 +78,7 @@ const EMOJI = ["\\u{1F602}","\\u{1F923}","\\u{1F44D}","\\u2705","\\u274C","\\u{1
 const app = document.getElementById("app");
 let token = localStorage.getItem("stx"), myName = localStorage.getItem("stxName") || "";
 let tab = "chats", open = null, list = null, after = 0, drawn = 0, socket = null, ringing = false, busy = false;
-const faces = new Map(), pictures = new Map();
+const faces = new Map(), pictures = new Map(), covers = new Map();
 let said = [];
 
 const el = (tag, props = {}, ...kids) => {
@@ -185,14 +189,29 @@ function friendsPage(body) {
   for (const who of list.outgoing) body.append(row(who, "Request sent", null, el("button", { textContent: "Cancel", onclick: () => change("remove", who) })));
 }
 
+function cover(game) {
+  const box = el("div", { className: "cover", textContent: game.title.slice(0, 1).toUpperCase() });
+  if (!game.art) return box;
+  const key = game.key + " " + game.art;
+  if (!covers.has(key)) covers.set(key, api("/phone/art?key=" + encodeURIComponent(game.key)).then((p) => "data:image/jpeg;base64," + p.data).catch(() => { covers.delete(key); return ""; }));
+  covers.get(key).then((src) => {
+    if (!src) return;
+    const img = el("img", { alt: "" });
+    img.onload = () => { if (img.naturalWidth > img.naturalHeight) img.className = "wide"; };
+    img.src = src;
+    box.replaceChildren(img);
+  });
+  return box;
+}
+
 async function gamesPage(body) {
   const got = await api("/phone/games");
   if (tab !== "games" || open) return;
   body.append(el("p", { className: "dim", textContent: got.pc ? "Tap a game to start it on your PC." : "Your PC isn't on, or STXCORE isn't running there." }));
-  body.append(el("div", { className: "games" }, ...got.games.map((g) => el("button", { textContent: g.title, onclick: () => attempt(async () => {
+  body.append(el("div", { className: "games" }, ...got.games.map((g) => el("button", { ariaLabel: "Start " + g.title, onclick: () => attempt(async () => {
     await api("/phone/launch", { key: g.key });
     toast("Starting " + g.title + " on your PC");
-  }) }))));
+  }) }, cover(g), el("span", { textContent: g.title })))));
   if (!got.games.length) body.append(el("p", { className: "dim", textContent: "No games yet. Open STXCORE on your PC once." }));
 }
 

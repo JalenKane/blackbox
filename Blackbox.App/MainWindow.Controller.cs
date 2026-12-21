@@ -183,10 +183,12 @@ public partial class MainWindow
     private const int HideKeyId = 40, ClipKeyId = 41, ShotKeyId = 42, LouderKeyId = 43, QuieterKeyId = 44;
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool RegisterHotKey(IntPtr window, int id, uint modifiers, uint key);
 
-    /// <summary>Looks at start and every six hours. A newer version found while opening installs right away; one found later only adds the button, so the app never closes on someone using it.</summary>
+    /// <summary>Looks at start and every five minutes. A version still waiting after 30 minutes gets a pop-up. A newer version found while opening installs right away; one found later only adds the button, so the app never closes on someone using it.</summary>
     private async Task WatchForUpdates()
     {
         var opening = true;
+        DateTime? waiting = null; // when the newer version was first seen
+        Version? asked = null;
         while (true)
         {
             try
@@ -196,11 +198,19 @@ public partial class MainWindow
                     if (_updateButton == null) OfferUpdate(found);
                     _pendingUpdate = found;
                     if (opening) RequireUpdate();
+                    waiting ??= DateTime.UtcNow;
+                    // never over a game or out of nowhere while the window is away: it waits until both are clear
+                    if (asked != found.Version && DateTime.UtcNow - waiting >= TimeSpan.FromMinutes(30)
+                        && _updateScreen == null && _runningKeys.Count == 0 && IsVisible && WindowState != WindowState.Minimized)
+                    {
+                        asked = found.Version;
+                        _ = Dispatcher.BeginInvoke(() => _ = UpdateNow(found));
+                    }
                 }
             }
             catch (Exception e) { Log.Warn("Update check: " + e.Message); }
             opening = false;
-            await Task.Delay(TimeSpan.FromHours(6));
+            await Task.Delay(TimeSpan.FromMinutes(5));
         }
     }
 
@@ -225,26 +235,30 @@ public partial class MainWindow
         _ = _updateScreen.Run();
     }
 
+    /// <summary>Asks, then downloads and installs. Behind both the sidebar button and the 30-minute pop-up.</summary>
+    private async Task UpdateNow(UpdateInfo found)
+    {
+        if (_updateButton is not { IsEnabled: true }) return;
+        if (!Dialog.Ask($"Version {found.Version} is ready", "STXCORE will close, update and reopen. Your profiles and settings are kept.", "Update now", "Later")) return;
+        _updateButton!.IsEnabled = false;
+        _updateButton.Content = "Downloading…";
+        try
+        {
+            await Updater.Install(found);
+            Exit();
+        }
+        catch (Exception e)
+        {
+            Log.Warn("Update failed: " + e.Message);
+            Dialog.Info(e.Message, "Update failed");
+            _updateButton.Content = $"⬆  Update to {found.Version}";
+            _updateButton.IsEnabled = true;
+        }
+    }
+
     private void OfferUpdate(UpdateInfo found)
     {
-        _updateButton = Studio.Ui.Button($"⬆  Update to {found.Version}", async () =>
-        {
-            if (!Dialog.Ask($"Version {found.Version} is ready", "STXCORE will close, update and reopen. Your profiles and settings are kept.", "Update now", "Later")) return;
-            _updateButton!.IsEnabled = false;
-            _updateButton.Content = "Downloading…";
-            try
-            {
-                await Updater.Install(found);
-                Exit();
-            }
-            catch (Exception e)
-            {
-                Log.Warn("Update failed: " + e.Message);
-                Dialog.Info(e.Message, "Update failed");
-                _updateButton.Content = $"⬆  Update to {found.Version}";
-                _updateButton.IsEnabled = true;
-            }
-        }, true, 38);
+        _updateButton = Studio.Ui.Button($"⬆  Update to {found.Version}", () => _ = UpdateNow(_pendingUpdate ?? found), true, 38);
         _updateButton.Margin = new Thickness(0, 0, 0, 12);
         ((StackPanel)LibraryNav.Parent).Children.Insert(0, _updateButton);
         _tray?.Tip($"STXCORE {found.Version} is available.");

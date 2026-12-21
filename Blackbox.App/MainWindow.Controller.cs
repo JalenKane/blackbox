@@ -117,6 +117,7 @@ public partial class MainWindow
             StartControllerExtras();
             _ = WatchForUpdates();
             _ = GetExtras();
+            OfferSetup();
             _monitor.Start();
         }
         if (!background)

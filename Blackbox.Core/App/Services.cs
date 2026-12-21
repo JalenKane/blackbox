@@ -134,6 +134,7 @@ public sealed class AppSettings
     /// <summary>"" (online), "dnd", "sleep" or "invisible".</summary>
     public string StatusMode { get; set; } = "";
     public bool TourSeen { get; set; }
+    public bool SetupSeen { get; set; }
     public bool ClipMic { get; set; }
     /// <summary>Calls: the devices by name ("" is the Windows default) and levels in percent.</summary>
     public string CallMic { get; set; } = "";

@@ -15,8 +15,8 @@ public static class Ui
         return b;
     }
 
-    public static readonly Brush Text = Brush("#F2F4F8"), Dim = Brush("#8A92A6"), Panel = Brush("#11141C"),
-        Line = Brush("#1F2431"), Accent = Brush("#6C8CFF"), Good = Brush("#3DDC97"), Warn = Brush("#FFB547");
+    public static readonly Brush Text = Brush("#F2F4F8"), Dim = Brush("#8A92A6"), Panel = Brush("#141022"),
+        Line = Brush("#2A2446"), Accent = Brush("#6C8CFF"), Good = Brush("#3DDC97"), Warn = Brush("#FFB547");
 
     public static TextBlock Label(string text, double size = 12, Brush? color = null, bool bold = false, Thickness? margin = null) => new()
     {
@@ -111,7 +111,7 @@ public static class Ui
         HorizontalAlignment = HorizontalAlignment.Left
     };
 
-    private static readonly Brush CardFill = Fade("#141926", "#10131C");
+    private static readonly Brush CardFill = Fade("#191430", "#110E20");
 
     private static Brush Fade(string from, string to)
     {

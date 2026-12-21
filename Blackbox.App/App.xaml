@@ -64,9 +64,9 @@
       <Setter Property="HorizontalContentAlignment" Value="Center"/>
     </Style>
     <Style x:Key="Ghost" TargetType="Button" BasedOn="{StaticResource Primary}">
-      <Setter Property="Background" Value="#171C29"/>
-      <Setter Property="BorderBrush" Value="#262E42"/>
-      <Setter Property="Foreground" Value="#D5DAE8"/>
+      <Setter Property="Background" Value="#1D1833"/>
+      <Setter Property="BorderBrush" Value="#332C54"/>
+      <Setter Property="Foreground" Value="#E2DFF2"/>
     </Style>
     <Style x:Key="Nav" TargetType="Button" BasedOn="{StaticResource Primary}">
       <Setter Property="Background" Value="Transparent"/>
@@ -77,12 +77,11 @@
       <Setter Property="HorizontalContentAlignment" Value="Left"/>
     </Style>
     <LinearGradientBrush x:Key="NavGlow" StartPoint="0,0" EndPoint="1,0">
-      <GradientStop Color="#9A6BFF" Offset="0"/><GradientStop Color="#9A6BFF" Offset="0.016"/>
-      <GradientStop Color="#2B2E55" Offset="0.016"/><GradientStop Color="#171B2C" Offset="1"/>
+      <GradientStop Color="#6E63F5" Offset="0"/><GradientStop Color="#9A6BFF" Offset="1"/>
     </LinearGradientBrush>
     <Style x:Key="NavActive" TargetType="Button" BasedOn="{StaticResource Nav}">
       <Setter Property="Background" Value="{StaticResource NavGlow}"/>
-      <Setter Property="BorderBrush" Value="#313A5C"/>
+      <Setter Property="BorderBrush" Value="#40FFFFFF"/>
       <Setter Property="Foreground" Value="White"/>
     </Style>
     <Style x:Key="Tab" TargetType="Button" BasedOn="{StaticResource Nav}">

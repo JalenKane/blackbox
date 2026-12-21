@@ -70,7 +70,16 @@ public sealed class Card : INotifyPropertyChanged
     // Covers fill the card; wide logos are shown whole with some breathing room.
     private bool Wide => Art is { } a && a.Width > a.Height;
     public Stretch ArtStretch => Wide ? Stretch.Uniform : Stretch.UniformToFill;
-    public double ArtInset => Wide ? 0.86 : 1;
+    public Visibility LogoVisible => Show(Wide);
+    public Visibility CoverVisible => Show(Art != null && !Wide);
+
+    // only what someone needs to act on; "installed" and "check required" on every card was noise
+    private bool Noteworthy => Busy || Game.Install != InstallState.Installed || Game.Update == UpdateState.UpdateAvailable;
+    public Visibility StatusVisible => Show(Noteworthy);
+    public Visibility PlayedVisible => Show(!Noteworthy);
+    public string StatusText => Game.Install == InstallState.Installing ? "Installing" + Percent
+        : Game.Install != InstallState.Installed ? "Not installed" : Game.Update == UpdateState.Updating ? "Updating" + Percent : "Update available";
+    public Brush StatusBrush => Game.Install != InstallState.Installed ? InstallBrush : UpdateBrush;
     public Visibility NameVisible => Show(Art == null);
 
     public bool Running

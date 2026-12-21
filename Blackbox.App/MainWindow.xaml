@@ -2,70 +2,88 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="STXCORE" Width="1280" Height="820" MinWidth="1060" MinHeight="520"
-        Background="#08090C" Foreground="#F2F4F8" FontFamily="Segoe UI Variable Display, Segoe UI" UseLayoutRounding="True">
+        Foreground="#F2F4F8" FontFamily="Segoe UI Variable Display, Segoe UI" UseLayoutRounding="True">
+  <Window.Background>
+    <RadialGradientBrush Center="0.78,-0.05" GradientOrigin="0.78,-0.05" RadiusX="0.85" RadiusY="0.85">
+      <GradientStop Color="#1C1440" Offset="0"/><GradientStop Color="#0E0B1C" Offset="0.55"/><GradientStop Color="#08070E" Offset="1"/>
+    </RadialGradientBrush>
+  </Window.Background>
   <Window.Resources>
     <DataTemplate x:Key="Card">
-      <Border x:Name="card" Width="232" Margin="0,0,18,18" CornerRadius="18" Background="#121622" BorderBrush="#232A3B" BorderThickness="1"
-              RenderTransformOrigin="0.5,0.5" ToolTip="{Binding Note}">
+      <Border x:Name="card" Width="222" Height="332" Margin="0,0,16,16" CornerRadius="20" Background="#141020" RenderTransformOrigin="0.5,0.5" ToolTip="{Binding Note}">
         <Border.RenderTransform><ScaleTransform/></Border.RenderTransform>
-        <StackPanel>
-          <Grid Height="260" Margin="8,8,8,0" ClipToBounds="True">
-            <Border CornerRadius="10" Background="{Binding Tint}">
-              <TextBlock Text="{Binding Title}" TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" Margin="14"
+        <Grid>
+          <Grid>
+            <Grid.Clip><RectangleGeometry Rect="0,0,222,332" RadiusX="20" RadiusY="20"/></Grid.Clip>
+            <Border Background="{Binding Tint}">
+              <TextBlock Text="{Binding Title}" TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" Margin="16,0,16,60"
                          FontSize="22" FontWeight="Black" Opacity="0.75" Visibility="{Binding NameVisible}"/>
             </Border>
-            <Border CornerRadius="10">
+            <!-- a logo is not a cover: it sits on a blurred copy of itself so the whole card is still picture -->
+            <Grid Visibility="{Binding LogoVisible}">
+              <Border Margin="-40">
+                <Border.Background><ImageBrush ImageSource="{Binding Art}" Stretch="UniformToFill"/></Border.Background>
+                <Border.Effect><BlurEffect Radius="60"/></Border.Effect>
+              </Border>
+              <Border Background="#8C08060F"/>
+              <Image Source="{Binding Art}" Stretch="Uniform" Width="182" Height="150" VerticalAlignment="Top" Margin="0,54,0,0" RenderOptions.BitmapScalingMode="HighQuality"/>
+            </Grid>
+            <Border Visibility="{Binding CoverVisible}">
+              <Border.Background><ImageBrush ImageSource="{Binding Art}" Stretch="UniformToFill"/></Border.Background>
+            </Border>
+            <Border>
               <Border.Background>
-                <ImageBrush ImageSource="{Binding Art}" Stretch="{Binding ArtStretch}">
-                  <ImageBrush.RelativeTransform><ScaleTransform CenterX="0.5" CenterY="0.5" ScaleX="{Binding ArtInset}" ScaleY="{Binding ArtInset}"/></ImageBrush.RelativeTransform>
-                </ImageBrush>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                  <GradientStop Color="#00090710" Offset="0.38"/><GradientStop Color="#D9090710" Offset="0.66"/><GradientStop Color="#FA090710" Offset="1"/>
+                </LinearGradientBrush>
               </Border.Background>
             </Border>
-            <Button HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8" Width="30" Height="30" Cursor="Hand" FocusVisualStyle="{x:Null}"
-                    ToolTip="Favorite" Click="Favorite_Click">
-              <Button.Template>
-                <ControlTemplate TargetType="Button">
-                  <Border CornerRadius="15" Background="#C008090C">
-                    <TextBlock Text="{Binding Star}" Foreground="{Binding StarBrush}" FontSize="16" FontFamily="Segoe UI Symbol" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                  </Border>
-                </ControlTemplate>
-              </Button.Template>
-            </Button>
-            <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8" CornerRadius="7" Background="#E008090C" Padding="6,4">
-              <StackPanel Orientation="Horizontal">
-                <Grid Width="18" Height="18">
-                  <Border CornerRadius="4" Background="{Binding Tint}">
-                    <TextBlock Text="{Binding Monogram}" FontSize="9" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                  </Border>
-                  <Image Source="{Binding Logo}"/>
-                </Grid>
-                <TextBlock Text="{Binding PlatformName}" Margin="6,0,2,0" FontSize="11" VerticalAlignment="Center"/>
-              </StackPanel>
-            </Border>
           </Grid>
-          <StackPanel Margin="12,10,12,12">
-            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="14" TextTrimming="CharacterEllipsis"/>
-            <WrapPanel Margin="0,7,0,0" Height="34">
-              <StackPanel Orientation="Horizontal" Margin="0,0,10,0">
-                <Ellipse Width="7" Height="7" Fill="{Binding InstallBrush}"/>
-                <TextBlock Text="{Binding InstallText}" Foreground="{Binding InstallBrush}" FontSize="10" FontWeight="Bold" Margin="4,0,0,0"/>
+          <Border CornerRadius="20" BorderBrush="#2EFFFFFF" BorderThickness="1" IsHitTestVisible="False"/>
+          <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12" Height="26" CornerRadius="13" Background="#C7090710" Padding="5,0,10,0">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <Grid Width="16" Height="16">
+                <Border CornerRadius="4" Background="{Binding Tint}">
+                  <TextBlock Text="{Binding Monogram}" FontSize="8" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+                <Image Source="{Binding Logo}"/>
+              </Grid>
+              <TextBlock Text="{Binding PlatformName}" Margin="6,0,0,0" FontSize="10.5" VerticalAlignment="Center" MaxWidth="110" TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+          </Border>
+          <Button HorizontalAlignment="Right" VerticalAlignment="Top" Margin="10" Width="30" Height="30" Cursor="Hand" FocusVisualStyle="{x:Null}" ToolTip="Favorite" Click="Favorite_Click">
+            <Button.Template>
+              <ControlTemplate TargetType="Button">
+                <Border CornerRadius="15" Background="#C7090710">
+                  <TextBlock Text="{Binding Star}" Foreground="{Binding StarBrush}" FontSize="16" FontFamily="Segoe UI Symbol" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-2,0,0"/>
+                </Border>
+              </ControlTemplate>
+            </Button.Template>
+          </Button>
+          <StackPanel VerticalAlignment="Bottom" Margin="14,0,14,14">
+            <TextBlock Text="{Binding Title}" FontWeight="Bold" FontSize="15" TextTrimming="CharacterEllipsis"/>
+            <Grid Height="18" Margin="0,4,0,0">
+              <TextBlock Text="{Binding PlayedText}" Foreground="#A7A3BC" FontSize="11" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Visibility="{Binding PlayedVisible}"/>
+              <StackPanel x:Name="update" Orientation="Horizontal" Visibility="{Binding StatusVisible}" VerticalAlignment="Center">
+                <Ellipse Width="7" Height="7" Fill="{Binding StatusBrush}" VerticalAlignment="Center"/>
+                <TextBlock Text="{Binding StatusText}" Foreground="{Binding StatusBrush}" FontSize="11" FontWeight="SemiBold" Margin="6,0,0,0"/>
               </StackPanel>
-              <StackPanel x:Name="update" Orientation="Horizontal" Visibility="{Binding UpdateVisible}">
-                <Ellipse Width="7" Height="7" Fill="{Binding UpdateBrush}"/>
-                <TextBlock Text="{Binding UpdateText}" Foreground="{Binding UpdateBrush}" FontSize="10" FontWeight="Bold" Margin="4,0,0,0"/>
-              </StackPanel>
-            </WrapPanel>
-            <ProgressBar Height="3" Maximum="100" Value="{Binding Progress, Mode=OneWay}" Visibility="{Binding ProgressVisible}"
-                         Foreground="#6C8CFF" Background="#1F2431" BorderThickness="0"/>
+            </Grid>
+            <ProgressBar Height="3" Maximum="100" Value="{Binding Progress, Mode=OneWay}" Visibility="{Binding ProgressVisible}" Margin="0,4,0,0"
+                         Foreground="#8B7CFF" Background="#2A2540" BorderThickness="0"/>
             <DockPanel Margin="0,10,0,0">
-              <Button DockPanel.Dock="Right" Style="{StaticResource Ghost}" Content="▾" Width="44" Margin="6,0,0,0" ToolTip="Launch options"
-                      Visibility="{Binding OptionsVisible}" Click="Options_Click"/>
+              <Button DockPanel.Dock="Right" Style="{StaticResource Ghost}" Width="36" Margin="8,0,0,0" ToolTip="Details" AutomationProperties.Name="Details"
+                      Visibility="{Binding ControllerVisible}" Click="Controller_Click">
+                <TextBlock Text="&#xE946;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Margin="-16,0" Width="36" TextAlignment="Center"/>
+              </Button>
+              <Button DockPanel.Dock="Right" Style="{StaticResource Ghost}" Width="36" Margin="8,0,0,0" ToolTip="Launch options" AutomationProperties.Name="Launch options"
+                      Visibility="{Binding OptionsVisible}" Click="Options_Click">
+                <TextBlock Text="&#xE70D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" Margin="-16,0" Width="36" TextAlignment="Center"/>
+              </Button>
               <Button Style="{StaticResource Primary}" Content="{Binding PrimaryText}" Click="Primary_Click"/>
             </DockPanel>
-            <Button Style="{StaticResource Ghost}" Height="28" Content="Details" Click="Controller_Click" Margin="0,8,0,0" Visibility="{Binding ControllerVisible}"/>
-            <TextBlock Text="{Binding PlayedText}" Foreground="#8E97AD" FontSize="11" Margin="0,6,0,0"/>
           </StackPanel>
-        </StackPanel>
+        </Grid>
       </Border>
       <DataTemplate.Triggers>
         <DataTrigger Binding="{Binding Busy}" Value="True">
@@ -93,31 +111,31 @@
   </Window.Resources>
 
   <Grid x:Name="Root">
-    <Grid.ColumnDefinitions><ColumnDefinition Width="220"/><ColumnDefinition/></Grid.ColumnDefinitions>
-    <Border Background="#0B0E16" BorderBrush="#1B2130" BorderThickness="0,0,1,0">
-      <DockPanel Margin="14,16,14,12">
+    <Grid.ColumnDefinitions><ColumnDefinition Width="232"/><ColumnDefinition/></Grid.ColumnDefinitions>
+    <Border Background="#C9131022" BorderBrush="#2A2446" BorderThickness="1" CornerRadius="22" Margin="10">
+      <DockPanel Margin="10,14,10,8">
         <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="10,0,0,18">
           <Image Source="app.ico" Width="30" Height="30" RenderOptions.BitmapScalingMode="HighQuality"/>
           <TextBlock Text="STXCORE" FontSize="17" FontWeight="Bold" Margin="10,0,0,0" VerticalAlignment="Center"/>
         </StackPanel>
         <ScrollViewer VerticalScrollBarVisibility="Auto">
           <StackPanel>
-            <TextBlock Text="PLAY" Foreground="#4E566B" FontSize="10" FontWeight="Bold" Margin="14,9,0,3"/>
+            <TextBlock Text="PLAY" Foreground="#736C99" FontSize="10" FontWeight="Bold" Margin="14,9,0,3"/>
             <Button x:Name="LibraryNav" Style="{StaticResource NavActive}" Click="LibraryNav_Click" Margin="0,0,0,1" Height="31"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8F1;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Library" VerticalAlignment="Center"/></StackPanel></Button>
             <Button x:Name="StoreNav" Style="{StaticResource Nav}" Click="StoreNav_Click" Margin="0,0,0,1" Height="31"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE719;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Store" VerticalAlignment="Center"/></StackPanel></Button>
             <Button x:Name="FriendsNav" Style="{StaticResource Nav}" Click="FriendsNav_Click" Margin="0,0,0,1" Height="31"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE716;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Friends" VerticalAlignment="Center"/><Border x:Name="FriendsBadgeBox" Visibility="Collapsed" Background="#6D4CFF" CornerRadius="9" Padding="7,1,7,2" Margin="10,0,0,0" VerticalAlignment="Center"><TextBlock x:Name="FriendsBadge" Foreground="White" FontSize="11" FontWeight="SemiBold"/></Border></StackPanel></Button>
             <Button x:Name="CallNav" Visibility="Collapsed" Style="{StaticResource Nav}" Click="CallNav_Click" Margin="0,0,0,1" Height="31"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE717;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center" Foreground="#3DDC97"/><TextBlock Text="Call" VerticalAlignment="Center"/></StackPanel></Button>
           <Button x:Name="BigScreenNav" Style="{StaticResource Nav}" Click="BigScreen_Click" Margin="0,0,0,1" Height="31"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE740;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Big Screen" VerticalAlignment="Center"/></StackPanel></Button>
-            <TextBlock Text="TUNE" Foreground="#4E566B" FontSize="10" FontWeight="Bold" Margin="14,9,0,3"/>
+            <TextBlock Text="TUNE" Foreground="#736C99" FontSize="10" FontWeight="Bold" Margin="14,9,0,3"/>
             <Button x:Name="StudioNav" Style="{StaticResource Nav}" Click="StudioNav_Click" Margin="0,0,0,1" Height="31"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7FC;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Controller Studio" VerticalAlignment="Center"/></StackPanel></Button>
             <Button x:Name="MacrosNav" Style="{StaticResource Nav}" Click="MacrosNav_Click" Margin="0,0,0,1" Height="31"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE945;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Macros" VerticalAlignment="Center"/></StackPanel></Button>
             <Button x:Name="OverlaysNav" Style="{StaticResource Nav}" Click="OverlaysNav_Click" Margin="0,0,0,1" Height="31"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE81E;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Overlays" VerticalAlignment="Center"/></StackPanel></Button>
             <Button x:Name="DisplayNav" Style="{StaticResource Nav}" Click="DisplayNav_Click" Margin="0,0,0,1" Height="31"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7F4;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Display" VerticalAlignment="Center"/></StackPanel></Button>
             <Button x:Name="PerformanceNav" Style="{StaticResource Nav}" Click="PerformanceNav_Click" Margin="0,0,0,1" Height="31"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE9D9;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Performance" VerticalAlignment="Center"/></StackPanel></Button>
-            <TextBlock Text="CREATE" Foreground="#4E566B" FontSize="10" FontWeight="Bold" Margin="14,9,0,3"/>
+            <TextBlock Text="CREATE" Foreground="#736C99" FontSize="10" FontWeight="Bold" Margin="14,9,0,3"/>
             <Button x:Name="CapturesNav" Style="{StaticResource Nav}" Click="CapturesNav_Click" Margin="0,0,0,1" Height="31"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE714;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Captures" VerticalAlignment="Center"/></StackPanel></Button>
             <Button x:Name="SoundNav" Style="{StaticResource Nav}" Click="SoundNav_Click" Margin="0,0,0,1" Height="31"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE767;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Soundboard" VerticalAlignment="Center"/></StackPanel></Button>
-            <TextBlock Text="APP" Foreground="#4E566B" FontSize="10" FontWeight="Bold" Margin="14,9,0,3"/>
+            <TextBlock Text="APP" Foreground="#736C99" FontSize="10" FontWeight="Bold" Margin="14,9,0,3"/>
             <Button x:Name="StorageNav" Style="{StaticResource Nav}" Click="StorageNav_Click" Margin="0,0,0,1" Height="31"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xEDA2;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Storage" VerticalAlignment="Center"/></StackPanel></Button>
             <Button x:Name="SystemNav" Style="{StaticResource Nav}" Click="SystemNav_Click" Margin="0,0,0,1" Height="31"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE713;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Settings" VerticalAlignment="Center"/></StackPanel></Button>
             <Button x:Name="AdminNav" Visibility="Collapsed" Style="{StaticResource Nav}" Click="AdminNav_Click" Margin="0,0,0,1" Height="31"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7EF;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="30" VerticalAlignment="Center"/><TextBlock Text="Admin" VerticalAlignment="Center"/></StackPanel></Button>
@@ -129,9 +147,13 @@
     </Border>
 
     <DockPanel x:Name="LibraryView" Grid.Column="1" Margin="26,20,8,0">
-      <Grid DockPanel.Dock="Top" Margin="0,0,108,14">
+      <StackPanel DockPanel.Dock="Top" Margin="0,2,110,18">
+        <TextBlock Text="Library" FontSize="24" FontWeight="SemiBold" Margin="2,0,0,0"/>
+        <TextBlock x:Name="Count" Text="Your games, from every launcher." Foreground="#9A95B5" FontSize="12" Margin="2,4,0,0"/>
+      </StackPanel>
+      <Grid DockPanel.Dock="Top" Margin="0,0,18,16">
         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-        <Border CornerRadius="9" Background="#11141C" BorderBrush="#1F2431" BorderThickness="1" Height="38">
+        <Border CornerRadius="9" Background="#161228" BorderBrush="#2A2446" BorderThickness="1" Height="38">
           <Grid>
             <TextBlock x:Name="Hint" Text="Find a game…" Foreground="#596076" VerticalAlignment="Center" Margin="14,0"/>
             <TextBox x:Name="Search" Background="Transparent" BorderThickness="0" Foreground="#F2F4F8" CaretBrush="#F2F4F8"

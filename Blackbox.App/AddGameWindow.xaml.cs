@@ -30,9 +30,11 @@ public partial class AddGameWindow : Window
     /// <summary>What the person chose; empty if cancelled.</summary>
     public List<InstalledProgram> Chosen { get; } = [];
 
-    public AddGameWindow(IEnumerable<string> alreadyAdded)
+    public AddGameWindow(IEnumerable<string> alreadyAdded, string? heading = null, string? subheading = null)
     {
         InitializeComponent();
+        if (heading != null) Title = Heading.Text = heading;
+        if (subheading != null) Subheading.Text = subheading;
         Studio.Ui.DarkTitle(this);
         _already = alreadyAdded.ToHashSet(StringComparer.OrdinalIgnoreCase);
         Loaded += async (_, _) => await Fill();

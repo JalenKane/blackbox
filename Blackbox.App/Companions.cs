@@ -67,15 +67,9 @@ public partial class MainWindow
                     Studio.Ui.Button("Remove", () => Change(apps.Where(a => a != path).ToList()))));
             body.Children.Add(Studio.Ui.Row(Studio.Ui.Button("+ Add app", () =>
             {
-                var picker = new Microsoft.Win32.OpenFileDialog
-                {
-                    Title = "Choose apps to open",
-                    Filter = "Apps and shortcuts|*.exe;*.lnk;*.url",
-                    InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms),
-                    DereferenceLinks = false, // a shortcut carries the arguments its app needs
-                    Multiselect = true,
-                };
-                if (picker.ShowDialog() == true) Change(apps.Union(picker.FileNames, StringComparer.OrdinalIgnoreCase).ToList());
+                var picker = new AddGameWindow(apps, "Open with " + (title == "With every game" ? "every game" : game.Title), "Select the apps to start along with it")
+                    { Owner = Window.GetWindow(body) };
+                if (picker.ShowDialog() == true) Change(apps.Union(picker.Chosen.Select(p => p.Exe), StringComparer.OrdinalIgnoreCase).ToList());
             })));
         }
         Build();

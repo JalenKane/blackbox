@@ -165,6 +165,9 @@ public sealed class AppSettings
     public int DeadzoneSticks { get; set; }
     public Dictionary<string, GameSetting> GameSettings { get; set; } = [];
     public bool GameSummary { get; set; } = true;
+    /// <summary>Apps opened when a game starts: per game key, and for all of them.</summary>
+    public Dictionary<string, List<string>> GameApps { get; set; } = [];
+    public List<string> EveryGameApps { get; set; } = [];
     public string SeenVersion { get; set; } = "";
     public List<SoundEntry> Sounds { get; set; } = [];
     public bool DisplayOn { get; set; }

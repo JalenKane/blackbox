@@ -81,6 +81,7 @@ public partial class MainWindow
             alreadyOpen.IntersectWith(running.Select(r => r.Key));
             if (DateTime.UtcNow - looking < TimeSpan.FromSeconds(60)) alreadyOpen.UnionWith(running.Select(r => r.Key));
             var keys = running.Select(r => r.Key).ToHashSet();
+            foreach (var started in keys.Where(k => !_runningKeys.Contains(k) && !alreadyOpen.Contains(k))) OpenCompanions(started);
             if (!keys.SetEquals(_runningKeys)) { _runningKeys = keys; Render(); }
             _performance.SetRunning(running, processes);
             _captures.SetGame(running.Count > 0 ? running[0].Title : null);
@@ -495,6 +496,7 @@ public partial class MainWindow
             .Select(s => (UIElement)Studio.Ui.Label(PerformancePage.Describe(game.Title, s), 11, Studio.Ui.Dim)).ToArray();
 
         var mine = GameSettingsCard(game);
+        var companions = CompanionCard(game);
         var panel = Studio.Ui.Stack(
             Studio.Ui.Label(game.Title, 22, bold: true),
             Studio.Ui.Label($"{Game.PlatformName(game.Platform)}  ·  {StatsStore.Format(stats.TotalSeconds)} played"
@@ -528,7 +530,7 @@ public partial class MainWindow
                         window.Close();
                         if (!_runningKeys.Contains(game.Key)) Act(game, GameAction.Play);
                     }, true)))),
-            mine, LaunchCard(game, window),
+            mine, companions, LaunchCard(game, window),
             Studio.Ui.Card(Studio.Ui.Stack(Studio.Ui.Heading("Categories"), categories)),
             Studio.Ui.Card(Studio.Ui.Stack(new UIElement[] { Studio.Ui.Heading("Performance history") }
                 .Concat(sessions.Length > 0 ? sessions : [Studio.Ui.Label("No sessions recorded yet.", color: Studio.Ui.Dim)]).ToArray())));

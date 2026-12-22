@@ -138,6 +138,8 @@ public sealed class AppSettings
     public bool ButtonSounds { get; set; } = true;
     public bool PhoneLaunch { get; set; } = true;
     public bool ClipMic { get; set; }
+    /// <summary>Windows' name for the screen that is recorded; empty for the main one.</summary>
+    public string ClipScreen { get; set; } = "";
     /// <summary>Calls: the devices by name ("" is the Windows default) and levels in percent.</summary>
     public string CallMic { get; set; } = "";
     public string CallSpeaker { get; set; } = "";

@@ -47,7 +47,7 @@ public sealed class CaptureService : IDisposable
         return Directory.Exists(earlier) ? earlier : Path.Combine(root, "STXCORE Captures");
     }
 
-    private ClipOptions Options => new(_settings.ClipSeconds, _settings.ClipFps, _settings.ClipResolution, _settings.ClipQuality, _settings.ClipAudio, _settings.ClipMic);
+    private ClipOptions Options => new(_settings.ClipSeconds, _settings.ClipFps, _settings.ClipResolution, _settings.ClipQuality, _settings.ClipAudio, _settings.ClipMic, _settings.ClipScreen);
 
     public async void SetGame(string? title)
     {
@@ -126,7 +126,8 @@ public sealed class CaptureService : IDisposable
     {
         try
         {
-            var bounds = System.Windows.Forms.Screen.PrimaryScreen!.Bounds;
+            var all = System.Windows.Forms.Screen.AllScreens;
+            var bounds = (all.FirstOrDefault(s => s.DeviceName == _settings.ClipScreen) ?? System.Windows.Forms.Screen.PrimaryScreen!).Bounds;
             using var picture = new System.Drawing.Bitmap(bounds.Width, bounds.Height);
             using (var g = System.Drawing.Graphics.FromImage(picture)) g.CopyFromScreen(bounds.Location, System.Drawing.Point.Empty, bounds.Size);
             var folder = Directory.CreateDirectory(Path.Combine(Folder, "Screenshots")).FullName;
@@ -196,10 +197,14 @@ public sealed class CapturesPage : ScrollViewer
         var size = Ui.Label("", 14, Ui.Accent, true);
         var shortcuts = Ui.Label("", 12, Ui.Accent);
         var voiceNote = Ui.Label("", 11, Ui.Dim);
+        var screenNote = Ui.Label("", 11, Ui.Dim);
 
         void Status()
         {
             var options = new ClipOptions(settings.ClipSeconds, settings.ClipFps, settings.ClipResolution, settings.ClipQuality, settings.ClipAudio);
+            if (ScreenInfo.Find(settings.ClipScreen) is { } screen)
+                screenNote.Text = $"That screen is {screen.Width}×{screen.Height}. Choosing more than it shows records at the screen's size, since enlarging adds no detail. "
+                    + (screen.Hz >= 50 ? $"It refreshes {screen.Hz} times a second, so clips are recorded at {screen.Hz} FPS at most." : "");
             size.Text = $"About {Recorder.EstimateMegabytes(options):N0} MB per {CaptureService.Length(settings.ClipSeconds)} clip";
             var clipKey = Hotkeys.Name(settings.ClipModifiers, settings.ClipKey);
             shortcuts.Text = $"{clipKey} saves a clip. {Hotkeys.Name(settings.ShotModifiers, settings.ShotKey)} takes a screenshot.";
@@ -256,15 +261,20 @@ public sealed class CapturesPage : ScrollViewer
 
         ComboBox Pick<T>((string, T)[] items, T value, Action<T> set) => Ui.Combo(items, value, v => { set(v); Apply(); });
 
+        var screens = ScreenInfo.All();
+        var main = screens.FirstOrDefault(s => s.Primary);
+        string Where(ScreenInfo s) => main == null || s.Primary ? "main" : s.X < main.X ? "left" : s.X >= main.X + main.Width ? "right" : s.Y < main.Y ? "above" : "below";
+        var choices = screens.OrderByDescending(s => s.Primary).Select((s, n) => ($"Screen {n + 1} ({Where(s)}), {s.Width}×{s.Height}", s.Primary ? "" : s.Device)).ToArray();
+        var chosen = choices.Any(c => c.Item2 == settings.ClipScreen) ? settings.ClipScreen : "";
+
         var options = Ui.Stack(Ui.Heading("Clip settings"),
+            screens.Count > 1 ? Ui.Setting("Screen to record", Pick(choices, chosen, v => settings.ClipScreen = v)) : new StackPanel(),
             Ui.Setting("Clip length", Pick([("15 seconds", 15), ("30 seconds", 30), ("1 minute", 60), ("2 minutes", 120), ("5 minutes", 300)], settings.ClipSeconds, v => settings.ClipSeconds = v)),
             Ui.Setting("Resolution", Pick([("Match my screen", ClipResolution.Screen), ("1080p", ClipResolution.P1080), ("1440p", ClipResolution.P1440), ("4K (2160p)", ClipResolution.P2160)], settings.ClipResolution, v => settings.ClipResolution = v)),
             Ui.Setting("Frame rate", Pick([("30 FPS", 30), ("60 FPS", 60), ("120 FPS", 120)], settings.ClipFps, v => settings.ClipFps = v)),
             Ui.Setting("Quality", Pick([("Standard", ClipQuality.Standard), ("High", ClipQuality.High), ("Maximum", ClipQuality.Maximum)], settings.ClipQuality, v => settings.ClipQuality = v)),
             size,
-            Ui.Label($"Your screen is {System.Windows.Forms.Screen.PrimaryScreen?.Bounds.Width}×{System.Windows.Forms.Screen.PrimaryScreen?.Bounds.Height}. "
-                     + "Choosing more than your screen shows records at the screen's size, since enlarging adds no detail. "
-                     + (Recorder.ScreenHz() is >= 50 and var hz ? $"Your screen refreshes {hz} times a second, so clips are recorded at {hz} FPS at most." : ""), 11, Ui.Dim),
+            screenNote,
             Ui.Check("Record game and PC sound", settings.ClipAudio, v => { settings.ClipAudio = v; Apply(); }),
             Ui.Check("Record my microphone too", settings.ClipMic, v => { settings.ClipMic = v; Apply(); }),
             Ui.Check("Record automatically while a game is running", settings.ClipAutoRecord, v => { settings.ClipAutoRecord = v; settings.Save(); }));

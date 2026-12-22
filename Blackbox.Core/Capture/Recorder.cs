@@ -10,7 +10,52 @@ namespace Blackbox.Core;
 public enum ClipResolution { Screen, P1080, P1440, P2160 }
 public enum ClipQuality { Standard, High, Maximum }
 
-public sealed record ClipOptions(int Seconds, int Fps, ClipResolution Resolution, ClipQuality Quality, bool Audio, bool Mic = false);
+public sealed record ClipOptions(int Seconds, int Fps, ClipResolution Resolution, ClipQuality Quality, bool Audio, bool Mic = false, string Screen = "");
+
+/// <summary>A screen on this PC, in real pixels whatever the display scaling is.</summary>
+public sealed record ScreenInfo(string Device, IntPtr Handle, int Index, bool Primary, int X, int Y, int Width, int Height, int Hz)
+{
+    public bool Portrait => Height > Width;
+
+    public static List<ScreenInfo> All()
+    {
+        var found = new List<ScreenInfo>();
+        EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (IntPtr monitor, IntPtr _, IntPtr _, IntPtr _) =>
+        {
+            var info = new MonitorInfo { Size = System.Runtime.InteropServices.Marshal.SizeOf<MonitorInfo>() };
+            if (!GetMonitorInfo(monitor, ref info)) return true;
+            var dc = CreateDC(null, info.Device, null, IntPtr.Zero);
+            var (w, h, hz) = (GetDeviceCaps(dc, 118), GetDeviceCaps(dc, 117), GetDeviceCaps(dc, 116));
+            DeleteDC(dc);
+            found.Add(new(info.Device, monitor, found.Count, (info.Flags & 1) != 0, info.Left, info.Top, w, h, hz > 1 ? Recorder.Rounded(hz) : 0));
+            return true;
+        }, IntPtr.Zero);
+        return found;
+    }
+
+    /// <summary>The chosen screen, or the main one if none was chosen or it has been unplugged.</summary>
+    public static ScreenInfo? Find(string device)
+    {
+        var all = All();
+        return all.FirstOrDefault(s => s.Device == device) ?? all.FirstOrDefault(s => s.Primary) ?? all.FirstOrDefault();
+    }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private struct MonitorInfo
+    {
+        public int Size;
+        public int Left, Top, Right, Bottom, WorkLeft, WorkTop, WorkRight, WorkBottom;
+        public uint Flags;
+        [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.ByValTStr, SizeConst = 32)] public string Device;
+    }
+
+    private delegate bool Found(IntPtr monitor, IntPtr dc, IntPtr rect, IntPtr data);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool EnumDisplayMonitors(IntPtr dc, IntPtr clip, Found found, IntPtr data);
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, EntryPoint = "GetMonitorInfoW")] private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
+    [System.Runtime.InteropServices.DllImport("gdi32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, EntryPoint = "CreateDCW")] private static extern IntPtr CreateDC(string? driver, string device, string? output, IntPtr mode);
+    [System.Runtime.InteropServices.DllImport("gdi32.dll")] private static extern bool DeleteDC(IntPtr dc);
+    [System.Runtime.InteropServices.DllImport("gdi32.dll")] private static extern int GetDeviceCaps(IntPtr dc, int index);
+}
 
 /// <summary>The FFmpeg program used for recording. Fetched only when the person asks.</summary>
 public static class Ffmpeg
@@ -76,6 +121,7 @@ public sealed class Recorder : IDisposable
     public Func<LoopbackAudio?> OpenMic { get; set; } = LoopbackAudio.TryOpenMicrophone;
     private string _buffer = "";
     private ClipOptions? _options;
+    private ScreenInfo? _screen;
     private readonly Queue<string> _errors = new();
 
     public Recorder(string? ffmpeg = null) => _ffmpeg = ffmpeg ?? Ffmpeg.Exe;
@@ -114,15 +160,17 @@ public sealed class Recorder : IDisposable
     /// <param name="windows">Windows Graphics Capture, which keeps up while a game has the graphics card busy.
     /// The other way, desktop duplication, is the fallback for PCs where that will not start.</param>
     public static List<string> Arguments(ClipOptions o, string encoder, string buffer, string? audioPipe, (int Rate, int Channels) audio,
-        string? micPipe = null, (int Rate, int Channels) mic = default, bool windows = true)
+        string? micPipe = null, (int Rate, int Channels) mic = default, bool windows = true, ScreenInfo? screen = null)
     {
         // the graphics card's own encoders take captured frames where they are; Windows' encoder needs them in main memory
         var onCard = encoder.EndsWith("nvenc") || encoder.EndsWith("amf");
         var size = Size(o.Resolution);
+        if (screen is { Portrait: true } && size is var (wide, tall)) size = (tall, wide);
         string source;
         if (windows)
         {
-            source = $"gfxcapture=monitor_idx=0:max_framerate={o.Fps}";
+            var which = screen is { Primary: false } ? $"hmonitor={(ulong)screen.Handle}" : "monitor_idx=0";
+            source = $"gfxcapture={which}:max_framerate={o.Fps}";
             if (size is var (w, h)) source += $":width={w}:height={h}:resize_mode=scale_aspect";
             source += $",fps={o.Fps}";
             if (!onCard) source += ",hwdownload,format=bgra,format=nv12";
@@ -130,6 +178,7 @@ public sealed class Recorder : IDisposable
         else
         {
             source = $"ddagrab=framerate={o.Fps}";
+            if (screen is { Primary: false }) source += $":output_idx={screen.Index}";
             if (size is var (w, h)) source += $",hwdownload,format=bgra,scale={w}:{h}:flags=bilinear,format=nv12";
             else if (!onCard) source += ",hwdownload,format=bgra,format=nv12";
         }
@@ -189,8 +238,10 @@ public sealed class Recorder : IDisposable
     public async Task<bool> Start(ClipOptions options, string folder)
     {
         Stop();
-        var hz = ScreenHz();
-        options = Fit(options with { Fps = Rate(options.Fps, hz) }, ScreenHeight());
+        var screen = ScreenInfo.Find(options.Screen);
+        var hz = screen?.Hz ?? 0;
+        options = Fit(options with { Fps = Rate(options.Fps, hz) }, screen == null ? 0 : Math.Min(screen.Width, screen.Height));
+        _screen = screen;
         Log.Info($"Recorder: {options.Fps} frames a second, screen {hz} Hz");
         if (!File.Exists(_ffmpeg)) { Problem = "The recorder is not installed yet."; return false; }
         _options = options;
@@ -224,7 +275,7 @@ public sealed class Recorder : IDisposable
         var (micServer, micPipe, micFormat) = Pipe(_mic);
 
         var psi = new ProcessStartInfo(_ffmpeg) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardError = true };
-        foreach (var a in Arguments(options, encoder, _buffer, pipe, format, micPipe, micFormat, windows)) psi.ArgumentList.Add(a);
+        foreach (var a in Arguments(options, encoder, _buffer, pipe, format, micPipe, micFormat, windows, _screen)) psi.ArgumentList.Add(a);
         var process = Process.Start(psi)!;
         try { process.PriorityClass = ProcessPriorityClass.High; }
         catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { Log.Warn("Recorder priority: " + e.Message); }

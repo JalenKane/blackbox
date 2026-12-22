@@ -124,6 +124,9 @@ static class AppTests
         var opts = new ClipOptions(30, 120, ClipResolution.P2160, ClipQuality.High, true);
         var argline = string.Join(" ", Recorder.Arguments(opts, "hevc_nvenc", "b", "pipe", (48000, 2)));
         Check("4K 120 arguments", argline.Contains("max_framerate=120") && argline.Contains("width=3840:height=2160") && argline.Contains("-segment_wrap 19"));
+        var tall = new ScreenInfo("x", (IntPtr)77, 1, false, 1920, 0, 1080, 1920, 60);
+        var second = string.Join(" ", Recorder.Arguments(opts with { Resolution = ClipResolution.P1080 }, "h264_nvenc", "b", null, (0, 0), screen: tall));
+        Check("the chosen screen is recorded, upright if it is upright", second.Contains("hmonitor=77") && second.Contains("width=1080:height=1920"));
         Check("native resolution stays on the graphics card", !string.Join(" ", Recorder.Arguments(opts with { Resolution = ClipResolution.Screen }, "h264_nvenc", "b", null, (0, 0))).Contains("hwdownload"));
         Check("folder size", FolderSize.Of(dir) > 0 && FolderSize.Of(Path.Combine(dir, "none")) == 0);
         var ff = Environment.GetEnvironmentVariable("BLACKBOX_TEST_FFMPEG");

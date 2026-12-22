@@ -35,16 +35,34 @@ public partial class MainWindow
         var face = new Canvas { Width = 24, Height = 24 };
         face.Children.Add(new Path { Data = Geometry.Parse(DiscordFace), Fill = Ui.Brush("#8A94FF") });
         Corner(face, Discord, "Join the Discord server", "Open Discord server", 66);
+
+        var star = new Canvas { Width = 24, Height = 24 };
+        star.Children.Add(new Path { Data = Geometry.Parse("M12 2l3.1 6.6 7.1.9-5.2 4.9 1.4 7.1L12 17.9 5.6 21.5 7 14.4 1.8 9.5l7.1-.9z"), Fill = Ui.Brush("#FFC947") });
+        Corner(star, OpenReviews, "Reviews: read them and leave yours", "Open reviews", 112);
     }
 
-    /// <param name="fromRight">How far the button sits from the right edge.</param>
-    private void Corner(Canvas logo, string address, string tip, string name, double fromRight)
+    /// <summary>The website's reviews page, already signed in so a review can be left.</summary>
+    private async void OpenReviews()
     {
-        var button = Ui.Button("", () =>
-        {
-            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(address) { UseShellExecute = true }); }
-            catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { Log.Warn(name + ": " + e.Message); }
-        });
+        var address = Account.Server + "/reviews";
+        try { if (Account.SignedIn) address = await Account.ReviewsLink(); }
+        catch (Exception e) when (e is System.Net.Http.HttpRequestException or TaskCanceledException or System.Text.Json.JsonException) { Log.Warn("Reviews: " + e.Message); }
+        Browse(address, "Reviews");
+    }
+
+    private static void Browse(string address, string name)
+    {
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(address) { UseShellExecute = true }); }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { Log.Warn(name + ": " + e.Message); }
+    }
+
+    private void Corner(Canvas logo, string address, string tip, string name, double fromRight) =>
+        Corner(logo, () => Browse(address, name), tip, name, fromRight);
+
+    /// <param name="fromRight">How far the button sits from the right edge.</param>
+    private void Corner(Canvas logo, Action open, string tip, string name, double fromRight)
+    {
+        var button = Ui.Button("", open);
         button.Content = new Viewbox { Width = 19, Height = 19, Margin = new Thickness(-16, 0, -16, 0), Child = logo };
         button.Width = button.Height = button.MinWidth = 38;
         button.Padding = new Thickness(0);

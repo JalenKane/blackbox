@@ -95,24 +95,6 @@ lib.Save(new(Platform.Steam, "999999999", "Saved One"));
 Check("saved games persist", new GameLibrary(file).Scan().Any(g => g.Title == "Saved One"));
 File.Delete(file);
 
-// remote access: PIN and which files a phone may reach
-var remoteDir = Directory.CreateTempSubdirectory("bbx-remote-").FullName;
-var remote = RemoteAccess.Load(Path.Combine(remoteDir, "remote.json"));
-remote.SetPin("246810");
-Check("remote access is off until turned on", !remote.Check("246810", DateTime.UtcNow));
-remote.Enabled = true;
-Check("the right PIN opens it", remote.Check("246810", DateTime.UtcNow));
-for (var i = 0; i < RemoteAccess.Tries; i++) remote.Check("000000", DateTime.UtcNow);
-Check("five wrong PINs lock it", !remote.Check("246810", DateTime.UtcNow) && remote.Check("246810", DateTime.UtcNow.AddMinutes(16)));
-Check("the lock survives a restart", RemoteAccess.Load(Path.Combine(remoteDir, "remote.json")) is { Enabled: true });
-var shared = Path.Combine(remoteDir, "shared");
-Directory.CreateDirectory(shared);
-remote.Folders = [shared];
-Check("files inside a shared folder are allowed", remote.Allowed(Path.Combine(shared, "a.txt")) != null && remote.Allowed(shared) != null);
-Check("nothing outside is", remote.Allowed(remoteDir) == null && remote.Allowed(Path.Combine(shared, "..", "remote.json")) == null
-    && remote.Allowed(shared + "-other") == null && remote.Allowed(@"\\server\share") == null && remote.Allowed("a.txt") == null && remote.Allowed("") == null);
-Directory.Delete(remoteDir, true);
-
 ControllerTests.Run(Check);
 AppTests.Run(Check);
 

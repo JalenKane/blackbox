@@ -169,7 +169,7 @@ public partial class MainWindow
             _support.Effect = glow;
             glow.BeginAnimation(System.Windows.Media.Effects.DropShadowEffect.BlurRadiusProperty,
                 new System.Windows.Media.Animation.DoubleAnimation(8, 24, TimeSpan.FromSeconds(1.1)) { AutoReverse = true, RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever });
-            _support.Margin = new Thickness(0, 20, 112, 0);
+            _support.Margin = new Thickness(0, 20, 158, 0);
             _support.HorizontalAlignment = HorizontalAlignment.Right;
             _support.VerticalAlignment = VerticalAlignment.Top;
             _support.ToolTip = "Support STXCORE";
@@ -181,7 +181,7 @@ public partial class MainWindow
         if (_support == null) return;
         _support.Visibility = link.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         // make room for it beside the Library's own buttons
-        if (LibraryView.Children[0] is Grid top) top.Margin = new Thickness(0, 0, link.Length > 0 ? 224 : 108, 14);
+        if (LibraryView.Children[0] is Grid top) top.Margin = new Thickness(0, 0, link.Length > 0 ? 270 : 154, 14);
     }
 
     /// <summary>A heart that gives two quick beats every couple of seconds, and the word beside it.</summary>

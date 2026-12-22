@@ -13,7 +13,7 @@ public static partial class Account
 {
     private sealed record PhoneList(List<LinkedPhone> Phones);
     private sealed record Wanted(string Game);
-    private sealed record Offered(string Offer);
+    private sealed record ReviewPass([property: System.Text.Json.Serialization.JsonPropertyName("ticket")] string Value);
     private sealed record Sent(Dictionary<string, string> Art);
 
     /// <summary>The address the QR code opens. The code sits after the #, so it is not sent with the page request.</summary>
@@ -34,8 +34,12 @@ public static partial class Account
     public static Task SendCover(string key, string version, byte[] jpeg) =>
         Phone<object>(HttpMethod.Post, "art", new { key, v = version, data = Convert.ToBase64String(jpeg) });
 
-    public static async Task<string> RemoteOffer() => (await Phone<Offered>(HttpMethod.Get, "remote/offer", null)).Offer;
-    public static Task RemoteAnswer(string answer) => Phone<object>(HttpMethod.Post, "remote/answer", new { answer });
+    /// <returns>The reviews page, signed in for an hour. The ticket sits after the #, so it is not sent with the page request.</returns>
+    public static async Task<string> ReviewsLink()
+    {
+        var (status, text) = await Call(HttpMethod.Post, "/reviews/ticket", new { }, Load()?.Token);
+        return status == HttpStatusCode.OK ? Server + "/reviews#t=" + JsonSerializer.Deserialize<ReviewPass>(text, Json)!.Value : Server + "/reviews";
+    }
 
     /// <returns>The key of a game the phone just asked for, or empty. Asking takes it off the list.</returns>
     public static async Task<string> PendingLaunch() => (await Phone<Wanted>(HttpMethod.Get, "launch", null)).Game;

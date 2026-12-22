@@ -279,22 +279,35 @@ check("the PC picks up a start request once", (await call("GET", "/phone/launch"
 check("notifications only go to real push services", (await call("POST", "/phone/push", { endpoint: "https://evil.example/x" }, phone.token)).status === 400
   && (await call("POST", "/phone/push", { endpoint: "https://web.push.apple.com/abc" }, phone.token)).status === 200);
 check("the phone can ask what is waiting", (await call("GET", "/phone/pending", null, phone.token)).lines !== undefined && (await call("GET", "/phone/key", null, phone.token)).key.length > 60);
-env.HUB = undefined;
-check("the phone can ask to connect to the PC", (await call("POST", "/phone/remote", { offer: "v=0 offer" }, phone.token)).status === 200
-  && (await call("GET", "/phone/remote/offer", null, pat.token)).offer === "v=0 offer");
-check("only the PC can answer", (await call("POST", "/phone/remote/answer", { answer: "v=0 x" }, phone.token)).status === 403
-  && (await call("POST", "/phone/remote/answer", { answer: "v=0 answer" }, pat.token)).status === 200
-  && (await call("GET", "/phone/remote", null, phone.token)).answer === "v=0 answer"
-  && (await call("GET", "/phone/remote/offer", null, pat.token)).offer === "");
-env.HUB = hub;
 check("the PC sees and unlinks its phones", (await call("GET", "/phone/list", null, pat.token)).phones[0].label === "iPhone"
   && (await call("POST", "/phone/unlink", {}, pat.token)).status === 200 && (await call("GET", "/phone/friends", null, phone.token)).status === 401);
 for (const path of ["/m", "/m/app.js", "/m/style.css", "/m-sw.js", "/m/manifest.json", "/m/icon.png"])
   check("serves " + path, (await worker.fetch(new Request("https://x" + path), env)).status === 200);
 const { webFile } = await import("./web.js");
-for (const path of ["/m/app.js", "/m/pc.js", "/m-sw.js"]) {
+for (const path of ["/m/app.js", "/m-sw.js"]) {
   let good = true;
   try { new Function(await webFile(path).text()); } catch (e) { good = false; console.log(e.message); }
   check("the script at " + path + " parses", good);
 }
+// ------------------------------------------------------------ reviews
+const rev = await call("POST", "/register", { name: "rita", key, device: "7".repeat(32), version }, null, "r1");
+const link = await call("POST", "/reviews/ticket", {}, rev.token);
+check("the app can make a review link", link.status === 200 && link.ticket.length === 48);
+check("no link, no review", (await call("POST", "/reviews/send", { ticket: "0".repeat(48), stars: 5, text: "great" })).status === 401);
+check("a review can be posted and is public", (await call("POST", "/reviews/send", { ticket: link.ticket, stars: 4, text: "<b>nice</b>" })).status === 200
+  && (await call("POST", "/reviews/list", {})).reviews[0].name === "rita");
+await call("POST", "/reviews/send", { ticket: link.ticket, stars: 5, text: "even better" });
+const listed = await call("POST", "/reviews/list", { ticket: link.ticket });
+check("one review each", listed.count === 1 && listed.average === 5 && listed.you === "rita");
+check("stars and length are checked", (await call("POST", "/reviews/send", { ticket: link.ticket, stars: 9, text: "great" })).status === 400
+  && (await call("POST", "/reviews/send", { ticket: link.ticket, stars: 5, text: "x".repeat(501) })).status === 400);
+const other2 = await call("POST", "/register", { name: "omar", key, device: "6".repeat(32), version }, null, "r2");
+const omars = await call("POST", "/reviews/ticket", {}, other2.token);
+check("only your own can be deleted", (await call("POST", "/reviews/delete", { ticket: omars.ticket, name: "rita" })).status === 403
+  && (await call("POST", "/reviews/delete", { ticket: link.ticket, name: "rita" })).status === 200 && (await call("POST", "/reviews/list", {})).count === 0);
+check("the reviews page is served", (await worker.fetch(new Request("https://x/reviews"), env)).status === 200);
+const { reviewFile } = await import("./reviews.js");
+let parses = true;
+try { new Function(await reviewFile("/reviews-page.js").text()); } catch (e) { parses = false; console.log(e.message); }
+check("its script parses", parses);
 process.exit(failed ? 1 : 0);

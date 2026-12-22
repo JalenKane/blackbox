@@ -115,7 +115,7 @@ public partial class MainWindow
             _musicKeys.Attach(this);
             if (Account.Required)
             {
-                _friends!.Pushed += what => { if (what == "launch") _ = StartFromPhone(); else if (what == "remote") _ = RemoteFromPhone(); };
+                _friends!.Pushed += what => { if (what == "launch") _ = StartFromPhone(); };
                 _friends.Start();
             }
             StartControllerExtras();

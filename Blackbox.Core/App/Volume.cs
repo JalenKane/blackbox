@@ -43,37 +43,6 @@ public static class Volume
         catch (Exception e) when (e is COMException or InvalidCastException) { Log.Warn("Volume not changed: " + e.Message); }
     }
 
-    /// <summary>The PC's own volume (or, with microphone, the default mic). Null means there is no such device.</summary>
-    public static (float Level, bool Muted)? System(bool microphone)
-    {
-        try
-        {
-            if (Endpoint(microphone) is not { } e || e.GetMasterVolumeLevelScalar(out var level) != 0 || e.GetMute(out var muted) != 0) return null;
-            return (level, muted);
-        }
-        catch (Exception e) when (e is COMException or InvalidCastException) { return null; }
-    }
-
-    public static void SetSystem(bool microphone, float? level, bool? muted)
-    {
-        var context = Guid.Empty;
-        try
-        {
-            if (Endpoint(microphone) is not { } e) return;
-            if (level is { } l) e.SetMasterVolumeLevelScalar(Math.Clamp(l, 0, 1), ref context);
-            if (muted is { } m) e.SetMute(m, ref context);
-        }
-        catch (Exception e) when (e is COMException or InvalidCastException) { Log.Warn("Volume not changed: " + e.Message); }
-    }
-
-    private static IAudioEndpointVolume? Endpoint(bool microphone)
-    {
-        var enumerator = (IMMDeviceEnumerator)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("BCDE0395-E52F-467C-8E3D-C4579291692E"))!)!;
-        if (enumerator.GetDefaultAudioEndpoint(microphone ? 1 : 0, 1, out var device) != 0) return null;
-        var iid = typeof(IAudioEndpointVolume).GUID;
-        return device.Activate(ref iid, 23, IntPtr.Zero, out var o) == 0 ? (IAudioEndpointVolume)o : null;
-    }
-
     private static IMMDevice? Device()
     {
         var enumerator = (IMMDeviceEnumerator)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("BCDE0395-E52F-467C-8E3D-C4579291692E"))!)!;
@@ -168,11 +137,5 @@ public static class Volume
         [PreserveSig] int SetMasterVolumeLevelScalar(float level, ref Guid context);
         [PreserveSig] int GetMasterVolumeLevel(out float decibels);
         [PreserveSig] int GetMasterVolumeLevelScalar(out float level);
-        [PreserveSig] int SetChannelVolumeLevel(int channel, float decibels, ref Guid context);
-        [PreserveSig] int SetChannelVolumeLevelScalar(int channel, float level, ref Guid context);
-        [PreserveSig] int GetChannelVolumeLevel(int channel, out float decibels);
-        [PreserveSig] int GetChannelVolumeLevelScalar(int channel, out float level);
-        [PreserveSig] int SetMute([MarshalAs(UnmanagedType.Bool)] bool mute, ref Guid context);
-        [PreserveSig] int GetMute([MarshalAs(UnmanagedType.Bool)] out bool mute);
     }
 }

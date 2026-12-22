@@ -8,6 +8,7 @@ import { callFile, callWindow, callApp } from "./call.js";
 import { Hub, tell, connected, connect } from "./hub.js";
 import { pair as pairPhone, phoneApp, phoneMay, phoneSession, unlinkAll, push } from "./phone.js";
 import { webFile } from "./web.js";
+import { reviewApp, reviewFile, reviewTicket } from "./reviews.js";
 export { Hub };
 
 const DAY = 86400;
@@ -115,12 +116,12 @@ export default {
     const address = request.headers.get("cf-connecting-ip") || "local";
     let body = {};
     if (request.method === "GET") {
-      const page = ownerFile(path) || callFile(path) || webFile(path);
+      const page = ownerFile(path) || callFile(path) || webFile(path) || reviewFile(path);
       if (page) return page;
     }
     if (request.method === "POST") {
       const text = await request.text();
-      if (text.length > (path === "/avatar" ? BIGGEST_PICTURE + 100 : path === "/report" ? 80000 : path === "/sync" ? 250000 : path === "/gift" ? 30000 : path === "/media" ? 600000 : path === "/call/signal" || path === "/room/signal" || path === "/phone/remote" || path === "/phone/remote/answer" ? 25000 : path === "/phone/games" ? 60000 : path === "/phone/art" ? 90000 : 2000)) return fail(413, "Too much data.");
+      if (text.length > (path === "/avatar" ? BIGGEST_PICTURE + 100 : path === "/report" ? 80000 : path === "/sync" ? 250000 : path === "/gift" ? 30000 : path === "/media" ? 600000 : path === "/call/signal" || path === "/room/signal" ? 25000 : path === "/reviews/send" ? 4000 : path === "/phone/games" ? 60000 : path === "/phone/art" ? 90000 : 2000)) return fail(413, "Too much data.");
       try { body = JSON.parse(text || "{}") || {}; } catch { return fail(400, "Bad request."); }
     }
 
@@ -168,6 +169,8 @@ export default {
     if (path === "/call/state" || path === "/call/signal" || path === "/call/end") return callWindow(request, path, body, db);
     if (path.startsWith("/room/")) return roomWindow(request, path, body, db);
 
+    if (request.method === "POST" && /^\/reviews\/(list|send|delete)$/.test(path)) return reviewApp(path, body, db);
+
     if (request.method === "POST" && path === "/phone/pair") {
       if (await limited(db, "pair:" + address)) return fail(429, "Too many tries. Wait ten minutes.");
       return pairPhone(db, body);
@@ -178,6 +181,7 @@ export default {
     const origin = new URL(request.url).origin;
     // a linked phone gets chats, calls and launching, never the account itself
     if (me.phone && path !== "/live" && !phoneMay(request.method, path)) return fail(403, "Do that on your PC.");
+    if (path === "/reviews/ticket" && request.method === "POST") return reviewTicket(db, me);
     if (path.startsWith("/phone/")) {
       const pcOnline = async (e, name) => !e.HUB || (await connected(e, [name])).has(name.toLowerCase());
       return phoneApp(request, path, body, db, me, env, friends, pcOnline, tell);
@@ -560,7 +564,7 @@ export default {
       if (!changed.meta.changes) return fail(404, "No one has that username.");
       await db.prepare("DELETE FROM sessions WHERE name = ? AND admin = 0").bind(name).run();
       await unlinkAll(db, name);
-      for (const table of ["launch_lists", "phone_art"]) await db.prepare("DELETE FROM " + table + " WHERE name = ?").bind(name).run();
+      for (const table of ["launch_lists", "phone_art", "reviews", "review_tickets"]) await db.prepare("DELETE FROM " + table + " WHERE name = ?").bind(name).run();
       return reply(200, {});
     }
 

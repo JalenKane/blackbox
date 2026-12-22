@@ -2,13 +2,12 @@
 // Everything a friend wrote is put on the page as text, never as markup.
 
 import { icon } from "./icon.js";
-import { pcScript } from "./remote.js";
 
 const html = `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0E0B1C">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="STXCORE">
@@ -19,7 +18,6 @@ const html = `<!doctype html>
 </head>
 <body>
 <main id="app"></main>
-<script src="/m/pc.js"></script>
 <script src="/m/app.js"></script>
 </body>
 </html>`;
@@ -72,41 +70,6 @@ form.say { display:flex; gap:8px; padding:8px 10px calc(8px + env(safe-area-inse
 .center img { width:96px; height:96px; margin:0 auto; border-radius:20px; }
 .code { text-transform:uppercase; text-align:center; font-size:26px; letter-spacing:6px; }
 #toast { position:fixed; left:16px; right:16px; bottom:96px; background:#2A2350; border:1px solid #4A3A99; border-radius:14px; padding:12px; text-align:center; z-index:5; }
-.tiles { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
-.tile { gap:2px; }
-.tile b { font-size:28px; }
-.tile small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.keys { display:flex; flex-wrap:wrap; gap:8px; flex:none; }
-.keys button { flex:1; padding:8px; }
-.keys.tall { flex-direction:column; }
-.typing { display:flex; gap:8px; }
-.screen { overflow:auto; flex:none; background:#000; border-radius:12px; min-height:120px; }
-.screen video { width:100%; display:block; touch-action:pan-x pan-y; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
-.screen.zoomed video { width:300%; }
-.screen.drag video { touch-action:none; }
-.file { min-height:56px; flex:none; }
-a.save { text-align:center; padding:12px; border-radius:12px; background:#6E63F5; color:#fff; font-weight:600; text-decoration:none; }
-.body > .card, .body > button { flex:none; }
-.tabs { display:flex; gap:6px; overflow-x:auto; flex:none; }
-.tabs button { flex:none; padding:8px 12px; }
-.grid { display:grid; grid-template-columns:repeat(6,1fr); gap:6px; flex:none; }
-.grid.three { grid-template-columns:repeat(3,1fr); }
-.grid button { padding:6px 2px; font-size:14px; }
-.trackpad { flex:none; height:38vh; border:1px solid #332C54; border-radius:18px; background:#151126; display:flex; align-items:center; justify-content:center; color:#4A4470; touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
-input[type=range] { padding:0; min-height:34px; border:0; background:none; accent-color:#8B7BFF; }
-select { font:inherit; color:#F2F4F8; background:#161228; border:1px solid #2A2446; border-radius:12px; min-height:44px; padding:8px; }
-.clip { overflow-wrap:anywhere; max-height:80px; overflow-y:auto; }
-.gamepad { position:relative; flex:none; width:100%; height:46vh; min-height:300px; touch-action:none; user-select:none; -webkit-user-select:none; }
-.part { position:absolute; transform:translate(-50%,-50%); width:calc(44px * var(--size)); height:calc(44px * var(--size)); border-radius:50%; background:#1D1833; border:1px solid #4A3A99; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:13px; touch-action:none; -webkit-touch-callout:none; }
-.part.on { background:#6E63F5; }
-.part.stick { width:calc(104px * var(--size)); height:calc(104px * var(--size)); }
-.part.stick i { width:46%; height:46%; border-radius:50%; background:#8B7BFF; }
-body.full #app { max-width:none; padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
-body.full header, body.full nav { display:none; }
-body.full .body { padding:4px; justify-content:center; }
-body.full .gamepad { flex:1; height:auto; min-height:0; }
-body.full .screen:not(.zoomed) video { max-height:calc(100dvh - 70px); width:auto; max-width:100%; margin:0 auto; }
-@media (orientation:landscape) and (max-height:500px) { .gamepad { height:70vh; min-height:0; } }
 #ring { position:fixed; inset:0; background:#08070Ef2; z-index:6; display:flex; }
 `;
 
@@ -146,7 +109,6 @@ const attempt = async (work) => { try { await work(); } catch (e) { toast(e.mess
 
 function signOut() {
   token = null;
-  pc.close();
   localStorage.removeItem("stx");
   caches.delete("stx").catch(() => {});
   socket?.close();
@@ -193,7 +155,7 @@ function face(name) {
 // ------------------------------------------------------------ pages
 
 const header = (title, ...extra) => el("header", {}, el("h1", { textContent: title }), ...extra);
-const menu = () => el("nav", {}, ...[["chats", "Chats"], ["friends", "Friends"], ["games", "Games"], ["pc", "PC"], ["me", "Me"]].map(([id, name]) =>
+const menu = () => el("nav", {}, ...[["chats", "Chats"], ["friends", "Friends"], ["games", "Games"], ["me", "Me"]].map(([id, name]) =>
   el("button", { textContent: name, className: tab === id ? "on" : "", onclick: () => { tab = id; draw(); } })));
 
 function row(name, about, online, right, click) {
@@ -264,18 +226,15 @@ function mePage(body) {
 function draw() {
   if (!token) return linkScreen();
   if (open) return;
-  // the PC tab keeps itself up to date; rebuilding it would interrupt the picture
-  if (tab === "pc" && app.querySelector(".pc")) return;
   if (!list) return app.replaceChildren(el("div", { className: "center", textContent: "Loading..." }));
   // don't wipe a name being typed
   if (tab === "friends" && document.activeElement?.tagName === "INPUT") return;
   const body = el("div", { className: "body" });
   app.className = "";
-  app.replaceChildren(header({ chats: "Chats", friends: "Friends", games: "Games", pc: "My PC", me: "Me" }[tab]), body, menu());
+  app.replaceChildren(header({ chats: "Chats", friends: "Friends", games: "Games", me: "Me" }[tab]), body, menu());
   if (tab === "chats") chats(body);
   else if (tab === "friends") friendsPage(body);
   else if (tab === "games") attempt(() => gamesPage(body));
-  else if (tab === "pc") { body.classList.add("pc"); pc.view(body); }
   else mePage(body);
 }
 
@@ -519,7 +478,6 @@ const files = {
   "/m": [html, "text/html; charset=utf-8"],
   "/m/": [html, "text/html; charset=utf-8"],
   "/m/style.css": [css, "text/css; charset=utf-8"],
-  "/m/pc.js": [pcScript, "text/javascript; charset=utf-8"],
   "/m/app.js": [script, "text/javascript; charset=utf-8"],
   "/m-sw.js": [worker, "text/javascript; charset=utf-8"],
   "/m/manifest.json": [manifest, "application/manifest+json"],

@@ -34,6 +34,9 @@ async function friends(db, me, env) {
   // who has the badge, out of yourself and the people on your list
   const near = new Set([me, ...rows.results.map((r) => r.name)].map((n) => n.toLowerCase()));
   list.supporters = (await db.prepare("SELECT name FROM supporters").all()).results.map((s) => s.name).filter((n) => near.has(n.toLowerCase()));
+  list.badges = {};
+  const worn = await db.prepare("SELECT h.name, b.text, b.color FROM badge_holders h JOIN badges b ON b.id = h.badge ORDER BY b.id").all();
+  for (const w of worn.results) if (near.has(w.name.toLowerCase())) (list.badges[w.name.toLowerCase()] ||= []).push({ text: w.text, color: w.color });
   list.blocked = (await db.prepare("SELECT blocked FROM blocks WHERE blocker = ? ORDER BY blocked").bind(me).all()).results.map((b) => b.blocked);
   list.unread = [];
   for (const u of unread.results) {
@@ -518,6 +521,28 @@ export default {
       return reply(200, {});
     }
 
+    if (request.method === "POST" && path === "/admin/badge") {
+      const text = typeof body.text === "string" ? body.text.replace(/[\u0000-\u001f\u007f<>]/g, "").trim().slice(0, 20) : "";
+      if (!text || !/^#[0-9A-Fa-f]{6}$/.test(body.color)) return fail(400, "Type the badge's text and choose a colour.");
+      if ((await db.prepare("SELECT COUNT(*) AS n FROM badges").first()).n >= 30) return fail(400, "Delete a badge first. There can be 30.");
+      await db.prepare("INSERT INTO badges (text, color) VALUES (?, ?)").bind(text, body.color.toUpperCase()).run();
+      return reply(200, {});
+    }
+    if (request.method === "POST" && path === "/admin/badge-give") {
+      const id = Number(body.id) || 0;
+      if (!validName(body.name) || !(await db.prepare("SELECT 1 FROM badges WHERE id = ?").bind(id).first())) return fail(400, "Bad request.");
+      if (body.on === true) await db.prepare("INSERT OR IGNORE INTO badge_holders (badge, name) VALUES (?, ?)").bind(id, body.name).run();
+      else await db.prepare("DELETE FROM badge_holders WHERE badge = ? AND name = ?").bind(id, body.name).run();
+      await tell(env, [body.name]);
+      return reply(200, {});
+    }
+    if (request.method === "POST" && path === "/admin/badge-delete") {
+      const id = Number(body.id) || 0;
+      await db.prepare("DELETE FROM badge_holders WHERE badge = ?").bind(id).run();
+      await db.prepare("DELETE FROM badges WHERE id = ?").bind(id).run();
+      return reply(200, {});
+    }
+
     if (request.method === "GET" && path === "/admin/stats") {
       const one = async (sql, ...values) => (await db.prepare(sql).bind(...values).first()).n;
       const users = await db.prepare("SELECT name, created, seen, device != '' AS linked FROM users ORDER BY created DESC LIMIT 500").all();
@@ -528,6 +553,8 @@ export default {
         accounts: await one("SELECT COUNT(*) AS n FROM users"),
         users: users.results,
         supporters: (await db.prepare("SELECT name FROM supporters").all()).results.map((s) => s.name),
+        badges: (await db.prepare("SELECT id, text, color FROM badges ORDER BY id").all()).results,
+        holders: (await db.prepare("SELECT badge, name FROM badge_holders").all()).results,
         support: (await db.prepare("SELECT value FROM settings WHERE key = 'support'").first())?.value || "",
       });
     }
@@ -546,6 +573,7 @@ export default {
         await db.prepare("DELETE FROM calls WHERE caller = ? OR callee = ?").bind(body.name, body.name).run();
         await db.prepare("DELETE FROM blocks WHERE blocker = ? OR blocked = ?").bind(body.name, body.name).run();
         await db.prepare("DELETE FROM supporters WHERE name = ?").bind(body.name).run();
+        await db.prepare("DELETE FROM badge_holders WHERE name = ?").bind(body.name).run();
         await db.prepare("DELETE FROM flags WHERE reporter = ? OR about = ?").bind(body.name, body.name).run();
       }
       else await db.prepare("UPDATE users SET device = '' WHERE name = ?").bind(body.name).run();

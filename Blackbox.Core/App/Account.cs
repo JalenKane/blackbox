@@ -8,7 +8,10 @@ using System.Text.Json;
 namespace Blackbox.Core;
 
 public sealed record Member(string Name, long Created, long Seen, int Linked);
-public sealed record OwnerStats(int Installs, int ActiveToday, int ActiveWeek, int Accounts, List<Member> Users, List<string>? Supporters = null, string? Support = null);
+public sealed record OwnerStats(int Installs, int ActiveToday, int ActiveWeek, int Accounts, List<Member> Users, List<string>? Supporters = null, string? Support = null, List<Badge>? Badges = null, List<BadgeHolder>? Holders = null);
+public sealed record Badge(int Id, string Text, string Color);
+public sealed record BadgeHolder(int Badge, string Name);
+public sealed record BadgeTag(string Text, string Color);
 
 /// <summary>A problem that can be shown to the person as it is.</summary>
 public sealed class AccountProblem(string message) : Exception(message);
@@ -134,6 +137,9 @@ public static partial class Account
     /// <summary>For the owner: the tip page the Support button opens; empty hides the button.</summary>
     public static Task SetSupportLink(string url) => OwnerPost("support", new { url });
     public static Task SetSupporter(string name, bool on) => OwnerPost("supporter", new { name, on });
+    public static Task CreateBadge(string text, string color) => OwnerPost("badge", new { text, color });
+    public static Task GiveBadge(int id, string name, bool on) => OwnerPost("badge-give", new { id, name, on });
+    public static Task DeleteBadge(int id) => OwnerPost("badge-delete", new { id });
 
     private static async Task OwnerPost(string what, object data)
     {

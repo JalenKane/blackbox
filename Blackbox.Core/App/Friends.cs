@@ -8,7 +8,7 @@ namespace Blackbox.Core;
 public sealed record Friend(string Name, bool Online, string Game, long Last = 0, string Via = "", long Since = 0, string Status = "");
 /// <param name="Pictures">Which version of their picture each person has; no entry means no picture.</param>
 /// <param name="Mine">The version of your own picture, 0 for none.</param>
-public sealed record FriendList(List<Friend> Friends, List<string> Incoming, List<string> Outgoing, Dictionary<string, long>? Pictures = null, long Mine = 0, List<Gift>? Gifts = null, List<Unread>? Unread = null, List<string>? Blocked = null, string? Support = null, List<string>? Supporters = null, List<Group>? Groups = null);
+public sealed record FriendList(List<Friend> Friends, List<string> Incoming, List<string> Outgoing, Dictionary<string, long>? Pictures = null, long Mine = 0, List<Gift>? Gifts = null, List<Unread>? Unread = null, List<string>? Blocked = null, string? Support = null, List<string>? Supporters = null, List<Group>? Groups = null, Dictionary<string, List<BadgeTag>>? Badges = null);
 
 /// <param name="Calling">Who is in this group's call right now.</param>
 /// <param name="From">Who sent the newest unread message.</param>

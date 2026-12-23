@@ -77,7 +77,7 @@ public static class OverlayLayout
     }
 }
 
-/// <summary>Set by the hide-overlays shortcut; not saved, so overlays return after a restart.</summary>
+/// <summary>Set by the hide-overlays shortcut. Saved in AppSettings.OverlaysHidden, so it lasts through a restart.</summary>
 public static class OverlayState
 {
     public static bool Hidden { get; set; }
@@ -195,6 +195,7 @@ public sealed class AppSettings
     public int CrosshairSelected { get; set; }
     public uint HideModifiers { get; set; } = 3;
     public uint HideKey { get; set; } = 'H';
+    public bool OverlaysHidden { get; set; }
     public uint ShotModifiers { get; set; } = 3;
     public uint ShotKey { get; set; } = 'S';
     public uint StopModifiers { get; set; } = 3;

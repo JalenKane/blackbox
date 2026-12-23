@@ -124,10 +124,50 @@ public sealed class AdminPage : ScrollViewer
     private readonly TextBox _link = new() { Width = 360, Height = 36, MaxLength = 100, Padding = new Thickness(10, 0, 10, 0), VerticalContentAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 6) };
     private readonly TextBlock _linkNote = Ui.Label("", 12, Ui.Accent);
 
+    private readonly WrapPanel _badges = new();
+    private readonly WrapPanel _colors = new() { Margin = new Thickness(0, 0, 0, 8) };
+    private readonly TextBox _badgeText = new() { Width = 220, Height = 36, MaxLength = 20, Padding = new Thickness(10, 0, 10, 0), VerticalContentAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 6) };
+    private string _color = "#7C74FF";
+
+    private static readonly string[] Colors = ["#7C74FF", "#3DA9FC", "#2FD4C4", "#4CD964", "#F2C55C", "#FF9F43", "#FF5C5C", "#FF6FB5", "#C77DFF", "#F2F4F8"];
+
+    private void ShowColors()
+    {
+        _colors.Children.Clear();
+        foreach (var color in Colors)
+        {
+            var swatch = new Border
+            {
+                Width = 26, Height = 26, CornerRadius = new CornerRadius(13), Margin = new Thickness(0, 0, 8, 0), Cursor = System.Windows.Input.Cursors.Hand,
+                Background = Ui.Brush(color), BorderThickness = new Thickness(3), BorderBrush = Ui.Brush(color == _color ? "#FFFFFF" : "#232A3B")
+            };
+            swatch.MouseLeftButtonUp += (_, _) => { _color = color; ShowColors(); };
+            _colors.Children.Add(swatch);
+        }
+    }
+
+    private static Border Chip(Badge badge) => new()
+    {
+        Background = Ui.Brush("#33" + badge.Color[1..]), BorderBrush = Ui.Brush(badge.Color), BorderThickness = new Thickness(1),
+        CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 2, 8, 3), Margin = new Thickness(0, 0, 8, 0),
+        VerticalAlignment = VerticalAlignment.Center, Child = Ui.Label(badge.Text, 11, Ui.Brush(badge.Color), bold: true)
+    };
+
+    private async Task Try(Func<Task> change)
+    {
+        try { await change(); await Load(); }
+        catch (Exception e)
+        {
+            Log.Warn("Badge: " + e.Message);
+            _note.Text = e is AccountProblem ? e.Message : "Could not reach the service.";
+        }
+    }
+
     public AdminPage()
     {
         VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
         Margin = new Thickness(26, 18, 8, 12);
+        ShowColors();
         Content = Ui.Stack(Ui.Title("Admin", "Only your account sees this page."),
             _numbers, _note,
             Ui.Card(Ui.Stack(Ui.Heading("Support button"),
@@ -141,6 +181,15 @@ public sealed class AdminPage : ScrollViewer
                     }
                     catch (Exception e) { Log.Warn("Support link: " + e.Message); _linkNote.Text = e is AccountProblem ? e.Message : "Could not reach the service."; }
                 }, true, 36)), _linkNote)),
+            Ui.Card(Ui.Stack(Ui.Heading("Badges"),
+                Ui.Label("Type the badge's text, pick a colour, then give it to people with the Badges button beside their name. Their friends see it next to their name.", 12, Ui.Dim, margin: new Thickness(0, 0, 0, 8)),
+                _colors,
+                Ui.Row(_badgeText, Ui.Button("Create badge", () => _ = Try(async () =>
+                {
+                    await Account.CreateBadge(_badgeText.Text.Trim(), _color);
+                    _badgeText.Text = "";
+                }), true, 36)),
+                _badges)),
             Ui.Card(Ui.Stack(Ui.Heading("Accounts"), _users)),
             Ui.Row(Ui.Button("Refresh", () => _ = Load())));
         IsVisibleChanged += (_, _) => { if (IsVisible) _ = Load(); };
@@ -164,6 +213,18 @@ public sealed class AdminPage : ScrollViewer
             _numbers.Children.Add(Number("Used this week", stats.ActiveWeek));
             _numbers.Children.Add(Number("Accounts", stats.Accounts));
             if (!_link.IsKeyboardFocused) _link.Text = stats.Support ?? "";
+            var badges = stats.Badges ?? [];
+            _badges.Children.Clear();
+            foreach (var item in badges)
+            {
+                var remove = Ui.Button("Delete", () =>
+                {
+                    if (Dialog.Ask($"Delete the {item.Text} badge?", "It comes off everyone who has it.", "Delete", "Cancel", careful: true)) _ = Try(() => Account.DeleteBadge(item.Id));
+                });
+                var pair = Ui.Row(Chip(item), remove);
+                pair.Margin = new Thickness(0, 6, 18, 0);
+                _badges.Children.Add(pair);
+            }
             _users.Children.Clear();
             if (stats.Users.Count == 0) _users.Children.Add(Ui.Label("No accounts yet.", 12, Ui.Dim));
             foreach (var user in stats.Users)
@@ -185,11 +246,25 @@ public sealed class AdminPage : ScrollViewer
                     try { await Account.SetSupporter(user.Name, !has); await Load(); }
                     catch (Exception e) { Log.Warn("Badge: " + e.Message); _note.Text = e is AccountProblem ? e.Message : "Could not reach the service."; }
                 });
-                var buttons = user.Name.Equals(Account.Name, StringComparison.OrdinalIgnoreCase) ? Ui.Row(badge, reset) : Ui.Row(badge, password, reset, delete);
+                var holds = (stats.Holders ?? []).Where(h => h.Name.Equals(user.Name, StringComparison.OrdinalIgnoreCase)).Select(h => h.Badge).ToHashSet();
+                Button give = null!;
+                give = Ui.Button("Badges ▾", () =>
+                {
+                    var menu = new ContextMenu { PlacementTarget = give, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+                    if (badges.Count == 0) menu.Items.Add(new MenuItem { Header = "Create a badge above first", IsEnabled = false });
+                    foreach (var item in badges)
+                    {
+                        var entry = new MenuItem { Header = item.Text, IsChecked = holds.Contains(item.Id) };
+                        entry.Click += (_, _) => _ = Try(() => Account.GiveBadge(item.Id, user.Name, !holds.Contains(item.Id)));
+                        menu.Items.Add(entry);
+                    }
+                    menu.IsOpen = true;
+                });
+                var buttons = user.Name.Equals(Account.Name, StringComparison.OrdinalIgnoreCase) ? Ui.Row(give, badge, reset) : Ui.Row(give, badge, password, reset, delete);
                 var row = new DockPanel { Margin = new Thickness(0, 4, 0, 4) };
                 DockPanel.SetDock(buttons, Dock.Right);
                 row.Children.Add(buttons);
-                row.Children.Add(Ui.Stack(Ui.Label(user.Name, 13, bold: true), Ui.Label($"Last used {seen:d MMM, HH:mm}", 11, Ui.Dim)));
+                row.Children.Add(Ui.Stack(Ui.Row(new UIElement[] { Ui.Label(user.Name + "  ", 13, bold: true) }.Concat(badges.Where(b => holds.Contains(b.Id)).Select(b => (UIElement)Chip(b))).ToArray()), Ui.Label($"Last used {seen:d MMM, HH:mm}", 11, Ui.Dim)));
                 _users.Children.Add(row);
             }
             _note.Text = "";

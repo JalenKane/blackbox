@@ -236,6 +236,8 @@ public sealed class FriendsPage : Grid
         });
         if (name.Equals(Owner, StringComparison.OrdinalIgnoreCase)) Tag("OWNER", "#3A2B12", "#C9962E", "#F2C55C");
         if (_service.List.Supporters?.Contains(name, StringComparer.OrdinalIgnoreCase) == true) Tag("\u2665 SUPPORTER", "#3A1226", "#D65C93", "#FF9CC6");
+        foreach (var worn in _service.List.Badges?.FirstOrDefault(b => b.Key.Equals(name, StringComparison.OrdinalIgnoreCase)).Value ?? [])
+            Tag(worn.Text, "#33" + worn.Color[1..], worn.Color, worn.Color);
         return row;
     }
 

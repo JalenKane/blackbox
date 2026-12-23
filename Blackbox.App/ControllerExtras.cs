@@ -73,10 +73,7 @@ public partial class MainWindow
                 _deadzone.Apply();
                 break;
             case "overlays":
-                OverlayState.Hidden = !OverlayState.Hidden;
-                _music.ApplyHidden();
-                _crosshair.Apply();
-                _deadzone.Apply();
+                ToggleOverlays();
                 break;
             case "profile":
                 var all = _controllers.Store.Config.Profiles;

@@ -105,6 +105,7 @@ public partial class MainWindow
                 (p.Name, p.Id == _controllers.Session.Active?.Id, (Action)(() => Pick(p.Id)))));
             _controllers.Start();
             _performance.Start();
+            OverlayState.Hidden = _settings.OverlaysHidden; // before any overlay opens
             _music.Apply();
             _crosshair.Apply();
             _deadzone.Apply();
@@ -134,6 +135,15 @@ public partial class MainWindow
         _ = ShowWhatsNew();
     }
 
+    private void ToggleOverlays()
+    {
+        OverlayState.Hidden = _settings.OverlaysHidden = !OverlayState.Hidden;
+        _settings.Save();
+        _music.ApplyHidden();
+        _crosshair.Apply();
+        _deadzone.Apply();
+    }
+
     private void RegisterHideKey()
     {
         var handle = new System.Windows.Interop.WindowInteropHelper(this).EnsureHandle(); // works while only in the tray
@@ -143,10 +153,7 @@ public partial class MainWindow
             switch (id.ToInt32())
             {
                 case HideKeyId:
-                    OverlayState.Hidden = !OverlayState.Hidden;
-                    _music.ApplyHidden();
-                    _crosshair.Apply();
-                    _deadzone.Apply();
+                    ToggleOverlays();
                     break;
                 case ClipKeyId: _ = _captures.SaveClip(); break;
                 case ShotKeyId: _captures.Screenshot(); break;
